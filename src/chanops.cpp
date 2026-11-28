@@ -394,6 +394,11 @@ std::vector<std::pair<std::string, std::string>> Core::nick_menu(Buffer* b, cons
 std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const {
     std::vector<std::pair<std::string, std::string>> m;
     Server* s = b->srv;
+    if (b->type == BT::STATUS && !s) {  // the console (cmd) tab: it never closes
+        m = {{"Clear", "/clear"}, {"", ""}, {"Servers...", "/servers"}, {"Settings...", "/set"}, {"Keys...", "/keys"}};
+        if (lock_on()) m.push_back({"", ""}), m.push_back({"Lock", "/lock"});
+        return m;
+    }
     if (b->type == BT::STATUS && s) {  // a server tab
         bool up = s->state != SS::DISCONNECTED;
         if (up) m.push_back({"Reconnect", "/reconnect"}), m.push_back({"Disconnect", "/disconnect"});

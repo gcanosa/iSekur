@@ -1562,6 +1562,11 @@ int main() {
     assert(tab_cmd("Remove from autojoin") == "/autojoin del");
     core.exec(chb, "/autojoin del");
     assert(tab_cmd("Add to autojoin") == "/autojoin add");
+    {  // the console tab's menu: clear and the windows, never Close; Lock only with a lock password
+        auto hm = core.tab_menu(core.bufs.front().get());
+        assert(hm.size() >= 5 && hm[0].second == "/clear" && hm[4].second == "/keys" && (hm.size() > 5) == core.lock_on());
+        for (auto& it : hm) assert(it.first != "Close");
+    }
     // a server tab's menu: reconnect / disconnect while up, fold, close (asks first)
     {
         auto sm = core.tab_menu(ts->status);

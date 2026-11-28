@@ -4056,8 +4056,8 @@ void Tui::mouse(int mod, int k, int x, int y) {
             }
             if ((side_w ? x < side_x || x >= side_x + side_w || y < top_row() || y >= top_row() + chat_height() : y < top_row() - tab_h || y >= top_row()) || h.tab < 0 || h.tab >= (int)c.bufs.size()) continue;
             Buffer* tb = c.bufs[(size_t)h.tab].get();
-            if ((tb->type == BT::STATUS && tb->srv) || tb->type == BT::CHANNEL || tb->type == BT::QUERY)  // its commands run there
-                menu = Menu{x, y, 0, tb->type == BT::STATUS ? tb->srv->cfg.name : tb->name, c.tab_menu(tb), tb->id}, c.dirty = true;  // you stay on your tab: its commands run on this one
+            if (tb->type == BT::STATUS || tb->type == BT::CHANNEL || tb->type == BT::QUERY)  // its commands run there
+                menu = Menu{x, y, 0, tb->type == BT::STATUS && tb->srv ? tb->srv->cfg.name : tb->name, c.tab_menu(tb), tb->id}, c.dirty = true;  // you stay on your tab: its commands run on this one
         }
         return;
     }
