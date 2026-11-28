@@ -5006,6 +5006,47 @@ print("loaded")
         pc.cfg["general"].erase("lock"), pc.cfg["general"].erase("lock_password_hash"), pc.locked = false;
         pc.exec(ph, "/plugin remove screensaver");
         assert(pc.screen_by.empty());
+        // slap: targets, slappers of your own (only ever me / say), and a slap back that can't loop
+        pc.exec(ph, "/plugin install slap");
+        wait_catalog();
+        assert(said("slap " + ver["slap"] + " installed and on"));
+        ps->state = SS::CONNECTED, pc.attached = true;
+        pc.exec(pchan, "/slap gary hank ivy");
+        assert(pchan->lines.back().kind == LK::ACTION && pchan->lines.back().text == "slaps gary, hank and ivy around a bit with a large trout");
+        pc.exec(pchan, "/slap -d fish \"wet sock\" -o again {fish}");  // a nick with braces stays as it is
+        assert(pchan->lines.back().text == "then uses a slightly smaller trout to slap {fish} again");
+        assert(pchan->lines[pchan->lines.size() - 2].text == "slaps {fish} around a bit with a wet sock");
+        pc.exec(pchan, "/slap -e mine command.default me waves");
+        pc.exec(pchan, "/slap -e mine command.default quit now");
+        assert(last(pchan) == "A command starts with me or say");
+        pc.exec(pchan, "/slap -e mine command.default say /quit {targets}{x}");
+        size_t sn = pchan->lines.size();
+        pc.exec(pchan, "/slap -s mine gary");
+        assert(pchan->lines.size() == sn + 1 && last(pchan) == "no value for {x}");
+        pc.exec(pchan, "/slap -e mine x !");
+        pc.exec(pchan, "/slap -s mine gary");  // said, never run as a command
+        assert(pchan->lines.back().kind == LK::MSG && last(pchan) == "/quit gary!" && ps->state == SS::CONNECTED);
+        sn = pchan->lines.size();
+        pc.exec(pchan, "/slap -t gary");
+        assert(pchan->lines.size() == sn + 1 && last(pchan) == "me slaps gary around a bit with a large trout");
+        pc.exec(pchan, "/slap -s fish -o again gary");  // a random fish, the same one through the slap
+        {
+            const std::string pre = "slaps gary around a bit with a large ", mid = "then slaps gary again with the same ";
+            const std::string a = pchan->lines[pchan->lines.size() - 2].text, b = last(pchan);
+            assert(a.rfind(pre, 0) == 0 && b.rfind(mid, 0) == 0 && a.size() > pre.size() && a.substr(pre.size()) == b.substr(mid.size()));
+        }
+        auto slaps_me = [&](const std::string& who) {
+            size_t before = pchan->lines.size();
+            assert(irc_parse(":" + who + "!u@h PRIVMSG #chan :\x01" "ACTION slaps " + ps->nick + " around a bit with a large trout\x01", pm)), pc.handle(ps, pm);
+            pc.plugin_emit("tick", nullptr, "");
+            return pchan->lines.size() - before == 2;  // theirs, and ours back
+        };
+        assert(!slaps_me("jo"));  // off by default
+        pc.exec(ph, "/plugin set slap slapback on");
+        assert(!slaps_me("gary"));  // you slapped them: their answer ends there
+        assert(slaps_me("jo") && last(pchan) == "slaps jo around a bit with a large trout");
+        assert(!slaps_me("jo") && !slaps_me("kim"));  // once per nick, and one at a time whoever it is
+        pc.exec(ph, "/plugin remove slap");
         }  // the catalog's plugins
         unsetenv("ISEKUR_PLUGIN_URL");
         unlink((cat + "/index.json").c_str()), unlink((cat + "/t2/t2.lua").c_str()), rmdir((cat + "/t2").c_str()), rmdir(cat.c_str());
