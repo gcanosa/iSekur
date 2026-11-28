@@ -533,7 +533,8 @@ static const std::vector<CmdInfo> CMDS = {
      "/plugin set name key value sets one of its options ([plugin.name] in the config), name@network or "
      "name@network/#channel for that network or channel only; an empty value goes back to the default. "
      "Every change is written to the config at once. /plugin reload name loads it again after you edited the file. "
-     "A plugin that errors 5 times in a row is unloaded until /plugin reload.",
+     "A plugin that errors 5 times in a row is unloaded until /plugin reload. To write your own: "
+     "github.com/gcanosa/isekur-plugins/blob/main/WRITING.md",
      {"/plugin available", "/plugin install autoaway", "/plugin set autoaway@sekurnet idle 15", "/plugin enable seen@sekurnet/#isekur",
       "/plugin", "/plugin reload seen"}, "plugins"},
     {"web", "Session", "[start|stop|restart|status]", "Control the built-in webchat",

@@ -34,6 +34,8 @@ your browser or phone shows the same live session.
 - **Your own keys.** Pick an action in `/keys` (F1), press the key you want and save it, in the terminal or the
   webchat. Two keys in a row work too, like tmux: Ctrl+B then D to detach.
 - **Lua plugins** run in a sandbox and install from a catalog checked by sha256 (`/plugin install autoaway`).
+  Writing your own is one file: see the
+  [plugin guide](https://github.com/gcanosa/isekur-plugins/blob/main/WRITING.md).
 - **Drag a file in, get a link.** With the `dropzone` plugin, a file dropped on the webchat (it shows what letting go
   does first), a pasted screenshot, the paperclip on a phone, a file dropped on the terminal or `/upload file` goes to a
   file host (litterbox by default, no account) and a box asks whether to send the link to the tab, copy it, or send it elsewhere.
