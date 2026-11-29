@@ -210,6 +210,8 @@ notify    =                  ; nicks to watch: "bob is online" / "went offline" 
 ;                            ; is saved as enc:... like the passwords, the others as typed.
 ;                            ; /perform add|del|preset edits them
 ; join_wait = on             ; with +x in umodes and a perform: join once the hidden host is set (10s at most)
+; bouncer_networks = on      ; soju: a SASL login without /network adds all your networks there as servers
+;                            ; (each keeps bouncer = and bouncer_netid =); "user/network" connects to that one only
 
 # Twitch chat is IRC too: the password is an OAuth token (chat:read chat:edit),
 # "oauth:" is added if you leave it out; /twitch token shows how to get one.

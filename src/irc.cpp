@@ -240,7 +240,10 @@ static bool sasl_wanted(Server* s) {
 }
 
 static void cap_end(Server* s) {
-    if (!s->cap_done) s->send("CAP END"), s->cap_done = true;
+    if (s->cap_done) return;
+    // soju: which of the bouncer's networks this connection is for, after SASL and before registration ends
+    if (!s->cfg.netid.empty() && s->caps.count("soju.im/bouncer-networks")) s->send("BOUNCER BIND " + s->cfg.netid);
+    s->send("CAP END"), s->cap_done = true;
 }
 
 // One AUTHENTICATE step. Server payloads here are short; ponytail: no
@@ -308,6 +311,8 @@ void Core::connect(Server* s) {
     s->caps.clear(), s->caps_ls.clear();
     s->sasl_step = 0, s->cap_done = false, s->sasl_ok = false, s->nick_tries = 0, s->whois.clear(), s->list.clear(), s->listing = false;
     s->away = s->pre_away = false;
+    s->bouncer_seen.clear(), s->bouncer_added.clear();
+    if (!s->hist_since) s->hist_since = newest_chat(s);
     s->status->sync_until = time(nullptr) + 5;  // the handshake's own lines (hostname lookup, CAP) aren't activity either
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
     s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear();
@@ -373,6 +378,7 @@ void Core::connect(Server* s) {
 void Core::disconnect(Server* s, const std::string& why) {
     if (s->state == SS::DISCONNECTED) return;
     s->conn.close();
+    if (s->state == SS::CONNECTED) s->hist_since = s->last_rx;
     s->state = SS::DISCONNECTED;
     for (auto& b : bufs)
         if (b->srv == s && b->type == BT::CHANNEL) {
@@ -456,6 +462,7 @@ void Core::catch_up(Server* s, Buffer* b, const std::string& target) {
 }
 
 void Core::tick(time_t now) {
+    bouncer_drop_gone();
     plugins_poll();
     plugin_emit("tick", nullptr, "");
     tint_step(now_ms());  // a fade in progress
@@ -765,6 +772,16 @@ void Core::handle(Server* s, const Msg& m) {
                 if (s->caps_ls.count(w) && !s->caps.count(w) &&
                     (strcmp(w, "sasl") || sasl_wanted(s)))
                     req += (req.empty() ? "" : " ") + std::string(w);
+            // soju: a network of the bouncer binds to it; a login without one asks for the list
+            bool list = s->discovers();
+            for (const char* w : {"soju.im/bouncer-networks", "soju.im/bouncer-networks-notify"}) {
+                if (s->caps_ls.count(w) && !s->caps.count(w) && (list || (!s->cfg.netid.empty() && !strstr(w, "notify"))))
+                    req += (req.empty() ? "" : " ") + std::string(w);
+            }
+            if (sub == "LS" && !list && s->cfg.netid.empty() && s->cfg.bouncer_networks && !s->cfg.pass.empty() && !sasl_wanted(s) &&
+                s->cfg.pass.find('/') == std::string::npos && s->cfg.user.find('/') == std::string::npos &&
+                s->caps_ls.count("soju.im/bouncer-networks"))
+                info_note(s->status, "This bouncer can list your networks if you log in with SASL: /login sasl");
             if (!req.empty()) s->send("CAP REQ :" + req);
             else if (s->state != SS::CONNECTED) cap_end(s);
         } else if (sub == "ACK") {
@@ -805,6 +822,12 @@ void Core::handle(Server* s, const Msg& m) {
         plugin_emit("away", s, "", {{"away", s->away}});  // then printed as usual
     }
     if (cmd == "001") {
+        if (!s->cfg.netid.empty() && !s->caps.count("soju.im/bouncer-networks")) {  // unbound, it would be the bouncer itself
+            print(s->status, LK::ERROR, "This server is network " + s->cfg.netid + " of a soju bouncer, which this one doesn't offer: not connected");
+            s->user_quit = true, s->send_now("QUIT");
+            disconnect(s, "");
+            return;
+        }
         s->status->sync_until = time(nullptr) + 5;
         s->state = SS::CONNECTED;
         s->nick = m.p(0);
@@ -1152,6 +1175,17 @@ void Core::handle(Server* s, const Msg& m) {
         dirty = true;
         return;
     }
+    if (cmd == "BOUNCER") {  // soju.im/bouncer-networks: only what we asked for
+        if (m.p(0) == "NETWORK" && s->cfg.netid.empty() && s->caps.count("soju.im/bouncer-networks-notify")) bouncer_network(s, m);
+        return;
+    }
+    if (cmd == "CHATHISTORY") {  // a TARGETS reply: someone wrote while we were away; an open tab asks for its own
+        const std::string& who = m.p(1);
+        if (m.p(0) == "TARGETS" && !who.empty() && who[0] != '*' && !s->is_chan(who) && !find(s, who))
+            s->send("CHATHISTORY AFTER " + who + " timestamp=" + iso_utc(s->hist_since, ".000Z") + " " +
+                    std::to_string(std::max(1, std::min(atoi(opt(s, "history_fetch", "100").c_str()), 500))));
+        return;
+    }
     if (cmd == "BATCH") {  // remember chathistory and ZNC buffer batches: their lines are replays
         const std::string& ref = m.p(0);
         if (ref.size() < 2) return;
@@ -1161,6 +1195,7 @@ void Core::handle(Server* s, const Msg& m) {
         else if (ref[0] == '+' && m.p(1) == "draft/multiline" && m.params.size() > 2)
             s->multi[id] = Server::Multi{m, "PRIVMSG", {}};
         else if (ref[0] == '-') {
+            bouncer_report(s);  // the end of soju's network list
             s->hist_batches.erase(id), s->batch_labels.erase(id);
             auto mu = s->multi.find(id);
             if (mu == s->multi.end()) return;
@@ -1247,6 +1282,12 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "FAIL" || cmd == "WARN" || cmd == "NOTE") {  // standard replies: CMD CODE [context...] :description
+        if (cmd == "FAIL" && m.p(0) == "BOUNCER" && !s->cfg.netid.empty() && s->state != SS::CONNECTED) {  // the BIND failed
+            print(s->status, LK::ERROR, "Bouncer: " + m.last() + (m.p(1) == "INVALID_NETID" ? " (deleted there? /server del " + s->cfg.name + ")" : ""));
+            s->user_quit = true, s->send_now("QUIT");
+            disconnect(s, "");
+            return;
+        }
         // read markers need an account here: stop sending them (and saying so on every line) until we log in
         if (cmd == "FAIL" && m.p(0) == "MARKREAD" && m.p(1) == "ACCOUNT_REQUIRED") { s->markread_off = true; return; }
         std::string ctx;
@@ -1274,7 +1315,7 @@ void Core::handle(Server* s, const Msg& m) {
             if (!n.empty()) notify_seen(s, n, on.count(s->lower(n)) > 0);
         return;
     }
-    if ((cmd == "376" || cmd == "422") && !s->motd_done) s->motd_done = true, notify_start(s);  // 005 is in by now; then printed as usual
+    if ((cmd == "376" || cmd == "422") && !s->motd_done) s->motd_done = true, notify_start(s), history_targets(s);  // 005 is in by now; then printed as usual
     if (cmd == "352") set_host(*this, s, m.p(5), m.p(2) + "@" + m.p(3));  // WHO; then printed as usual
     if (cmd == "302" && !s->kb_wait.empty()) {  // USERHOST for a /kickban: "nick*=+user@host"
         KickBan kb = s->kb_wait.front();

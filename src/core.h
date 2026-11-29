@@ -251,6 +251,8 @@ struct ServerCfg {
     int ipv = 0;           // 4 or 6: connect over that IP version only (/server -4, -6), 0 = whichever the lookup gives
     int ws_proto = 0;      // WebSocket only, Conn::ws_proto (/server -wsproto): 1 text, 2 binary, 0 = the server picks
     std::string sasl_user, sasl_pass, sasl_mech, cert, key, nickserv_pass;
+    bool bouncer_networks = true;  // soju: a login without a network name adds the bouncer's networks
+    std::string bouncer, netid;    // such a network: the [server.x] it came from (its login and address) and its id there
     std::vector<std::string> autojoin;  // "#chan" or "#chan key"
     std::string umodes;                 // sent as MODE <nick> umodes after 001 ("+ix")
     std::vector<std::string> perform;   // commands run after 001, before autojoin ("/msg x@... login u p")
@@ -359,6 +361,10 @@ struct Server {
     std::string lower(const std::string& x) const { return irc_lower(x, casemap); }
     int sts_port = 0;                      // STS: TLS on this port, whatever cfg says (a policy or an upgrade)
     std::set<std::string> hist_batches;    // open chathistory BATCH ids
+    time_t hist_since = 0;                 // CHATHISTORY TARGETS asks from here: the last we heard (0: nothing yet)
+    std::set<std::string> bouncer_seen;    // soju netids listed on this connection
+    std::vector<std::string> bouncer_added;  // networks just added, reported when the list ends
+    bool discovers() const;                // may list a bouncer's networks (soju.cpp)
     // labeled-response: label -> the tab the command was typed in; batch -> the label's tab
     std::map<std::string, int> labels, batch_labels;
     int label_buf = 0, label_next = 1;     // label_buf: Core::exec is running for that tab: its lines get labels
@@ -458,7 +464,7 @@ struct Core {
     Ini cfg, unsaved;  // unsaved: /set changes not yet written by /save
     Ini set_was;       // /set: a key's value before its first unsaved change; set back to it, it's no longer unsaved
     std::set<std::string> temp_servers;  // /server without -save: not in /servers, skipped by /save; /autojoin snap, /server -save or any command that saves its whole section keeps it
-    bool temp(const std::string& name) const { auto u = unsaved.find("server." + name); return temp_servers.count(name) && u != unsaved.end() && u->second.count("host"); }
+    bool temp(const std::string& name) const { auto u = unsaved.find("server." + name); return temp_servers.count(name) && u != unsaved.end() && (u->second.count("host") || u->second.count("bouncer")); }
     Ini defaults;      // iSekur.conf.example (compiled in) minus its example servers
     // what /set lists: every key in the config or the template, the config's value winning
     struct Setting { std::string key, val; };  // key: "nick", "web.port", "server.x.host"
@@ -724,6 +730,15 @@ struct Core {
     void save_history();
     void hist_read();  // <config>.history into hist_cache, once
     ServerCfg server_cfg(const std::string& name) const;
+    // soju.cpp
+    std::vector<std::string> bouncer_children(const std::string& name) const;
+    bool drop_server(const std::string& name, std::string& err);
+    void bouncer_network(Server* s, const Msg& m);
+    void bouncer_report(Server* s);
+    void bouncer_drop_gone();
+    std::vector<std::string> bouncer_gone;  // deleted in the bouncer, dropped at the next tick
+    void history_targets(Server* s);
+    time_t newest_chat(Server* s);
     Server* add_server(const ServerCfg& sc);
     void load_flood(Server* s);  // flood_burst / flood_interval_ms
     void connect(Server* s);

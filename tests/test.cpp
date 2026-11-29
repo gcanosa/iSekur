@@ -3661,6 +3661,96 @@ int main() {
         assert(z->status->lines.back().text == "Password required");
     }
 
+    {  // soju: a login without a network adds the bouncer's networks, each bound with BOUNCER BIND; CHATHISTORY TARGETS
+        std::string was = core.cfg_path;
+        core.cfg_path = "build/test-soju.conf";
+        std::ofstream(core.cfg_path) << "[server.soju]\nhost = bnc.test\ntls = on\nsasl_user = alice\nsasl_pass = pw\n";
+        core.cfg["server.soju"] = {{"host", "bnc.test"}, {"tls", "on"}, {"sasl_user", "alice"}, {"sasl_pass", "pw"}};
+        Server* up = core.add_server(core.server_cfg("soju"));
+        up->flood_ms = 0;
+        auto feed = [&](Server* s, const std::string& l) { Msg mm; assert(irc_parse(l, mm)); core.handle(s, mm); };
+        auto sent = [](Server* s) { std::string o = s->conn.out; s->conn.out.clear(); return o; };
+        auto named = [&](const std::string& n) -> Server* {
+            for (auto& sv : core.servers)
+                if (sv->cfg.name == n) return sv.get();
+            return nullptr;
+        };
+        const std::string LS = ":s CAP * LS :sasl batch draft/chathistory soju.im/bouncer-networks soju.im/bouncer-networks-notify";
+        assert(up->discovers());
+        feed(up, LS);
+        std::string o = sent(up);
+        assert(o.find(" soju.im/bouncer-networks soju.im/bouncer-networks-notify") != std::string::npos);
+        feed(up, ":s CAP * ACK :sasl batch draft/chathistory soju.im/bouncer-networks soju.im/bouncer-networks-notify");
+        feed(up, ":s 903 * :ok");
+        assert(sent(up).find("BOUNCER") == std::string::npos);  // the bouncer itself binds nothing
+        feed(up, ":s 001 alice :hi");
+        sent(up);
+        feed(up, ":s 422 alice :No MOTD");
+        assert(sent(up).find("CHATHISTORY") == std::string::npos);  // no chats on it
+        feed(up, ":s BATCH +n soju.im/bouncer-networks");
+        feed(up, "@batch=n :s BOUNCER NETWORK 7 name=Libera\\sChat;state=connected;host=irc.libera.chat");
+        feed(up, "@batch=n :s BOUNCER NETWORK 8 name=soju;state=connected");  // its name is taken
+        feed(up, "@batch=n :s BOUNCER NETWORK ../9 name=bad");
+        feed(up, ":s BATCH -n");
+        Server* lib = named("Libera-Chat");
+        assert(lib && named("soju-soju") && !named("bad"));
+        assert(lib->cfg.host == "bnc.test" && lib->cfg.tls && lib->cfg.port == 6697 && lib->cfg.sasl_user == "alice" && lib->cfg.sasl_pass == "pw");
+        assert(lib->cfg.netid == "7" && !lib->discovers() && lib->reconnect_at);
+        assert(up->status->lines.back().text.find("Libera-Chat, soju-soju") != std::string::npos);
+        Ini saved;
+        assert(ini_load(core.cfg_path, saved) && saved["server.Libera-Chat"]["bouncer"] == "soju" && saved["server.Libera-Chat"]["bouncer_netid"] == "7");
+        assert(!saved["server.Libera-Chat"].count("sasl_pass"));  // the login stays in one place
+        feed(up, ":s BOUNCER NETWORK 7 state=disconnected");  // a state change adds nothing
+        assert(core.servers.back()->cfg.name == "soju-soju");
+        // a network: BIND between SASL and CAP END, no list, then the private chats it missed
+        lib->flood_ms = 0, lib->reconnect_at = 0, lib->hist_since = 1000;
+        feed(lib, LS);
+        o = sent(lib);
+        assert(o.find("soju.im/bouncer-networks") != std::string::npos && o.find("notify") == std::string::npos);
+        feed(lib, ":s CAP * ACK :sasl batch draft/chathistory soju.im/bouncer-networks");
+        sent(lib);
+        feed(lib, ":s 903 * :ok");
+        assert(sent(lib) == "BOUNCER BIND 7\r\nCAP END\r\n");
+        feed(lib, ":s 001 alice :hi");
+        feed(lib, ":s 005 alice BOUNCER_NETID=7 CHATHISTORY=50 :are supported");
+        sent(lib);
+        feed(lib, ":s 376 alice :end");
+        assert(sent(lib).find("CHATHISTORY TARGETS timestamp=1970-01-01T00:16:40.000Z timestamp=") != std::string::npos);
+        core.open(lib, BT::QUERY, "carol");
+        sent(lib);
+        feed(lib, ":s BATCH +t draft/chathistory-targets");
+        feed(lib, "@batch=t :s CHATHISTORY TARGETS bob 1970-01-01T00:20:00.000Z");
+        feed(lib, "@batch=t :s CHATHISTORY TARGETS carol 1970-01-01T00:20:00.000Z");  // its tab asked already
+        feed(lib, "@batch=t :s CHATHISTORY TARGETS #chan 1970-01-01T00:20:00.000Z");  // its JOIN asks
+        feed(lib, ":s BATCH -t");
+        assert(sent(lib) == "CHATHISTORY AFTER bob timestamp=1970-01-01T00:16:40.000Z 100\r\n" && !core.find(lib, "bob"));
+        // "user/network" is one network: nothing listed
+        core.cfg["server.one"] = {{"host", "bnc.test"}, {"sasl_user", "alice/oftc"}, {"sasl_pass", "pw"}};
+        Server* one = core.add_server(core.server_cfg("one"));
+        assert(!one->discovers());
+        feed(up, ":s BOUNCER NETWORK 10 name=OFTC");  // and the list leaves it at that
+        assert(!named("OFTC"));
+        core.close(one->status);
+        core.cfg.erase("server.one");
+        // renamed: the networks follow
+        assert(core.rename_server(core.bufs.front().get(), "soju", "znt") && lib->cfg.bouncer == "znt" && core.cfg["server.Libera-Chat"]["bouncer"] == "znt");
+        assert(core.server_cfg("Libera-Chat").host == "bnc.test");
+        // deleted in the bouncer: gone at the next tick
+        feed(up, ":s BOUNCER NETWORK 8 *");
+        assert(named("soju-soju"));
+        core.bouncer_drop_gone();
+        assert(!named("soju-soju") && !core.cfg.count("server.soju-soju"));
+        // a refused BIND doesn't retry
+        lib->state = SS::REGISTERING;
+        feed(lib, ":s FAIL BOUNCER INVALID_NETID 7 :Unknown network ID");
+        assert(lib->state == SS::DISCONNECTED && lib->user_quit && !lib->reconnect_at);
+        // deleting the bouncer deletes its networks
+        core.exec(core.bufs.front().get(), "/server del znt");
+        assert(!named("znt") && !named("Libera-Chat") && !core.cfg.count("server.Libera-Chat"));
+        core.cfg_path = was;
+        std::remove("build/test-soju.conf");
+    }
+
     {  // IRCv3: STS, ISUPPORT, WHOX, accounts, typing, replies, reactions, labels, standard replies, redaction,
        // read markers, rename, MONITOR / ISON, multiline
         assert(irc_lower("Nick[A]\\~", 1) == "nick[a]\\~" && irc_lower("Nick[A]\\~", 2) == "nick{a}|~");

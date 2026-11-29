@@ -69,7 +69,9 @@ static const std::vector<CmdInfo> CMDS = {
      "sasl: your services account (account name, password), used while connecting; SCRAM instead of PLAIN: /set server.sekurnet.sasl_mech SCRAM-SHA-256. "
      "cert: a .pem client certificate (CertFP, SASL EXTERNAL); a key in its own file: /set server.sekurnet.key. "
      "nickserv: /msg NickServ IDENTIFY when it connects, for networks without SASL. password: the server password, for a bouncer "
-     "(ZNC user/network:pass). A new login replaces the one the network had, none removes it. It is used from the next connect "
+     "(ZNC user/network:pass). soju: a SASL login with just your user name adds every network you have there as a server of its own "
+     "(added and removed as you change them in soju, with /msg BouncerServ; /set server.name.bouncer_networks off stops it); a user name "
+     "written user/network connects to that one network. A new login replaces the one the network had, none removes it. It is used from the next connect "
      "(/reconnect). A new network can ask first: /server host -login sasl. In /servers: l. The webchat's Servers window has a Login section for the same.",
      {"/login sasl", "/login nickserv", "/login none", "/server irc.sekurnet.org 6697 -tls -name sekurnet -login sasl"}},
     {"perform", "Connection", "[add <command> | set N <command> | del N | move N M | preset <name>]", "Commands run when the server connects",

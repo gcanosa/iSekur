@@ -427,7 +427,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"tls_verify", "Connection", 'n'}, {"autoconnect", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"vhost", "Connection", 'n'}, {"ip_version", "Connection", 'n'}, {"cap", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'},
     {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"sasl_user", "Login", 'n'},
     {"sasl_pass", "Login", 'n'}, {"nickserv_pass", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'},
-    {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'},
+    {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'}, {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"colors", "Look", 'g'},
     {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'}, {"nick_width", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"scrollback", "Look", 'g'}, {"mouse", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
@@ -482,7 +482,9 @@ const KeyInfo* key_info(const std::string& key) {
     return it == by.end() ? nullptr : it->second;
 }
 // state iSekur keeps in the config itself: never listed
-static bool state_key(const std::string& sec, const std::string& k) { return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries"; }
+static bool state_key(const std::string& sec, const std::string& k) {
+    return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries" || k == "bouncer" || k == "bouncer_netid";
+}
 
 // the template's keys, commented or not ("; key =", "#key ="; "# prose = ..." isn't one), by section
 std::vector<std::pair<std::string, std::string>> conf_keys() {
@@ -553,7 +555,7 @@ static const std::map<std::string, std::vector<std::string>> CHOICES = {
     {"cursor", {"blink", "block", "off"}}, {"timestamp_align", {"left", "right"}}, {"timestamp_hover", {"off", "web", "term", "both"}},
     {"web_font", WEB_FONTS}, {"tab_bar_position", {"top", "left", "right"}}, {"nicklist_side", {"right", "left"}}, {"colors", {"auto", "truecolor", "256"}},
     {"join_filter", {"off", "smart", "all"}}, {"ip_version", {"auto", "4", "6"}},
-    {"ws_protocol", {"auto", "text", "binary"}}};
+    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}};
 
 // what key in [sec] takes when that is a few words: v is its value (or default), lowercased. Empty: a number or free text
 static std::vector<std::string> choices_of(const std::string& sec, const std::string& k, const std::string& v) {
@@ -878,7 +880,7 @@ std::vector<Core::SetRow> Core::setting_rows() const {
             {"name", d.name}, {"host", d.host}, {"port", std::to_string(d.port)}, {"tls", d.tls ? "true" : "false"},
             {"tls_verify", d.tls_verify ? "true" : "false"}, {"autoconnect", d.autoconnect ? "true" : "false"}, {"cap", d.cap ? "true" : "false"}, {"noproxy", d.noproxy ? "true" : "false"}, {"ip_version", d.ipv ? std::to_string(d.ipv) : "auto"},
             {"ws_protocol", d.ws_proto == 1 ? "text" : d.ws_proto == 2 ? "binary" : "auto"},
-            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}};
+            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}, {"bouncer_networks", d.bouncer_networks ? "on" : "off"}};
         for (auto& k : KEYS) {
             if (k.scope == 'g') continue;
             auto u = uses.find(k.key);
@@ -954,6 +956,14 @@ bool Core::rename_server(Buffer* b, const std::string& from, const std::string& 
     for (Ini* m : {&cfg, &unsaved, &set_was})
         if (m->count(os)) (*m)[ns] = std::move((*m)[os]), m->erase(os);
     if (temp_servers.erase(from)) temp_servers.insert(to);
+    for (auto& [sec, kv] : cfg)  // a bouncer's networks follow it
+        if (sec.rfind("server.", 0) == 0 && ini_get(cfg, sec, "bouncer") == from) {
+            kv["bouncer"] = to;
+            if (unsaved.count(sec) && unsaved[sec].count("bouncer")) unsaved[sec]["bouncer"] = to;
+            else if (!cfg_path.empty() && !ini_save(cfg_path, Ini{{sec, {{"bouncer", to}}}}, err)) unsaved[sec]["bouncer"] = to;
+        }
+    for (auto& sv : servers)
+        if (sv->cfg.bouncer == from) sv->cfg.bouncer = to;
     auto ord = split(ini_get(cfg, "general", "server_order"), ',');
     if (std::find(ord.begin(), ord.end(), from) != ord.end()) {
         std::string v;
@@ -994,9 +1004,16 @@ ServerCfg Core::server_cfg(const std::string& name) const {
     std::string sec = "server." + name;
     ServerCfg sc;
     sc.name = name;
-    sc.host = ini_get(cfg, sec, "host", sc.name);
-    sc.tls = is_on(ini_get(cfg, sec, "tls", "false"));
-    sc.port = atoi(ini_get(cfg, sec, "port").c_str());
+    sc.bouncer = ini_get(cfg, sec, "bouncer"), sc.netid = ini_get(cfg, sec, "bouncer_netid");
+    std::string up = sc.bouncer.empty() || sc.bouncer == name ? "" : "server." + sc.bouncer;
+    // a bouncer's network (soju.cpp): its address, login and identity are the bouncer's unless set here
+    auto get = [&](const char* k, const std::string& def = "") {
+        return ini_get(cfg, !up.empty() && ini_get(cfg, sec, k).empty() && !ini_get(cfg, up, k).empty() ? up : sec, k, def);
+    };
+    sc.bouncer_networks = is_on(ini_get(cfg, sec, "bouncer_networks", "on"));
+    sc.host = get("host", sc.name);
+    sc.tls = is_on(get("tls", "false"));
+    sc.port = atoi(get("port").c_str());
     if (sc.port <= 0 || sc.port > 65535) sc.port = sc.tls ? 6697 : 6667;  // port 0 or junk: the usual one
     {  // host = wss://host[:port]/path: IRC over WebSocket. The scheme says TLS, the URL the port; tls_verify still applies
         std::string wh;
@@ -1004,30 +1021,30 @@ ServerCfg Core::server_cfg(const std::string& name) const {
         bool wtls;
         if (ws_url(sc.host, wh, wp, sc.ws, wtls)) sc.host = wh, sc.port = wp, sc.tls = wtls;
     }
-    sc.tls_verify = is_on(ini_get(cfg, sec, "tls_verify", "true"));
-    sc.autoconnect = is_on(ini_get(cfg, sec, "autoconnect", "true"));
-    sc.auto_identify = is_on(ini_get(cfg, sec, "auto_identify", "true"));
+    sc.tls_verify = is_on(get("tls_verify", "true"));
+    sc.autoconnect = is_on(get("autoconnect", "true"));
+    sc.auto_identify = is_on(get("auto_identify", "true"));
     sc.encoding = ini_get(cfg, sec, "encoding");
-    sc.vhost = ini_get(cfg, sec, "vhost");
+    sc.vhost = get("vhost");
     if (sc.vhost.size() > 2 && sc.vhost.front() == '[' && sc.vhost.back() == ']') sc.vhost = sc.vhost.substr(1, sc.vhost.size() - 2);  // [2001:db8::1] as in /server
-    sc.cap = is_on(ini_get(cfg, sec, "cap", "true"));
-    sc.noproxy = is_on(ini_get(cfg, sec, "noproxy", "false"));
-    sc.ipv = ini_get(cfg, sec, "ip_version") == "4" ? 4 : ini_get(cfg, sec, "ip_version") == "6" ? 6 : 0;
-    std::string wsp = ini_get(cfg, sec, "ws_protocol");
+    sc.cap = is_on(get("cap", "true"));
+    sc.noproxy = is_on(get("noproxy", "false"));
+    sc.ipv = get("ip_version") == "4" ? 4 : get("ip_version") == "6" ? 6 : 0;
+    std::string wsp = get("ws_protocol");
     to_lower(wsp);
     sc.ws_proto = wsp == "text" ? 1 : wsp == "binary" ? 2 : 0;
     std::string enc = sc.encoding;
     if (to_lower(enc) == "utf-8" || enc == "utf8") sc.encoding.clear();  // the default, spelled out
-    sc.nick = ini_get(cfg, sec, "nick", gnick);
-    sc.altnick = ini_get(cfg, sec, "altnick", ini_get(cfg, "general", "altnick", sc.nick + "_"));
-    sc.user = ini_get(cfg, sec, "user", ini_get(cfg, "general", "user", sc.nick));
-    sc.realname = ini_get(cfg, sec, "realname", ini_get(cfg, "general", "realname", "iSekur user"));
-    sc.pass = ini_get(cfg, sec, "password");
-    sc.sasl_user = ini_get(cfg, sec, "sasl_user");
-    sc.sasl_pass = ini_get(cfg, sec, "sasl_pass");
-    sc.sasl_mech = ini_get(cfg, sec, "sasl_mech");
-    sc.cert = ini_get(cfg, sec, "cert");
-    sc.key = ini_get(cfg, sec, "key");
+    sc.nick = get("nick", gnick);
+    sc.altnick = get("altnick", ini_get(cfg, "general", "altnick", sc.nick + "_"));
+    sc.user = get("user", ini_get(cfg, "general", "user", sc.nick));
+    sc.realname = get("realname", ini_get(cfg, "general", "realname", "iSekur user"));
+    sc.pass = get("password");
+    sc.sasl_user = get("sasl_user");
+    sc.sasl_pass = get("sasl_pass");
+    sc.sasl_mech = get("sasl_mech");
+    sc.cert = get("cert");
+    sc.key = get("key");
     sc.nickserv_pass = ini_get(cfg, sec, "nickserv_pass");
     for (auto& e : split(ini_get(cfg, sec, "autojoin"), ','))
         if (auto w = split(e, ' '); !w.empty()) sc.autojoin.push_back(w[0] + (w.size() > 1 ? " " + w[1] : ""));
@@ -1189,11 +1206,13 @@ void Core::close(Buffer* b, const std::string& part_msg) {
             if (s->conn.st == Conn::OPEN) s->conn.pump(0, s->inbuf);  // best-effort flush
             disconnect(s, "");
         }
+        for (auto& n : bouncer_children(s->cfg.name))  // a temporary bouncer takes its networks along
+            if (std::string err; temp(n) && temp(s->cfg.name)) drop_server(n, err);
         for (size_t i = bufs.size(); i-- > 0;)
             if (bufs[i]->srv == s && bufs[i].get() != b) close(bufs[i].get());
         // a /server one not saved yet goes too, or a later /save would bring it back on the next start
         std::string sec = "server." + s->cfg.name;
-        if (unsaved.count(sec) && unsaved[sec].count("host")) cfg.erase(sec), unsaved.erase(sec);
+        if (unsaved.count(sec) && (unsaved[sec].count("host") || unsaved[sec].count("bouncer"))) cfg.erase(sec), unsaved.erase(sec);
         temp_servers.erase(s->cfg.name);
     } else if (b->type == BT::CHANNEL && b->joined && s) {  // /part, /close and Ctrl+W all end here
         std::string msg = part_msg.empty() ? bye(s, "part_message") : part_msg;
@@ -2517,11 +2536,17 @@ void Core::exec(Buffer* b, const std::string& input) {
         for (auto& sv : servers)
             if (sv->cfg.name == name) t = sv.get();
         if (!t && !cfg.count(sec)) { print(b, LK::ERROR, "No server named " + name); return; }
-        if (t) close(t->status);  // disconnects and closes its tabs; b may be one of them
-        cfg.erase(sec), unsaved.erase(sec), set_was.erase(sec);
+        std::string nets, from = ini_get(cfg, sec, "bouncer");
+        for (auto& n : bouncer_children(name)) {  // they have no address or login without it
+            if (!drop_server(n, err)) print(bufs.front().get(), LK::ERROR, err);
+            nets += (nets.empty() ? "" : ", ") + n;
+        }
+        bool ok = drop_server(name, err);  // b may be one of its tabs
         Buffer* home = bufs.front().get();
-        if (!cfg_path.empty() && !ini_drop_section(cfg_path, sec, err)) { print(home, LK::ERROR, err); return; }
-        print(home, LK::INFO, "Deleted server " + name + " (and its [" + sec + "] in the config)");
+        if (!ok) { print(home, LK::ERROR, err); return; }
+        print(home, LK::INFO, "Deleted server " + name + " (and its [" + sec + "] in the config)" + (nets.empty() ? "" : ", with its networks " + nets));
+        if (!from.empty() && cfg.count("server." + from))
+            info_note(home, name + " is a network of " + from + ": it comes back when that reconnects, unless you delete it in the bouncer");
         return;
     }
     if (cmd == "server") {

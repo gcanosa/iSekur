@@ -606,7 +606,7 @@ void Bnc::attach(Client& cl, Server* s, const std::string& why) {
     std::string net = s->network.empty() ? s->cfg.name : s->network;
     std::vector<std::string> toks;
     for (auto& [k, val] : s->isupport)
-        if (!k.empty() && k[0] != '-' && k != "CHATHISTORY" && k != "MSGREFTYPES")  // ours below
+        if (!k.empty() && k[0] != '-' && k != "CHATHISTORY" && k != "MSGREFTYPES" && k != "BOUNCER_NETID")  // ours below
             toks.push_back(val.empty() ? k : k + "=" + val);
     if (s->isupport.empty())
         toks = {"CHANTYPES=" + s->chantypes, "PREFIX=(" + s->prefix_modes + ")" + s->prefix_chars, "NETWORK=" + net};
@@ -700,7 +700,7 @@ void Bnc::from_server(Server* s, const std::string& line) {
         }
     // what iSekur asks for itself, and batches (unwrapped)
     static const std::set<std::string> drop = {"PING", "PONG", "CAP", "AUTHENTICATE", "BATCH", "MARKREAD", "CHATHISTORY",
-                                               "REDACT", "002", "003", "004", "005"};
+                                               "REDACT", "BOUNCER", "002", "003", "004", "005"};
     if (drop.count(cmd)) return;
     // lines only clients that asked for them get
     static const std::map<std::string, std::string> need = {{"AWAY", "away-notify"}, {"ACCOUNT", "account-notify"},

@@ -21,6 +21,9 @@ your browser or phone shows the same live session.
   dropped connection detaches; it doesn't quit.
 - **A bouncer built in.** irssi, weechat, HexChat, mIRC or a phone app connect to your iSekur and
   share its networks, channels and recent lines. Clients that support IRCv3 also get chathistory and echoes.
+- **Works with other bouncers.** With soju, log in with SASL as your plain user name and every network you
+  have there appears by itself, following what you add or delete in soju; `user/network` connects to one.
+  With ZNC, backlog playback, other clients' messages and `*status` work.
 - **A webchat built in.** It shows the same live session over HTTPS in a browser and installs
   as an app on a phone, with notifications and Face ID unlock. You don't need a separate relay or web client.
 - **46 themes** (24-bit dark, light, soft contrast, the classic mIRC, high contrast, mono, and no color at all: `NO_COLOR` works)
