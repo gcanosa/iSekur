@@ -1,7 +1,7 @@
 // Core state shared by every frontend: servers, buffers, theme, commands.
 #pragma once
 #include <cctype>
-#define ISEKUR_VERSION "0.5.3"
+#define ISEKUR_VERSION "0.6"
 #include <array>
 #include <atomic>
 #include <cstdint>
