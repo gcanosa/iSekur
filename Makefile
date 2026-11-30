@@ -75,7 +75,7 @@ LDLIBS   += $(OPENSSL_LIBS) $(SYS_LIBS) $(ICONV_LIBS)
 
 # the plugin engine (src/plugin/): see internal.h for what each file holds
 PLUG := host api_core api_ui api_media catalog radio drop
-SRC  := src/main.cpp src/core.cpp src/irc.cpp src/net.cpp src/config.cpp src/tui.cpp src/web.cpp src/bnc.cpp src/help.cpp src/chanops.cpp src/session.cpp src/e2e.cpp src/exec.cpp src/dcc.cpp src/sysinfo.cpp src/twitch.cpp src/logs.cpp src/fifo.cpp src/backup.cpp src/soju.cpp $(PLUG:%=src/plugin/%.cpp)
+SRC  := src/main.cpp src/core.cpp src/irc.cpp src/net.cpp src/config.cpp src/tui.cpp src/web.cpp src/bnc.cpp src/help.cpp src/chanops.cpp src/session.cpp src/e2e.cpp src/exec.cpp src/dcc.cpp src/sysinfo.cpp src/twitch.cpp src/logs.cpp src/fifo.cpp src/backup.cpp src/soju.cpp src/themes.cpp $(PLUG:%=src/plugin/%.cpp)
 LUA  := $(wildcard vendor/lua/*.c)
 OBJ  := $(SRC:src/%.cpp=build/%.o) build/termbox2.o $(LUA:vendor/lua/%.c=build/lua_%.o)
 
@@ -127,6 +127,11 @@ build/web.o: build/icons.h
 build/icons.h: $(wildcard web/icons/*) | build
 	@for f in web/icons/*; do n=$$(basename $$f | tr -c 'A-Za-z0-9\n' _); printf 'static const unsigned char ICON_%s[] = {' $$n; od -An -v -tx1 $$f | sed 's/ \([0-9a-f][0-9a-f]\)/0x\1,/g'; printf '};\n'; done > $@
 
+# the shipped themes' names, so the theme catalog can't install over one (themes: its time changes when a file goes)
+build/themes.o: build/shipped_themes.h
+build/shipped_themes.h: $(wildcard themes/*.theme) themes | build
+	{ printf 'static const char* const SHIPPED_THEMES[] = {'; for f in themes/*.theme; do n=$${f#themes/}; printf '"%s",' "$${n%.theme}"; done; printf '};\n'; } > $@
+
 # git build id (e.g. v0.2-4-g686b410-dirty) for --version and CTCP VERSION; the
 # file is only rewritten when it changes, so it doesn't force rebuilds
 build/core.o: build/version.h
@@ -144,7 +149,7 @@ TEST_FLAGS := $(shell $(CXX) -fno-var-tracking-assignments -E -x c++ /dev/null >
 test: build/test
 	./build/test
 
-build/test: tests/test.cpp build/config.o build/irc.o build/core.o build/help.o build/chanops.o build/session.o build/net.o build/web.o build/bnc.o build/e2e.o build/exec.o build/fifo.o build/backup.o build/dcc.o build/tui.o build/sysinfo.o build/twitch.o build/soju.o $(PLUG:%=build/plugin/%.o) build/logs.o build/termbox2.o $(LUA:vendor/lua/%.c=build/lua_%.o)
+build/test: tests/test.cpp build/config.o build/irc.o build/core.o build/help.o build/chanops.o build/session.o build/net.o build/web.o build/bnc.o build/e2e.o build/exec.o build/fifo.o build/backup.o build/dcc.o build/tui.o build/sysinfo.o build/twitch.o build/soju.o build/themes.o $(PLUG:%=build/plugin/%.o) build/logs.o build/termbox2.o $(LUA:vendor/lua/%.c=build/lua_%.o)
 	$(CXX) $(CXXFLAGS) $(TEST_FLAGS) -Ibuild -o $@ $^ $(LDFLAGS) $(LDLIBS)
 
 debug:

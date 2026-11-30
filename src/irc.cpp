@@ -465,6 +465,7 @@ void Core::catch_up(Server* s, Buffer* b, const std::string& target) {
 void Core::tick(time_t now) {
     bouncer_drop_gone();
     plugins_poll();
+    themes_poll();
     plugin_emit("tick", nullptr, "");
     tint_step(now_ms());  // a fade in progress
     dcc_tick(now);

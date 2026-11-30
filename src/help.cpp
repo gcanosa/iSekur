@@ -368,6 +368,11 @@ static const std::vector<CmdInfo> CMDS = {
      {"/keys", "/keys set detach C-b>d", "/keys add find_tab F5", "/keys default detach"}},
     {"theme", "Windows", "[name]", "Show or switch the color theme",
      "Alone: a picker in the terminal and the webchat; type to filter, Up/Down previews live (both), Enter keeps (as /set theme, so /save writes it), Esc goes back. "
+     "Under Installed it lists the community catalog's themes (Available, from github.com/gcanosa/isekur-themes, fetched once a session when the picker opens): "
+     "Enter installs one into ~/.config/isekur/themes/ and applies it. A \u25c6 marks a theme that didn't come with iSekur (+ without a UTF-8 locale); "
+     "Alt+U (or Delete) uninstalls it after asking, naming the file. In the terminal Alt+U needs Option as Alt on macOS (Ghostty: macos-option-as-alt; Terminal: Use Option as Meta key); Delete always works. "
+     "Both show who made a catalog theme and when it was added; the webchat also its screenshot, loaded by your browser from GitHub. "
+     "$ISEKUR_THEME_URL (https:// or file://) points at another catalog. "
      "Themes are files in themes/*.theme (also ~/.config/isekur/themes/); /set theme_dir ~/mythemes looks in your own folder first, "
      "the shipped ones still found after it. Every theme file names every key a theme can set, live or as a \"# key = ...\" example with what it does and what happens unset, "
      "so copying one is a full template for your own. The switch is live; /set theme name + /save keeps it. "

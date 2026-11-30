@@ -83,6 +83,23 @@ RGB tint_fg(RGB fg, RGB bg, const Tint& t);      // fg under the tint, moved tow
 RGB distinct_nick(const Theme& t);  // the color for your own nick: the palette's lightness and chroma, a hue none of them has, near msg_self
 extern std::string theme_dir;  // [general] theme_dir: searched first for <name>.theme
 bool load_theme(const std::string& name, Theme& out, std::string& err);
+Theme theme_from(const std::string& name, Ini ini);  // a theme file's parsed text as a Theme
+std::string clean_text(const std::string& s);        // downloaded text without control characters (C0, DEL, C1): safe to draw
+constexpr size_t THEME_MAX = 16 * 1024;
+bool theme_shipped(const std::string& name);         // came with iSekur: can't be installed over or uninstalled
+bool theme_name_ok(const std::string& name);         // a catalog theme's name: [a-z0-9][a-z0-9-]{1,39}
+std::string theme_check(const std::string& text);    // "": a valid theme (isekur-themes/check.py's rules), else why not
+std::string theme_user_dir();                        // where catalog themes are installed (~/.config/isekur/themes)
+// the community theme catalog (themes.cpp), asked for when a theme picker first opens
+struct ThemeCatalog {
+    enum { NONE, LOADING, HAVE, OFFLINE } state = NONE;
+    std::string base;                          // where the index came from
+    std::map<std::string, std::map<std::string, std::string>> index;  // name -> its entry: sha256, author, description, github, contact, added
+    std::map<std::string, std::string> files;  // fetched theme files that passed the checks
+    std::vector<std::shared_ptr<struct ThemeJob>> jobs;
+    std::string want;                          // a theme to preview once its file is here
+    struct { std::string name; int buf = 0; bool web = false; } want_install;
+};
 Style note_style(const Theme& t);  // the INFO badge on iSekur's own notices: [colors] note, else made from hilight
 Style plugin_style(const Theme& t);  // a plugin's badge: [colors] plugin, else made from tab_active
 Style link_style(const Theme& t);   // a link in the chat and topic at rest: [colors] link, else an accent apart from the text that reads on the background (underlined too when there is none: mono)
@@ -316,6 +333,8 @@ struct Core;
 struct Plugin;  // src/plugin/internal.h
 struct CatalogJob;
 std::string sha256_of(const std::string& s);  // hex
+std::string catalog_base(const char* env, const char* def);  // a catalog's address: $env (https:// or file://), else def; ends in "/"
+bool catalog_fetch(const std::string& base, const std::string& rel, size_t cap, std::string& out, const char* env);  // false: out says why
 // a plugin catalog's index.json: [{"name": ..., "version": ..., "api": 1, "description": ..., "sha256": ...}]
 std::vector<std::map<std::string, std::string>> plugin_index(const std::string& json, bool* ok = nullptr);
 bool old_away_keys(const Core& c);
@@ -458,7 +477,7 @@ struct UpdateCheck {
     std::string ver;
     std::atomic<bool> done{false};
 };
-enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE };  // TINT: the shown tint changed (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null)
+enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES };  // TINT: the shown tint changed (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null)
 
 struct Core {
     Ini cfg, unsaved;  // unsaved: /set changes not yet written by /save
@@ -490,6 +509,18 @@ struct Core {
     std::string logs_at, logs_q;  // ...at this tab's logs ("net" or "net\tname" as on disk), searching logs_q
     std::vector<LogFile> log_files() const;  // every log on disk (logs.cpp), by network, name, newest day first
     bool theme_win = false;     // /theme alone in the terminal: the TUI opens its theme picker
+    ThemeCatalog tcat;
+    std::pair<std::string, std::string> theme_alert;  // title, text: why a theme wasn't installed, for the terminal's dialog
+    void theme_catalog();                             // a picker opened: fetch index.json (once a session)
+    std::vector<std::string> theme_available() const;  // the catalog's themes that aren't installed
+    std::string theme_removable(const std::string& name) const;  // the file uninstalling it would delete, "": it can't be
+    void theme_preview(const std::string& name);       // show it, installed or from the catalog, without keeping it
+    void theme_install(Buffer* b, const std::string& name, bool web = false);  // fetch, check, write, /set theme
+    void theme_remove(Buffer* b, const std::string& name, bool web = false);
+    // what the catalog says about it (author, description...); empty: nothing, or your file under that name isn't the catalog's
+    std::map<std::string, std::string> theme_info(const std::string& name) const;
+    void themes_poll();                                // tick(): finished fetches
+    void themes_ready(const std::string& name);        // its file is in tcat.files: the preview or install waiting for it
     bool use_theme(const std::string& name, std::string& err);  // switch the theme, terminal and webchat, silently
     std::string cfg_path;
     Theme theme;

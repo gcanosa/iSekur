@@ -436,13 +436,40 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 #dset { width: min(900px, calc(100vw - 32px)); overflow: hidden; }
 /* /theme alone: the installed themes, a filter on top; moving previews them (the terminal too) */
 #dtheme { width: min(380px, calc(100vw - 32px)); }
-#thlist { max-height: min(50vh, 420px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#thbody, #thpick, #thside { display: contents; }  /* narrow: one column; wide: see the media query below */
+#thlist { max-height: clamp(90px, calc(var(--vvh, 100dvh) - 470px * var(--z, 1)), 360px); overflow-y: auto;  /* what the screenshot and buttons leave */
+  display: flex; flex-direction: column; gap: 2px; }
 #thlist button { text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer; color: var(--fg); font-size: calc(13px * var(--z, 1)); }
 #thlist button:hover { background: #ffffff0a; }
 #thlist button.on { background: var(--menu_sel-bg, var(--tab_active-bg, #ffffff14)); color: var(--menu_sel-fg, var(--fg)); }
 #thlist button small, #thlist .none { color: var(--muted); }
 #thlist .ck { display: inline-block; width: 1.2em; color: var(--accent); font-weight: 700; }  /* the running theme's accent; the highlighted row's own color over its bar */
 #thlist button.on .ck { color: inherit; }
+#thlist button { flex-shrink: 0; }
+#thlist .grp { font-size: calc(11px * var(--z, 1)); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--fg); padding: 6px 8px 2px; }
+#thlist .none { font-size: calc(13px * var(--z, 1)); padding: 2px 8px; }
+#thlist .mine { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: .8em; line-height: 1.3; }  /* not shipped with iSekur: the text's color, readable on the row's */
+#dtheme [hidden] { display: none !important; }
+#thshot { min-height: 20px; display: flex; justify-content: center; font-size: calc(12px * var(--z, 1)); color: var(--muted); }  /* a catalog theme's screenshot */
+#thshot img { width: 240px; max-width: 100%; max-height: min(24vh, 170px); object-fit: contain; border-radius: 4px; }
+#thinfo { display: none; }
+/* a desktop: the list left, the picked theme's screenshot and details right, the buttons always in sight */
+@media (min-width: 641px) and (min-height: 501px) {
+  #dtheme { width: min(760px, calc(100vw - 32px)); }
+  #dtheme form { display: flex; flex-direction: column; max-height: calc(var(--vvh, 100dvh) - 50px); }
+  #thbody { display: grid; grid-template: minmax(0, 1fr) / 250px minmax(0, 1fr); gap: 14px; height: 440px; min-height: 0; flex: 0 1 auto; }
+  #thpick, #thside { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  #thside { overflow-y: auto; }
+  #thlist { flex: 1; min-height: 0; max-height: none; }
+  #thshot { flex: 0 0 auto; height: min(250px, 55%); align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }  /* a fixed frame: nothing jumps between themes with and without one */
+  #thshot img { width: 100%; height: 100%; max-height: none; border-radius: 0; }
+  #thinfo { display: grid; gap: 6px; font-size: calc(12px * var(--z, 1)); overflow-wrap: anywhere; align-content: start; }
+}
+#thinfo b { font-size: calc(14px * var(--z, 1)); }
+#thinfo .from, #thinfo dt { color: var(--muted); }
+#thinfo dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+#thinfo dd { margin: 0; }
+#thinfo a { color: inherit; text-decoration: underline; }  /* the text's own color: an accent is under 4.5:1 on some dialogs */
 /* categories on the left (All, general, keys, web, server.*), their keys on the right */
 #setbody { display: grid; grid-template-columns: 170px 1fr; gap: 14px; height: min(60vh, 560px); }
 #setnav { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); padding-right: 10px; }
@@ -827,6 +854,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 .win-95 #klist h3 { color: #000080; }
 .win-95 #klist .pick { border-radius: 0; } .win-95 #klist .d.pick:is(:hover, :focus-visible) { background: #000080; color: #fff; }
 .win-95 #bind-got { border-radius: 0; background: #fff; color: #404040; border: 1px solid; border-color: #808080 #fff #fff #808080; box-shadow: inset 1px 1px #000; }
+.win-95 #thshot { border-radius: 0; border-color: #808080 #fff #fff #808080; }  /* sunken, like the list beside it */
 .win-95 :is(#setnav, #thlist, .flist, #srvlist) { background: #fff; border: 1px solid; border-color: #808080 #fff #fff #808080; box-shadow: inset 1px 1px #000; padding: 2px; gap: 0; }
 .win-95 #setnav { margin-right: 0; }
 .win-95 :is(#setnav button, #thlist button, .flist .r, #srvlist button) { border-radius: 0; padding: 2px 6px; }
@@ -1000,10 +1028,15 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 </form></dialog>
 <dialog id="dtheme"><form method="dialog">
   <h2>Theme</h2>
-  <input id="thq" placeholder="Filter themes..." autocomplete="off" aria-label="Filter themes">
-  <div id="thlist" role="listbox" aria-label="Themes"></div>
-  <div class="hint">↑↓ or a click previews · Enter keeps · Esc goes back</div>
-  <div class="btns"><button value="cancel" formnovalidate>Cancel</button><button class="go" value="ok">Keep</button></div>
+  <div id="thbody">
+    <div id="thpick">
+      <input id="thq" placeholder="Filter themes..." autocomplete="off" aria-label="Filter themes">
+      <div id="thlist" role="listbox" aria-label="Themes"></div>
+    </div>
+    <div id="thside"><div id="thshot"></div><div id="thinfo"></div></div>
+  </div>
+  <div class="hint" id="thhint"></div>
+  <div class="btns"><button type="button" id="thrm" class="left" title="Delete this theme's file (Alt+U)">Uninstall…</button><button value="cancel" formnovalidate>Cancel</button><button class="go" id="thok" value="ok">Keep</button></div>
 </form></dialog>
 <dialog id="dbans"><form method="dialog">
   <h2 id="dbans-h">Bans</h2>
@@ -1925,7 +1958,10 @@ function onMsg(ev) {
     const end = $("#msgs").pin_;
     theme = m; applyTheme(); renderMsgs(); renderSide(); renderNicks(); renderNicks2();  // renderSide: /set web_unread_badge; the nicks: a plugin paints them
     if (end) $("#msgs").scrollTop = $("#msgs").scrollHeight;
+    if (dtheme.open) thScroll();
   }
+  else if (m.t === "themecat") themeCat(m);
+  else if (m.t === "themesay") m.err ? askBox({title: m.title, text: m.x}) : flashMsg(m.x, 3000);  // why a theme wasn't installed; what uninstalling did
   else if (m.t === "buf") {
     const old = bufs.get(m.id), fresh = !!m.nicks;  // no "nicks": unchanged since the last one
     m.lines = old ? old.lines : [];
@@ -2843,35 +2879,118 @@ $("#dccbar").onclick = openFiles;
 $("#frefresh").onclick = loadFiles;
 // ⓘ : /about in a dialog; the lines come from iSekur (the same text as the terminal's *about tab)
 const dabout = $("#dabout");
-const dtheme = $("#dtheme"); let thOrig = "", thSel = 0;
-const thList = () => { const q = $("#thq").value.toLowerCase(); return (theme.themes || []).filter(n => n.toLowerCase().includes(q)); };
+const dtheme = $("#dtheme"); let thOrig = "", thSel = 0, thAt = [];  // thAt: the picked row as drawn [name, available]
+// from iSekur ("themecat"): the installed themes, the ones not shipped (mine), the removable ones (rm: name -> file), the catalog's and their details (info)
+let thCat = {mine: [], rm: {}, avail: [], info: {}, shots: "", st: "loading"};
+const thMatch = a => { const q = $("#thq").value.toLowerCase(); return a.filter(n => n.toLowerCase().includes(q)); };
+// the rows that can be picked, installed first: [name, available]
+const thList = () => [...thMatch(theme.themes || []).map(n => [n, false]), ...thMatch(thCat.avail).map(n => [n, true])];
 function renderThemes() {
   const l = thList(), box = $("#thlist");
   thSel = Math.max(0, Math.min(thSel, l.length - 1));
   box.textContent = "";
-  if (!l.length) { const d = document.createElement("div"); d.className = "none"; d.textContent = "No theme matches"; box.append(d); }
-  l.forEach((n, i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = n; b.className = i === thSel ? "on" : ""; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === thSel);
-    const c = document.createElement("span"); c.className = "ck"; c.textContent = n === thOrig ? "✓" : ""; b.prepend(c);  // ✓ the theme in use, in its accent
-    b.onclick = () => { thSel = i; thPick(); $("#thq").focus(); };
-    b.ondblclick = () => dtheme.close("ok");
-    box.append(b);
-  });
-  box.children[thSel]?.scrollIntoView({block: "nearest"});
+  const row = (cls, text) => { const d = document.createElement("div"); d.className = cls; d.textContent = text; box.append(d); };
+  const group = (head, avail, none) => {
+    row("grp", head);
+    let any = false;
+    l.forEach(([n, a], i) => {
+      if (a !== avail) return;
+      any = true;
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = n; b.className = i === thSel ? "on" : ""; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === thSel);
+      const c = document.createElement("span"); c.className = "ck"; c.textContent = !a && n === thOrig ? "✓" : ""; b.prepend(c);  // ✓ the theme in use, in its accent
+      if (!a && thCat.mine.includes(n)) { const m = document.createElement("span"); m.className = "mine"; m.textContent = "◆"; m.title = "Added: not part of iSekur"; m.setAttribute("aria-label", m.title); b.append(m); }
+      b.onclick = () => { thSel = i; thPick(); deskFocus($("#thq")); };
+      b.ondblclick = () => dtheme.close("ok");
+      box.append(b);
+    });
+    if (!any) row("none", none);
+  };
+  group("Installed", false, "No theme matches");
+  group("Available", true, thCat.st === "off" ? "The catalog can't be reached" : thCat.st === "loading" ? "Loading the catalog…" : $("#thq").value ? "No theme matches" : "You have every theme in the catalog");
+  thScroll();
+  const [n, a] = thAt = l[thSel] || [];
+  $("#thok").textContent = a ? "Install" : "Keep";
+  const rm = n && !a && thCat.rm[n];
+  $("#thrm").hidden = !rm;
+  $("#thhint").textContent = "↑↓ or a click previews · Enter " + (a ? "installs" : "keeps") + (rm ? " · Alt+U uninstalls" : "") + " · Esc goes back";
+  thShot(n);
+  thInfo(n, a);
 }
-function thPick() { const n = thList()[thSel]; if (n && n !== theme.name) send({t: "theme", buf: active, name: n}); renderThemes(); }  // the live preview
-function openThemes() { thOrig = theme.name; $("#thq").value = ""; thSel = Math.max(0, (theme.themes || []).indexOf(thOrig)); dtheme.returnValue = ""; dtheme.showModal(); renderThemes(); deskFocus($("#thq")); }  // render once open: scrollIntoView does nothing in a closed dialog
+// the picked theme's details, as the catalog gives them (all text; a link only for a GitHub name, an email or an https page)
+function thInfo(n, avail) {
+  const box = $("#thinfo");
+  box.textContent = "";
+  if (!n) return;
+  const i = thCat.info[n] || {}, listed = n in thCat.info, mine = thCat.mine.includes(n);
+  const from = !mine && !avail ? "Comes with iSekur" : listed ? "From the catalog · " + (avail ? "not installed" : "installed")
+    : thCat.st === "ok" ? "Yours: not the catalog's" : "Added (no details: the catalog " + (thCat.st === "off" ? "can't be reached)" : "is loading)");
+  box.append(el("b", "", n), el("div", "from", from));
+  if (i.description) box.append(el("div", "", i.description));
+  const dl = el("dl", "");
+  const row = (k, v) => { if (!v) return; const d = el("dd", ""); d.append(v); dl.append(el("dt", "", k), d); };
+  row("Author", i.author);
+  if (/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(i.github || "")) row("GitHub", extLink("@" + i.github, "https://github.com/" + i.github));
+  else row("GitHub", i.github);
+  row("Contact", i.contact && contactNode(i.contact));
+  row("Added", i.added);
+  row("File", !avail && thCat.rm[n]);
+  if (dl.children.length) box.append(dl);
+}
+// the picked row in sight; also after a preview, whose theme may draw taller rows (win95's are compact)
+function thScroll() {
+  const box = $("#thlist");
+  if (thSel === 0) box.scrollTop = 0;  // its header too
+  else if (thSel === thList().length - 1) box.scrollTop = box.scrollHeight;  // the last one: the notes under it show too
+  else box.querySelector("button.on")?.scrollIntoView({block: "nearest"});
+}
+function thShot(n) {
+  const box = $("#thshot"), url = n && thCat.shots && n in thCat.info ? thCat.shots + encodeURIComponent(n) + ".png" : "";
+  const key = n ? n + " " + url : "";
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  box.textContent = n && !url ? "No screenshot available" : "";
+  if (!url) return;
+  const i = document.createElement("img");
+  i.alt = "Screenshot of " + n; i.referrerPolicy = "no-referrer";
+  i.onerror = () => { if (box.dataset.k === key) box.textContent = "No screenshot available"; };
+  i.src = url;
+  box.append(i);
+}
+function thPick() { const r = thList()[thSel]; if (r) send({t: "theme", buf: active, name: r[0]}); renderThemes(); }  // the live preview
+function openThemes() { thOrig = theme.name; $("#thq").value = ""; thSel = Math.max(0, (theme.themes || []).indexOf(thOrig)); dtheme.returnValue = ""; send({t: "theme_cat", buf: active}); dtheme.showModal(); renderThemes(); deskFocus($("#thq")); }  // render once open: scrollIntoView does nothing in a closed dialog
+function themeCat(m) {
+  const had = thAt;  // as drawn: the "theme" message before this one may have shifted the rows
+  thCat = m; theme.themes = m.themes;  // the /theme completion too
+  if (!m.themes.includes(thOrig)) thOrig = "default";  // uninstalled
+  if (!dtheme.open) return;
+  const i = thList().findIndex(r => r[0] === had[0] && r[1] === had[1]);  // uninstalled: on to the theme in use
+  thSel = i >= 0 ? i : Math.max(0, thList().findIndex(r => r[0] === theme.name));
+  renderThemes();
+}
+async function thRemove() {
+  const [n, a] = thList()[thSel] || [], path = !a && thCat.rm[n];
+  if (!path) return;
+  if (await askBox({title: "Uninstall theme", text: "Delete " + path + "?", ok: "Delete"}) !== null) send({t: "theme_remove", buf: active, name: n});
+  deskFocus($("#thq"));
+}
+$("#thrm").onclick = thRemove;
 $("#thq").oninput = () => { thSel = 0; thPick(); };
+dtheme.onkeydown = e => {
+  const q = $("#thq");
+  if ((e.altKey && e.code === "KeyU") || (e.key === "Delete" && e.target === q && q.selectionStart === q.value.length)) { e.preventDefault(); thRemove(); }
+};
 $("#thq").onkeydown = e => {
   const n = thList().length, d = {ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8}[e.key];
   if (d) { e.preventDefault(); thSel = Math.max(0, Math.min(n - 1, thSel + d)); thPick(); }
   else if (e.key === "Enter") { e.preventDefault(); dtheme.close("ok"); }
 };
-dtheme.onclose = () => {  // Keep: /set theme (so /save writes it); Esc or Cancel: the theme it had
-  const n = thList()[thSel];
-  if (dtheme.returnValue === "ok") { if (n && n !== thOrig) send({t: "input", buf: active, text: "/set theme " + n}); }
-  else if (theme.name !== thOrig || (n && n !== thOrig)) send({t: "theme", buf: active, name: thOrig});
+dtheme.onclose = () => {  // Keep: /set theme (so /save writes it), or install it; Esc or Cancel: the theme it had
+  const [n, a] = thList()[thSel] || [], ok = dtheme.returnValue === "ok";
+  if (ok && a) { send({t: "theme_install", buf: active, name: n}); return; }
+  const keep = !ok ? thOrig : n || ((theme.themes || []).includes(theme.name) ? theme.name : thOrig);  // nothing matches: the one on screen
+  send({t: "theme", buf: active, name: keep});  // also drops a preview still on its way
+  if (keep !== thOrig) send({t: "input", buf: active, text: "/set theme " + keep});
 };
 // /keys: the bindings as keycaps by group, from the live keymap (the [keys] section included), then the typing keys
 const KEY_GROUPS = [
@@ -3401,6 +3520,9 @@ const PLUG_ICONS = {
 };
 const plugIcon = (k, s) => '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PLUG_ICONS[k][0]
   + '</svg><svg class="px" viewBox="0 0 16 16" width="' + Math.max(s, 12) + '" height="' + Math.max(s, 12) + '" aria-hidden="true">' + PLUG_ICONS[k][1] + "</svg>";
+// a link that opens apart; a catalog's contact: one when it's an email address or an https:// page, else its text
+function extLink(text, href) { const a = el("a", "", text); a.href = href; if (!href.startsWith("mailto:")) a.target = "_blank", a.rel = "noopener noreferrer"; return a; }
+const contactNode = c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c) ? extLink(c, "mailto:" + c) : /^https:\/\/\S+$/.test(c) ? extLink(c, c) : c;
 // a plugin's About: from the catalog's entry, else the file's own -- author: / -- contact: lines. Text only; the
 // contact is a link when it's an email address or an https:// page
 function plugAbout(p) {
@@ -3410,10 +3532,7 @@ function plugAbout(p) {
   f.append(off ? "Official iSekur plugin" : p.cat === 0 ? "Not from the catalog: a file you added" : "From the catalog");
   $("#dpab-v").textContent = p.local || p.version || "?";
   $("#dpab-a").textContent = p.author || "unknown";
-  const c = $("#dpab-c"); c.textContent = "";
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.contact || "")) { const a = el("a", "", p.contact); a.href = "mailto:" + p.contact; c.append(a); }
-  else if (/^https:\/\/\S+$/.test(p.contact || "")) { const a = el("a", "", p.contact); a.href = p.contact; a.target = "_blank"; a.rel = "noopener noreferrer"; c.append(a); }
-  else c.textContent = p.contact || "none given";
+  const c = $("#dpab-c"); c.textContent = ""; c.append(contactNode(p.contact || "none given"));
   $("#dpab-d").textContent = p.desc || ""; $("#dpab-d").hidden = !p.desc;
   $("#dpab").showModal();
 }

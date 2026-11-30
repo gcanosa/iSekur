@@ -5578,5 +5578,126 @@ end)
         std::filesystem::remove_all(d);
     }
 
+    {  // the theme catalog: check.py's rules, install, preview, uninstall, offline
+        char d[] = "/tmp/isekur-themecat-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = std::string(d) + "/", cat = dir + "cat/", user = dir + "isekur/themes/";
+        const char *ox = getenv("XDG_CONFIG_HOME");
+        std::string oldx = ox ? ox : "";
+        setenv("XDG_CONFIG_HOME", d, 1);
+        auto slurp = [](const std::string& path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+        auto put = [](const std::string& path, const std::string& body) { std::ofstream(path, std::ios::binary) << body; };
+        auto there = [](const std::string& path) { return access(path.c_str(), F_OK) == 0; };
+
+        for (auto& f : std::filesystem::directory_iterator("themes")) {  // every shipped theme passes the catalog's rules (but its name is taken)
+            std::string n = f.path().stem().string();
+            assert(theme_shipped(n));
+            std::string why = theme_check(slurp("themes/" + n + ".theme"));
+            if (!why.empty()) fprintf(stderr, "%s.theme: %s\n", n.c_str(), why.c_str());
+            assert(why.empty());
+        }
+        const std::string good = "# a theme\n[colors]\ndefault = #d8e6f2 #0d1b2a ; text\nerror = red bold\n[nicks]\npalette = #4cc9f0 214\n[layout]\nwindow = mac\n";
+        assert(theme_check(good).empty() && theme_check("[colors]\r\ndefault = default\r\n").empty());
+        for (const char* bad : {"", "[colors]\n", "[colors]\nerror = red\n", "[colors]\ndefault = #333333 #444444\n", "[colors]\ndefault = ochre\n",
+                                "[colors]\ndefault = #fff\n", "[colors]\ndefault = 256\n", "[colors]\ndefault = red blue green\n", "[colors]\ndefault = red\ncheese = red\n",
+                                "[colors]\ndefault = red\n[cheese]\n", "default = red\n[colors]\ndefault = red\n", "[colors\ndefault = red\n", "[colors]\ndefault = red\njunk\n",
+                                "[colors]\ndefault = red\n[nicks]\npalette = 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17\n", "[colors]\ndefault = red\n[nicks]\npalette = nope\n",
+                                "[colors]\ndefault = red\n[layout]\nwindow = osx\n", "[colors]\ndefault = red\n[layout]\nnick_width = wide\n",
+                                "[colors]\ndefault = red\n[layout]\nbanner = on\n", "\xef\xbb\xbf# bom\n[colors]\ndefault = red\n", "# \xff\n[colors]\ndefault = red\n"}) {
+            if (theme_check(bad).empty()) fprintf(stderr, "accepted: %s\n", bad);
+            assert(!theme_check(bad).empty());
+        }
+        assert(theme_check(good + "#" + std::string(THEME_MAX, 'x') + "\n") == "larger than 16 KB");
+        assert(theme_from("x", ini_parse("[colors]\ndefault = red\n[layout]\nseparator = a\x1b]0;b\n")).lay("separator", "") == "a]0;b");  // no escapes to the terminal
+        assert(theme_shipped("dracula") && theme_shipped("default") && !theme_shipped("ocean") && theme_name_ok("ocean-2") && !theme_name_ok("a") &&
+               !theme_name_ok("-ab") && !theme_name_ok("Ab") && !theme_name_ok("../x") && !theme_name_ok(std::string(41, 'a')));
+
+        mkdir_p(cat + "themes"), mkdir_p(user);
+        std::string big = good + "#" + std::string(THEME_MAX, 'x') + "\n", broken = "[colors]\ndefault = ochre\n", index;
+        auto entry = [&](const std::string& n, const std::string& body, const std::string& sha) {
+            if (!body.empty()) put(cat + "themes/" + n + ".theme", body);
+            index += (index.empty() ? "[" : ",") + std::string("{\"name\": \"") + n + "\", \"sha256\": \"" + sha +
+                     "\", \"author\": \"Ann\\u001b]0;x\\u009b\", \"github\": \"ann\", \"added\": \"2026-11-30\"}";
+        };
+        for (const char* n : {"ocean", "reef", "mine", "dracula"}) entry(n, good, sha256_of(good));
+        entry("badsha", good, "00"), entry("broken", broken, sha256_of(broken)), entry("big", big, sha256_of(big)), entry("gone", "", "00"), entry("../evil", "", "00");
+        put(cat + "index.json", index + "]");
+        put(user + "mine.theme", "[colors]\ndefault = white black\n");
+        put(user + "dracula.theme", "[colors]\ndefault = white black\n");  // your own dracula: shipped name, not removable
+
+        Core tc;
+        tc.cfg_path = dir + "isekur.conf";
+        Buffer* th = tc.open(nullptr, BT::STATUS, "isekur");
+        std::string terr;
+        assert(tc.use_theme("default", terr));
+        auto wait = [&] {
+            for (int i = 0; i < 500 && !tc.tcat.jobs.empty(); i++) usleep(10000), tc.themes_poll();
+            assert(tc.tcat.jobs.empty());
+        };
+        auto has = [](const std::vector<std::string>& v, const std::string& n) { return std::find(v.begin(), v.end(), n) != v.end(); };
+        auto refused = [&](const std::string& n, const std::string& why) {
+            tc.theme_alert = {};
+            tc.theme_install(th, n), wait();
+            if (tc.theme_alert.second.find(why) == std::string::npos) fprintf(stderr, "%s: %s\n", n.c_str(), tc.theme_alert.second.c_str());
+            assert(tc.theme_alert.first == "Can't install " + n && tc.theme_alert.second.find(why) != std::string::npos);
+            assert(tc.theme.name == "default" && !there(user + n + ".theme.tmp"));
+        };
+
+        // offline: installed themes stay, nothing available; the next open asks again
+        setenv("ISEKUR_THEME_URL", ("file://" + dir + "nowhere/").c_str(), 1);
+        tc.theme_catalog(), wait();
+        assert(tc.tcat.state == ThemeCatalog::OFFLINE && tc.theme_available().empty() && has(theme_names(), "mine") && has(theme_names(), "nord"));
+        setenv("ISEKUR_THEME_URL", ("file://" + cat).c_str(), 1);
+        tc.theme_catalog(), wait();
+        auto av = tc.theme_available();
+        assert(tc.tcat.state == ThemeCatalog::HAVE && has(av, "ocean") && has(av, "reef") && !has(av, "mine") && !has(av, "dracula") && !has(av, "../evil"));
+
+        // details: the catalog's, without control characters; none for a shipped one or your own file under a catalog name
+        auto info = tc.theme_info("ocean");
+        assert(info["author"] == "Ann]0;x" && info["github"] == "ann" && info["added"] == "2026-11-30");
+        assert(tc.theme_info("mine").empty() && tc.theme_info("dracula").empty() && tc.theme_info("nope").empty());
+
+        // preview: shown, not kept; one cancelled before its file came doesn't show up later
+        tc.theme_preview("reef");
+        wait();
+        assert(tc.theme.name == "reef" && ini_get(tc.cfg, "general", "theme") != "reef" && !there(user + "reef.theme"));
+        tc.theme_preview("default");
+        assert(tc.theme.name == "default");
+        tc.theme_preview("ocean"), tc.theme_preview("default"), wait();
+        assert(tc.theme.name == "default");
+
+        refused("badsha", "checksum"), refused("broken", "not a valid theme"), refused("big", "too big"), refused("gone", "can't read");
+        refused("../evil", "no theme of that name"), refused("Ocean", "no theme of that name"), refused("dracula", "came with iSekur");
+        refused("mine", "You already have a theme named mine");
+        assert(slurp(user + "mine.theme") == "[colors]\ndefault = white black\n");
+        for (const char* n : {"badsha", "broken", "big", "gone"}) assert(!there(user + n + ".theme"));
+
+        tc.theme_alert = {};
+        std::string answered = "no";
+        tc.ask_pass(th, "passphrase", [&](const std::string& a) { answered = a; });  // asked while it fetches: not answered by it
+        tc.theme_install(th, "ocean"), wait();
+        assert(answered == "no" && tc.pass_buf == th);
+        tc.exec(th, "");  // cancelled
+        assert(tc.theme_info("ocean")["github"] == "ann");  // installed as the catalog has it
+        assert(tc.theme_alert.first.empty() && slurp(user + "ocean.theme") == good && tc.theme.name == "ocean" &&
+               ini_get(tc.cfg, "general", "theme") == "ocean" && !has(tc.theme_available(), "ocean"));
+        assert(tc.theme_removable("ocean") == user + "ocean.theme" && tc.theme_removable("mine") == user + "mine.theme" &&
+               tc.theme_removable("nord").empty() && tc.theme_removable("dracula").empty() && tc.theme_removable("../../x").empty());
+
+        tc.theme_alert = {};
+        tc.theme_remove(th, "dracula");
+        assert(tc.theme_alert.first == "Can't uninstall dracula" && there(user + "dracula.theme"));
+        tc.theme_remove(th, "mine");  // not the one in use
+        assert(!there(user + "mine.theme") && tc.theme.name == "ocean");
+        tc.theme_remove(th, "ocean");  // in use: default
+        assert(!there(user + "ocean.theme") && tc.theme.name == "default" && ini_get(tc.cfg, "general", "theme") == "default" &&
+               tc.flash == "Theme ocean removed: switched to default" && has(tc.theme_available(), "ocean"));
+
+        unsetenv("ISEKUR_THEME_URL");
+        if (ox) setenv("XDG_CONFIG_HOME", oldx.c_str(), 1);
+        else unsetenv("XDG_CONFIG_HOME");
+        std::filesystem::remove_all(d);
+    }
+
     puts("all tests passed");
 }

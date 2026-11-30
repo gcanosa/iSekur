@@ -27,7 +27,8 @@ your browser or phone shows the same live session.
 - **A webchat built in.** It shows the same live session over HTTPS in a browser and installs
   as an app on a phone, with notifications and Face ID unlock. You don't need a separate relay or web client.
 - **46 themes** (24-bit dark, light, soft contrast, the classic mIRC, high contrast, mono, and no color at all: `NO_COLOR` works)
-  with a live picker, a 256-color fallback, and theme files that work as templates for your own.
+  with a live picker, a 256-color fallback, and theme files that work as templates for your own. `/theme` also installs
+  (and uninstalls) the community's themes from [isekur-themes](https://github.com/gcanosa/isekur-themes).
 - **Modern IRC.** TLS, WebSocket, SASL (PLAIN, SCRAM-SHA-256, EXTERNAL), and most of IRCv3:
   server-time, chathistory, MONITOR, replies, reactions, typing, redaction, read markers synced between your clients, and more.
 - **End-to-end encryption** for private chats and channels between iSekur users (AES-256-GCM).

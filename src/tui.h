@@ -161,16 +161,22 @@ private:
     void settings_mouse(int k, int x, int y);
     void settings_preset(const std::string& srv);  // p: perform's presets for that network, in a menu
     void settings_login(const std::string& srv);   // l: how that network logs in (/login), in a menu
-    // /theme alone: the installed themes in a box, a filter on top; moving previews them (the webchat too)
+    // /theme alone: the installed themes and the catalog's in a box, a filter on top; moving previews them (the webchat too)
     struct ThemeWin {
         bool open = false;
         std::u32string q;
         std::string orig;  // Esc goes back to it
         int sel = 0, top = 0, x0 = 0, w = 0, list_y = 0, rows = 0;
         long long click_ms = 0;
+        std::string del;  // uninstall this one? (y/n)
     };
     ThemeWin tw;
-    std::vector<std::string> theme_list() const;  // the installed themes the filter matches
+    // the rows: 'h' a group's header, 'n' a note (both never picked), 'i' an installed theme, 'a' one the catalog has
+    struct ThemeRow { char kind; std::string name; };
+    std::vector<ThemeRow> theme_list() const;  // what the filter matches
+    int theme_row(const std::vector<ThemeRow>& l, int at, int step) const;  // the pickable row at `at`, else the next that way; -1: none
+    void theme_find(const std::string& name);  // the cursor on that theme, else the first one
+    void theme_move(int at, int step);         // ...there, previewing it
     void draw_themes(int W, int H);
     void theme_key(int k, uint32_t ch);
     void ask_exit(std::string msg, bool restart = false);  // /exit, Alt+Q, /restart

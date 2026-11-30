@@ -25,7 +25,8 @@ struct Web {
     bool running() const { return !lfds.empty(); }
     bool attached() const;  // a logged-in browser is connected
     std::string stat_json();  // the status line: per network umodes, lag and away, status_info
-    std::string theme_json();  // the page's theme message: the theme (in the tint's colors, if one is on), its layout, the themes' names
+    std::string theme_json();
+    std::string themecat_json();  // the page's theme message: the theme (in the tint's colors, if one is on), its layout, the themes' names
     void radio_data(const char* d, size_t n);  // the radio's MP3 to every /radio/stream; (nullptr, 0): it ended, they close
     std::map<std::string, std::pair<int, time_t>> fails;  // failed logins: ip (or "via <proxy peer>") -> (count, locked until)
 

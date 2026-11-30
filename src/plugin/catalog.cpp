@@ -7,26 +7,28 @@ using namespace plug;
 
 // ---- the catalog: <base>index.json and <base><name>/<name>.lua ---------------------------
 // base: $ISEKUR_PLUGIN_URL (https://... or file:///dir/ for testing), else the repo's plugins/
-static std::string catalog_base() {
-    const char* e = getenv("ISEKUR_PLUGIN_URL");
-    std::string b = e && *e ? e : "https://raw.githubusercontent.com/gcanosa/isekur-plugins/main/";
+std::string catalog_base(const char* env, const char* def) {
+    const char* e = getenv(env);
+    std::string b = e && *e ? e : def;
     return b.back() == '/' ? b : b + "/";
 }
 static const size_t FETCH_CAP = 1 << 20;
 
-static bool fetch(const std::string& base, const std::string& rel, std::string& out) {
+bool catalog_fetch(const std::string& base, const std::string& rel, size_t cap, std::string& out, const char* env) {
     if (base.rfind("file://", 0) == 0) {
         std::ifstream f(base.substr(7) + rel, std::ios::binary);
         if (!f) { out = "can't read " + base.substr(7) + rel; return false; }
         std::stringstream ss;
         ss << f.rdbuf();
         out = ss.str();
+        if (out.size() > cap) { out = "too big (over " + std::to_string(cap / 1024) + " KB)"; return false; }
         return true;
     }
-    if (base.rfind("https://", 0) != 0) { out = "ISEKUR_PLUGIN_URL must be https:// or file://"; return false; }
+    if (base.rfind("https://", 0) != 0) { out = std::string(env) + " must be https:// or file://"; return false; }
     size_t sl = base.find('/', 8);
-    return https_get(base.substr(8, sl - 8), base.substr(sl) + rel, FETCH_CAP, out);
+    return https_get(base.substr(8, sl - 8), base.substr(sl) + rel, cap, out);
 }
+static bool fetch(const std::string& base, const std::string& rel, std::string& out) { return catalog_fetch(base, rel, FETCH_CAP, out, "ISEKUR_PLUGIN_URL"); }
 
 std::string sha256_of(const std::string& s) {
     unsigned char md[EVP_MAX_MD_SIZE];
@@ -98,7 +100,7 @@ struct CatalogJob {
 static void catalog_start(Core& c, Buffer* b, const std::string& sub, std::vector<std::string> want) {
     if (c.catalog) { if (sub != "refresh") c.plug_print(b, LK::ERROR, "Still fetching the plugin catalog: try again in a moment"); return; }
     auto j = std::make_shared<CatalogJob>();
-    j->sub = sub, j->base = catalog_base(), j->want = std::move(want), j->buf = b->id;
+    j->sub = sub, j->base = catalog_base("ISEKUR_PLUGIN_URL", "https://raw.githubusercontent.com/gcanosa/isekur-plugins/main/"), j->want = std::move(want), j->buf = b->id;
     c.catalog = j;
     if (sub != "refresh") c.plug_print(b, LK::INFO, "Fetching the plugin catalog from " + j->base + "...");
     std::thread([j] {

@@ -858,7 +858,10 @@ void Web::ws_frames(Client& cl) {
         // from before it echoed every switch back, and two quick ones (autojoin) bounced between the tabs for ever
         else if (m["t"] == "focus" && m["pick"] == "1" && b != c.active) c.select(b);
         else if (m["t"] == "fold") c.fold(b);
-        else if (m["t"] == "theme") { std::string err; c.use_theme(m["name"], err); }  // the theme picker's live preview
+        else if (m["t"] == "theme") c.theme_preview(m["name"]);  // the theme picker's live preview
+        else if (m["t"] == "theme_cat") c.theme_catalog(), cl.conn.out += ws_frame(themecat_json());  // the picker opened
+        else if (m["t"] == "theme_install") c.from_web = true, c.theme_install(b, m["name"], true), c.from_web = false;
+        else if (m["t"] == "theme_remove") c.from_web = true, c.theme_remove(b, m["name"], true), c.from_web = false;
         else if (m["t"] == "view_end" && c.view_on(true)) c.view_end();  // Esc in the zen plugin's focus view
         else if (m["t"] == "choice") c.choice_act(atoi(m["i"].c_str()), m["text"]);  // a plugin's question: the row picked, 0 cancelled
         else if (m["t"] == "radfail") c.radio_client_fail(m["url"], m["why"]);  // the browser couldn't play the direct stream it was given
@@ -1093,6 +1096,36 @@ std::string Web::theme_json() {
     first = true;
     for (auto& n : theme_names()) o += (first ? "" : ",") + json_str(n), first = false;
     return o + "]}";
+}
+
+// the /theme picker: installed themes, the ones that can be uninstalled (name: file), the catalog's and what it says about them
+std::string Web::themecat_json() {
+    auto arr = [](const std::vector<std::string>& v) {
+        std::string o = "[";
+        for (auto& x : v) o += (o.size() > 1 ? "," : "") + json_str(x);
+        return o + "]";
+    };
+    auto have = theme_names();
+    std::vector<std::string> mine;
+    std::string rm;
+    for (auto& n : have) {
+        if (!theme_shipped(n)) mine.push_back(n);
+        if (std::string p = c.theme_removable(n); !p.empty()) rm += (rm.empty() ? "" : ",") + json_str(n) + ":" + json_str(p);
+    }
+    std::string info;  // name -> author, description, github, contact, added
+    for (auto& [n, e] : c.tcat.index) {
+        auto i = c.theme_info(n);
+        if (i.empty()) continue;
+        std::string o;
+        for (const char* k : {"author", "description", "github", "contact", "added"})
+            if (!i[k].empty()) o += (o.empty() ? "" : ",") + json_str(k) + ":" + json_str(i[k]);
+        info += (info.empty() ? "" : ",") + json_str(n) + ":{" + o + "}";
+    }
+    // screenshots come to the browser straight from the catalog's address: https only
+    std::string shots = c.tcat.base.rfind("https://", 0) == 0 ? c.tcat.base + "screenshots/" : "";
+    return "{\"t\":\"themecat\",\"themes\":" + arr(have) + ",\"mine\":" + arr(mine) + ",\"rm\":{" + rm + "},\"avail\":" + arr(c.theme_available()) +
+           ",\"info\":{" + info + "},\"shots\":" + json_str(shots) +
+           ",\"st\":" + (c.tcat.state == ThemeCatalog::HAVE ? "\"ok\"" : c.tcat.state == ThemeCatalog::OFFLINE ? "\"off\"" : "\"loading\"") + "}";
 }
 
 // lines [from, to) of b; "first": the line number of the first (Buffer::added), "older": one before it
@@ -1439,6 +1472,10 @@ void Web::on_event(Ev e, Buffer* b, const Line* l) {
     case Ev::LOCK: case Ev::SCREEN: case Ev::COPY: case Ev::CHOICE: break;  // above
     case Ev::RADIO: break;  // above
     case Ev::PWIN: broadcast(pwin_json()); break;
+    case Ev::THEMES:
+        if (!l) broadcast(themecat_json());
+        else broadcast("{\"t\":\"themesay\",\"err\":" + std::string(l->kind == LK::ERROR ? "true" : "false") + ",\"title\":" + json_str(l->nick) + ",\"x\":" + json_str(l->text) + "}");
+        break;
     case Ev::UPDATE: broadcast(update_json()); break;
     case Ev::BANS: broadcast(bans_json(c, b)); break;
     case Ev::EMBED:  // a plugin's preview under a line already sent: the line's whole list again

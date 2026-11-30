@@ -713,12 +713,25 @@ std::string theme_name(const std::string& v) {
 
 bool load_theme(const std::string& given, Theme& out, std::string& err) {
     std::string name = theme_name(given);
-    auto dirs = theme_dirs();
-    Ini ini;
-    bool ok = false;
-    for (auto& d : dirs)
-        if ((ok = ini_load(d + "/" + name + ".theme", ini))) break;
-    if (!ok) { err = "theme '" + name + "' not found"; return false; }
+    for (auto& d : theme_dirs())
+        if (std::ifstream f(d + "/" + name + ".theme"); f) {  // not ini_load: a theme holds no secrets and is never rewritten
+            std::stringstream ss;
+            ss << f.rdbuf();
+            out = theme_from(name, ini_parse(ss.str()));
+            return true;
+        }
+    err = "theme '" + name + "' not found";
+    return false;
+}
+
+std::string clean_text(const std::string& s) {  // a control character would reach the terminal as an escape
+    std::string out;
+    for (size_t i = 0; i < s.size();)
+        if (uint32_t cp = utf8_next(s, i); cp >= 0x20 && (cp < 0x7f || cp > 0x9f)) utf8_put(out, cp);
+    return out;
+}
+
+Theme theme_from(const std::string& name, Ini ini) {
     Theme t;
     t.name = name;
     for (auto& [k, v] : ini["colors"]) t.el[k] = parse_style(v);
@@ -726,11 +739,11 @@ bool load_theme(const std::string& given, Theme& out, std::string& err) {
     for (std::string tok; pal >> tok;) t.nicks.push_back(parse_color(tok));
     if (t.nicks.empty()) t.nicks = {0xff5f5f, 0x5fff5f, 0xffff5f, 0x5f87ff, 0xff5fff, 0x5fffff};
     t.layout = ini["layout"];
+    for (auto& [k, v] : t.layout) v = clean_text(v);  // drawn as text
     t.self_nick = distinct_nick(t);
     apart_tabs(t);
     mirc_colors = t.lay("mirc_colors", "on") != "off";
-    out = t;
-    return true;
+    return t;
 }
 
 // ---- UTF-8 -----------------------------------------------------------------
