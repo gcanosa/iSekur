@@ -433,6 +433,7 @@ struct Server {
     long long ping_sent_ms = 0;
     double lag = 0;
     bool user_quit = false;
+    bool closing = false;                  // its tab is being closed, with all of its tabs
     bool away = false;  // 305/306 state
     bool pre_away = false;  // our AWAY * sent before registration (draft/pre-away, nobody attached): cleared when someone attaches
     Buffer* status = nullptr;
@@ -770,6 +771,7 @@ struct Core {
     std::vector<std::string> bouncer_gone;  // deleted in the bouncer, dropped at the next tick
     void history_targets(Server* s);
     time_t newest_chat(Server* s);
+    time_t query_closed(Server* s, const std::string& name);  // when its private tab was last closed (0: never)
     Server* add_server(const ServerCfg& sc);
     void load_flood(Server* s);  // flood_burst / flood_interval_ms
     void connect(Server* s);

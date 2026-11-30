@@ -450,7 +450,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 #thlist .none { font-size: calc(13px * var(--z, 1)); padding: 2px 8px; }
 #thlist .mine { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: .8em; line-height: 1.3; }  /* not shipped with iSekur: the text's color, readable on the row's */
 #dtheme [hidden] { display: none !important; }
-#thshot { min-height: 20px; display: flex; justify-content: center; font-size: calc(12px * var(--z, 1)); color: var(--muted); }  /* a catalog theme's screenshot */
+#thshot { min-height: 20px; display: flex; justify-content: center; font-size: calc(12px * var(--z, 1)); color: var(--muted); }  /* the picked theme's screenshot */
 #thshot img { width: 240px; max-width: 100%; max-height: min(24vh, 170px); object-fit: contain; border-radius: 4px; }
 #thinfo { display: none; }
 /* a desktop: the list left, the picked theme's screenshot and details right, the buttons always in sight */
@@ -2945,7 +2945,8 @@ function thScroll() {
   else box.querySelector("button.on")?.scrollIntoView({block: "nearest"});
 }
 function thShot(n) {
-  const box = $("#thshot"), url = n && thCat.shots && n in thCat.info ? thCat.shots + encodeURIComponent(n) + ".png" : "";
+  // the catalog has one for its themes and for those that come with iSekur (not mine); none for a theme of your own
+  const box = $("#thshot"), url = n && thCat.shots && (n in thCat.info || !thCat.mine.includes(n)) ? thCat.shots + encodeURIComponent(n) + ".png" : "";
   const key = n ? n + " " + url : "";
   if (box.dataset.k === key) return;
   box.dataset.k = key;

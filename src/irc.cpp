@@ -1226,9 +1226,11 @@ void Core::handle(Server* s, const Msg& m) {
     }
     if (cmd == "CHATHISTORY") {  // a TARGETS reply: someone wrote while we were away; an open tab asks for its own
         const std::string& who = m.p(1);
-        if (m.p(0) == "TARGETS" && !who.empty() && who[0] != '*' && !s->is_chan(who) && !find(s, who))
-            s->send("CHATHISTORY AFTER " + who + " timestamp=" + iso_utc(s->hist_since, ".000Z") + " " +
-                    std::to_string(std::max(1, std::min(atoi(opt(s, "history_fetch", "100").c_str()), 500))));
+        if (m.p(0) != "TARGETS" || who.empty() || who[0] == '*' || s->is_chan(who) || find(s, who)) return;
+        time_t shut = query_closed(s, who), newest = parse_server_time(m.p(2));
+        if (shut && newest && newest <= shut) return;  // closed after the last thing said: it stays closed
+        s->send("CHATHISTORY AFTER " + who + " timestamp=" + iso_utc(std::max(s->hist_since, shut), ".000Z") + " " +
+                std::to_string(std::max(1, std::min(atoi(opt(s, "history_fetch", "100").c_str()), 500))));
         return;
     }
     if (cmd == "BATCH") {  // remember chathistory and ZNC buffer batches: their lines are replays

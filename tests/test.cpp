@@ -810,8 +810,10 @@ int main() {
         core.close(h);
         core.hist_cache.clear(), core.hist_loaded = false;  // a fresh start
         h = core.open(ts, BT::CHANNEL, "#hist");
-        assert(h->lines.size() == 3 && h->lines[0].text == "two" && h->lines[0].self && h->lines[1].kind == LK::ACTION);
-        assert(h->lines[2].text == "--- end of last session ---" && h->lines[2].nolog);
+        // lines of another day: a line says which, not saved again
+        assert(h->lines.size() == 4 && h->lines[0].text == "--- " + fmt_time(2000, "%a %Y-%m-%d") + " ---" && h->lines[0].nolog);
+        assert(h->lines[1].text == "two" && h->lines[1].self && h->lines[2].kind == LK::ACTION);
+        assert(h->lines[3].text == "--- end of last session ---" && h->lines[3].nolog);
         assert(core.hist_cache.count("gone\t#old") && !core.hist_cache.count("t\t#hist"));
         core.close(h);
         {  // a private conversation comes back the same way (the incoming line opens the tab)
@@ -3774,6 +3776,19 @@ int main() {
         feed(lib, "@batch=t :s CHATHISTORY TARGETS #chan 1970-01-01T00:20:00.000Z");  // its JOIN asks
         feed(lib, ":s BATCH -t");
         assert(sent(lib) == "CHATHISTORY AFTER bob timestamp=1970-01-01T00:16:40.000Z 100\r\n" && !core.find(lib, "bob"));
+        {  // a closed private chat stays closed, and out of open_queries at once, until they write again
+            Buffer* dan = core.open(lib, BT::QUERY, "Dan");
+            core.save_history();
+            assert(ini_get(core.cfg, "server." + lib->cfg.name, "open_queries").find("Dan") != std::string::npos);
+            core.close(dan);
+            assert(ini_get(core.cfg, "server." + lib->cfg.name, "open_queries").find("Dan") == std::string::npos);
+            sent(lib);
+            feed(lib, ":s CHATHISTORY TARGETS dan 1970-01-01T00:20:00.000Z");  // nothing since it was closed
+            assert(sent(lib).find("CHATHISTORY") == std::string::npos);
+            feed(lib, ":s CHATHISTORY TARGETS dan " + std::string("2100-01-01T00:00:00.000Z"));
+            o = sent(lib);
+            assert(o.find("CHATHISTORY AFTER dan timestamp=") != std::string::npos && o.find("1970") == std::string::npos);  // only what's new
+        }
         // "user/network" is one network: nothing listed
         core.cfg["server.one"] = {{"host", "bnc.test"}, {"sasl_user", "alice/oftc"}, {"sasl_pass", "pw"}};
         Server* one = core.add_server(core.server_cfg("one"));

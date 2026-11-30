@@ -371,7 +371,7 @@ static const std::vector<CmdInfo> CMDS = {
      "Under Installed it lists the community catalog's themes (Available, from github.com/gcanosa/isekur-themes, fetched once a session when the picker opens): "
      "Enter installs one into ~/.config/isekur/themes/ and applies it. A \u25c6 marks a theme that didn't come with iSekur (+ without a UTF-8 locale); "
      "Alt+U (or Delete) uninstalls it after asking, naming the file. In the terminal Alt+U needs Option as Alt on macOS (Ghostty: macos-option-as-alt; Terminal: Use Option as Meta key); Delete always works. "
-     "Both show who made a catalog theme and when it was added; the webchat also its screenshot, loaded by your browser from GitHub. "
+     "Both show who made a catalog theme and when it was added; the webchat also shows a screenshot of each theme, built-in ones too, loaded by your browser from GitHub. "
      "$ISEKUR_THEME_URL (https:// or file://) points at another catalog. "
      "Themes are files in themes/*.theme (also ~/.config/isekur/themes/); /set theme_dir ~/mythemes looks in your own folder first, "
      "the shipped ones still found after it. Every theme file names every key a theme can set, live or as a \"# key = ...\" example with what it does and what happens unset, "
@@ -978,6 +978,7 @@ static const std::vector<GuidePage> GUIDE = {
         "",
         G_HEAD("Logs"),
         "  After a restart every channel and query shows its last lines again (" BOLD "keep_history" RESET ").",
+        "  A query you close stays closed, until they write again.",
         "  " G_CMD("/set log on") " + " G_CMD("/save") " also writes them all to disk. " G_CMD("/grep ") G_VAL("text") " searches this tab.",
         "  " G_CMD("/logs") " browses them by network, channel and day, with a calendar and a search over every day.",
         "",

@@ -238,6 +238,33 @@ static void remember(Core& c, Server* s, const std::string& key, const std::stri
     std::string err;
     if (!saved || !ini_save(c.cfg_path, Ini{{sec, {{key, v}}}}, err)) c.unsaved[sec][key] = v;
 }
+// [server.x] open_queries: the private chats a restart reopens
+static void save_open_queries(Core& c, Server* s, const Buffer* but = nullptr) {
+    std::string q;
+    for (auto& b : c.bufs)
+        if (b.get() != but && b->srv == s && b->type == BT::QUERY && b->name[0] != '*') q += (q.empty() ? "" : " ") + b->name;
+    remember(c, s, "open_queries", q);
+}
+// [server.x] closed_queries "nick=time ...": when each was closed, so history from before doesn't reopen it
+// ponytail: the last 100 closed
+static void query_shut(Core& c, Server* s, const Buffer* b) {
+    time_t at = time(nullptr);
+    for (auto& l : b->lines) at = std::max(at, l.ts);  // the server's clock may be ahead of ours
+    std::string n = s->lower(b->name);
+    auto v = split(ini_get(c.cfg, "server." + s->cfg.name, "closed_queries"), ' ');
+    v.erase(std::remove_if(v.begin(), v.end(), [&](auto& e) { return e.substr(0, e.rfind('=')) == n; }), v.end());
+    v.push_back(n + "=" + std::to_string((long long)at));
+    std::string o;
+    for (size_t i = v.size() > 100 ? v.size() - 100 : 0; i < v.size(); i++) o += (o.empty() ? "" : " ") + v[i];
+    remember(c, s, "closed_queries", o);
+    save_open_queries(c, s, b);
+}
+time_t Core::query_closed(Server* s, const std::string& name) {
+    std::string n = s->lower(name);
+    for (auto& e : split(ini_get(cfg, "server." + s->cfg.name, "closed_queries"), ' '))
+        if (size_t q = e.rfind('='); q != std::string::npos && e.substr(0, q) == n) return (time_t)atoll(e.c_str() + q + 1);
+    return 0;
+}
 void Core::remember_nick(Server* s, const std::string& nick) {
     s->last_nick = nick;
     remember(*this, s, "last_nick", nick);
@@ -483,7 +510,7 @@ const KeyInfo* key_info(const std::string& key) {
 }
 // state iSekur keeps in the config itself: never listed
 static bool state_key(const std::string& sec, const std::string& k) {
-    return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries" || k == "bouncer" || k == "bouncer_netid";
+    return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries" || k == "closed_queries" || k == "bouncer" || k == "bouncer_netid";
 }
 
 // the template's keys, commented or not ("; key =", "#key ="; "# prose = ..." isn't one), by section
@@ -1129,12 +1156,7 @@ void Core::hist_read() {
 void Core::save_history() {
     if (cfg_path.empty()) return;
     hist_saved = now_ms();
-    for (auto& sv : servers) {  // the open queries, reopened at the next start ([server.x] open_queries, state)
-        std::string q;
-        for (auto& b : bufs)
-            if (b->srv == sv.get() && b->type == BT::QUERY && b->name[0] != '*') q += (q.empty() ? "" : " ") + b->name;
-        remember(*this, sv.get(), "open_queries", q);
-    }
+    for (auto& sv : servers) save_open_queries(*this, sv.get());
     hist_read();  // first: the tabs not open now keep their lines
     auto rows = hist_cache;
     for (auto& b : bufs) {
@@ -1208,6 +1230,7 @@ void Core::close(Buffer* b, const std::string& part_msg) {
         }
         for (auto& n : bouncer_children(s->cfg.name))  // a temporary bouncer takes its networks along
             if (std::string err; temp(n) && temp(s->cfg.name)) drop_server(n, err);
+        s->closing = true;  // its private chats go with it, not closed one by one: they're back when it is
         for (size_t i = bufs.size(); i-- > 0;)
             if (bufs[i]->srv == s && bufs[i].get() != b) close(bufs[i].get());
         // a /server one not saved yet goes too, or a later /save would bring it back on the next start
@@ -1220,6 +1243,7 @@ void Core::close(Buffer* b, const std::string& part_msg) {
         print(s->status, LK::INFO, "You left " + b->name);
     }
     if (s && b->type == BT::QUERY) query_watch(s, b->name, false);
+    if (s && b->type == BT::QUERY && b->name[0] != '*' && !s->closing) query_shut(*this, s, b);
     if (pass_buf == b) pass_buf = nullptr, pass_done = nullptr;
     if (s && b->name == "*raw" && b->type == BT::QUERY) s->raw_hook = nullptr;  // /rawlog stops with its tab
     bool drop_server = s && b->type == BT::STATUS;
@@ -1581,6 +1605,24 @@ bool parse_log_line(const std::string& s, Line& l) {
     return true;
 }
 
+// Lines from before a restart show only their time: unless all are today's, a line before each day says which
+static void add_restored(Buffer* b, const std::vector<Line>& hist, size_t from = 0) {
+    std::string today = fmt_time(time(nullptr), "%Y-%m-%d"), day;
+    bool old = from < hist.size() && fmt_time(hist[from].ts, "%Y-%m-%d") != today;
+    for (size_t i = from; i < hist.size(); i++) {
+        Line l = hist[i];
+        std::string d = fmt_time(l.ts, "%Y-%m-%d");
+        if (old && d != day) {
+            Line sep{l.ts, LK::INFO, "", "--- " + fmt_time(l.ts, "%a %Y-%m-%d") + " ---"};
+            sep.nolog = true;
+            b->lines.push_back(sep), b->added++;
+        }
+        day = d;
+        l.self = b->srv->lower(l.nick) == b->srv->lower(b->srv->nick);
+        b->lines.push_back(l), b->added++;  // not add(): history must not be logged again
+    }
+}
+
 // Fill a newly opened tab with the tail of its log (log_history lines, default 200).
 void Core::load_history(Buffer* b) {
     int n = atoi(opt(b->srv, "log_history", "200").c_str());
@@ -1591,14 +1633,11 @@ void Core::load_history(Buffer* b) {
         auto it = hist_cache.find(b->srv->cfg.name + "\t" + irc_lower(b->name));
         if (it == hist_cache.end()) return;
         auto& h = it->second;
-        for (size_t i = h.size() > (size_t)n ? h.size() - n : 0; i < h.size(); i++) {
-            h[i].self = b->srv->lower(h[i].nick) == b->srv->lower(b->srv->nick);
-            b->lines.push_back(h[i]);
-        }
+        add_restored(b, h, h.size() > (size_t)n ? h.size() - n : 0);
         hist_cache.erase(it);  // the tab has them now; save_history writes them back from it
         Line sep{time(nullptr), LK::INFO, "", "--- end of last session ---"};
         sep.nolog = true;  // not saved again: one separator, not one per restart
-        b->lines.push_back(sep);
+        b->lines.push_back(sep), b->added++;
         return;
     }
     // the current log, preceded by the newest rotated one when it is short
@@ -1632,12 +1671,8 @@ void Core::load_history(Buffer* b) {
     }
     if (hist.size() > (size_t)n) hist.erase(hist.begin(), hist.end() - n);
     if (hist.empty()) return;
-    for (auto& l : hist) {
-        l.self = b->srv->lower(l.nick) == b->srv->lower(b->srv->nick);
-        b->lines.push_back(l);  // not add(): history must not be logged again
-    }
-    b->lines.push_back(Line{time(nullptr), LK::INFO, "", "--- end of log history ---"});
-    b->added += (long long)hist.size() + 1;
+    add_restored(b, hist);
+    b->lines.push_back(Line{time(nullptr), LK::INFO, "", "--- end of log history ---"}), b->added++;
 }
 
 void Core::print(Buffer* b, LK k, const std::string& text) {

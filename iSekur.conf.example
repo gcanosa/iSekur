@@ -152,6 +152,8 @@ send_typing = on
 # On join (and on connect, for the private chats still open), fetch what was said
 # since the last line you have, from servers with IRCv3 chathistory (max 500, 0 = off).
 # With draft/event-playback, joins, parts, modes... come too and count in that number.
+# Private chats that began while you were gone open too; one you closed waits for
+# something new.
 history_fetch = 100
 
 # CTCP answers (at most one reply every 2s per server, against floods).
