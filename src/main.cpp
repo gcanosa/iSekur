@@ -117,13 +117,15 @@ static void crash_dumps(const std::string& path) {
 }
 
 static int usage() {
-    puts("usage: isekur [-c config] [-d|--daemon] [-a|--attach] [-l|--list] [--web|--no-web] [--bnc] [--hash-password] [--check] [-v|--version]\n"
+    puts("usage: isekur [-c config] [-d|--daemon] [-a|--attach] [-l|--list] [--web|--no-web] [--safe] [--noautoconnect] [--bnc] [--hash-password] [--check] [-v|--version]\n"
          "  -c FILE          config file (default ~/.config/isekur/isekur.conf)\n"
          "  -d, --daemon     run headless in the background; attach with --attach or the webchat\n"
          "  -a, --attach     bring a detached iSekur (Alt+D, /detach, --daemon) back to this terminal;\n"
          "                   with none running, start a new one\n"
          "  -l, --list       the iSekurs running (one per config) and how to attach each\n"
          "  --web, --no-web  start the webchat or not, whatever [web] autostart says\n"
+         "  --safe           start clean for this run: the nocolor theme and no plugins (the config isn't changed)\n"
+         "  --noautoconnect  start without connecting to any network\n"
          "  --bnc            run headless in the background as a bouncer only (no terminal, no webchat;\n"
          "                   --web adds it): other IRC clients connect to [bnc]\n"
          "  --hash-password  read a password and print a password_hash value ([web] or [bnc])\n"
@@ -242,6 +244,8 @@ int main(int argc, char** argv) {
         else if (a == "--bnc") bnc_mode = daemon = true;
         else if (a == "--web") web_flag = 1;
         else if (a == "--no-web") web_flag = 0;
+        else if (a == "--safe") c.safe = true;
+        else if (a == "--noautoconnect") c.no_autoconnect = true;
         else if (a == "--resume") resume = true;  // not in --help: only /restart passes it
         else if (a == "--hash-password") return hash_pw_cmd();
         else if (a == "--check") check = true;
@@ -280,6 +284,11 @@ int main(int argc, char** argv) {
     int ls = ses.listen(sock, err);
     if (ls < 0 && daemon) {
         fprintf(stderr, "iSekur is already running with %s. Attach to it: %s\n", c.cfg_path.c_str(), how.c_str());
+        return 1;
+    }
+    if (ls < 0 && (c.safe || c.no_autoconnect)) {  // attaching would look like they worked
+        fprintf(stderr, "iSekur is already running with %s, so --safe and --noautoconnect can't apply. Attach to it (%s),\n"
+                        "/exit, and start it again with them.\n", c.cfg_path.c_str(), how.c_str());
         return 1;
     }
     if (ls < 0) return attach_main(sock, how);
@@ -580,10 +589,11 @@ int main(int argc, char** argv) {
     if (c.tty) tui.shutdown();
     ses.close();  // the socket first: an attach client told 'R' waits for the new iSekur's, not this one's
     ses.release(c.restart ? 'R' : 'Q');
-    if (c.restart) {  // /restart: the same command line, minus --attach (a fresh start isn't one) and an older --resume, plus --resume
+    if (c.restart) {  // /restart: the same command line, minus --attach (a fresh start isn't one), the one-run --safe and
+        // --noautoconnect, and an older --resume, plus --resume
         std::vector<std::string> args{argv[0]};
         for (int i = 1; i < argc; i++)
-            if (std::string a = argv[i]; a != "-a" && a != "--attach" && a != "--resume") args.push_back(a);
+            if (std::string a = argv[i]; a != "-a" && a != "--attach" && a != "--resume" && a != "--safe" && a != "--noautoconnect") args.push_back(a);
         args.push_back("--resume");
         std::vector<char*> av;
         for (auto& a : args) av.push_back(&a[0]);

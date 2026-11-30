@@ -9,6 +9,8 @@ isekur \- colorful terminal IRC client with a built-in webchat
 .RB [ \-a | \-\-attach ]
 .RB [ \-l | \-\-list ]
 .RB [ \-\-web | \-\-no\-web ]
+.RB [ \-\-safe ]
+.RB [ \-\-noautoconnect ]
 .RB [ \-\-bnc ]
 .RB [ \-\-hash\-password ]
 .RB [ \-\-check ]
@@ -64,6 +66,28 @@ Start the webchat, or don't, regardless of
 and
 .B /web stop
 do the same.
+.TP
+.B \-\-safe
+Start clean when something goes wrong: the
+.I nocolor
+theme and no plugins, for this run only. The config isn't changed, so
+.B /plugin disable
+or
+.B /theme
+can fix it from inside.
+.B /restart
+drops it. With an iSekur already running for the config it refuses to start.
+.TP
+.B \-\-noautoconnect
+Start without connecting to any network, whatever its
+.B autoconnect
+says;
+.B /connect
+connects one. Alone or with
+.BR \-\-safe ;
+like it, dropped by
+.B /restart
+and refused while one is running.
 .TP
 .B \-\-bnc
 Run in the background as a bouncer only: no terminal and no webchat

@@ -560,6 +560,9 @@ struct Core {
     enum class BncReq { NONE, START, STOP, RESTART, STATUS } bnc_req = BncReq::NONE;
     Buffer* bnc_req_buf = nullptr;
     bool daemon = false;      // the webchat is the only way in: /web stop is refused
+    // --safe: the nocolor theme and no plugins, for this run; the config isn't changed. --noautoconnect: no server connects at start
+    bool safe = false, no_autoconnect = false;
+    std::string start_theme() const;  // [general] theme, "nocolor" in safe mode
     bool tty = false;         // a terminal is attached (the TUI is drawing)
     bool detach_req = false;  // /detach or Alt+D: main() lets go of the terminal
     bool bell = false;  // the TUI rings the terminal bell on its next draw

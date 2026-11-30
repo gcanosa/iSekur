@@ -2694,6 +2694,23 @@ int main() {
         unsetenv("NO_COLOR"), core.no_color_check();
         assert(core.use_theme(was, terr) && !core.no_color);
     }
+    {  // --safe: nocolor, no plugin loads, the config kept; --noautoconnect: no server connects
+        char d[] = "/tmp/isekur-safe-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = d, conf = dir + "/isekur.conf", terr;
+        std::filesystem::create_directory(dir + "/plugins");
+        std::ofstream(dir + "/plugins/x.lua") << "isekur.command('x', function() end)\n";
+        std::ofstream(conf) << "[general]\nnick = me\ntheme = dracula\n[plugin.x]\nenabled = on\n[server.s]\nhost = irc.invalid\n";
+        Core sc;
+        sc.cfg_path = conf, sc.safe = sc.no_autoconnect = true;
+        sc.load_config();
+        assert(sc.theme.name == "nocolor" && sc.plugins.empty() && sc.servers.size() == 1 && sc.servers[0]->state == SS::DISCONNECTED);
+        sc.reload(sc.bufs.front().get());  // /reload keeps it safe
+        assert(sc.theme.name == "nocolor" && sc.plugins.empty() && ini_get(sc.cfg, "general", "theme") == "dracula");
+        sc.exec(sc.bufs.front().get(), "/plugin enable x");
+        assert(sc.plugins.empty() && sc.bufs.front()->lines.back().text.find("safe mode") != std::string::npos);
+        std::filesystem::remove_all(dir);
+    }
     {  // theme_dir: themes from there too, the shipped ones still found after it
         char d[] = "/tmp/isekur-themes-XXXXXX";
         assert(mkdtemp(d));

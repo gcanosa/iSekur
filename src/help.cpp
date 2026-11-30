@@ -106,8 +106,8 @@ static const std::vector<CmdInfo> CMDS = {
      "iSekur running in the background instead, use /detach or Alt+D (Option+D on a Mac).",
      {"/exit", "/exit see you tomorrow", "/exit -y"}},
     {"restart", "Connection", "[-y] [message]", "Quit every server and start iSekur again",
-     "Like /exit, then iSekur runs again from the same place with the same options (so an upgrade, brew or make install, "
-     "takes effect): every network is left with a QUIT and joined again when it is back, the webchat and the BNC "
+     "Like /exit, then iSekur runs again from the same place with the same options, except --safe and --noautoconnect (so an "
+     "upgrade, brew or make install, takes effect): every network is left with a QUIT and joined again when it is back, the webchat and the BNC "
      "start again, and a terminal attached with --attach or Alt+D is taken to the new one by itself. Each tab "
      "starts empty (the logs keep what was said) and settings not saved with /save are lost. It asks first like /exit "
      "(-y doesn't, the lock password does), and does nothing if the program it was started from is gone. "

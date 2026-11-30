@@ -315,7 +315,7 @@ void Core::plugins_poll() {
         plugins_sync();
         bool loaded = std::any_of(plugins.begin(), plugins.end(), [&](auto& p) { return p->name == n; });
         plug_print(b, LK::INFO, n + " " + en["version"] + (j->sub == "install" ? " installed" : lv.empty() || lv == en["version"] ? " restored" : " updated from " + lv) +
-                               (loaded ? " and on" : wanted(*this, n) ? " (it didn't load, see above)" : ": off in the config, /plugin enable " + n));
+                               (loaded ? " and on" : safe ? ": not loaded in safe mode" : wanted(*this, n) ? " (it didn't load, see above)" : ": off in the config, /plugin enable " + n));
     }
     if (j->sub == "update" && !done) plug_print(b, LK::INFO, j->all ? "Your plugins are up to date with the catalog" : "Already the catalog's version");
 }
@@ -534,7 +534,7 @@ void Core::plugin_cmd(Buffer* b, const std::string& args) {
         if (!write("enabled", sub == "enable" ? "on" : "off")) return;
         plugins_sync();
         plug_print(b, LK::INFO, name + (sub == "enable" ? " enabled" : " disabled") + where +
-                               (loaded(name) ? "" : wanted(*this, name) ? " (it didn't load, see above)" : ""));
+                               (loaded(name) ? "" : safe && sub == "enable" ? " (not loaded in safe mode)" : wanted(*this, name) ? " (it didn't load, see above)" : ""));
         return;
     }
     if (sub == "set") {
@@ -562,7 +562,7 @@ void Core::plugin_cmd(Buffer* b, const std::string& args) {
     if (sub == "reload") {
         plugins.erase(std::remove_if(plugins.begin(), plugins.end(), [&](auto& p) { return p->name == name; }), plugins.end());
         if (view.by == name) view_end();  // a fresh start: its view too
-        if (!wanted(*this, name)) { plugins_reshow(), plug_print(b, LK::INFO, name + " is off: /plugin enable " + name); return; }
+        if (!wanted(*this, name)) { plugins_reshow(), plug_print(b, LK::INFO, name + (safe ? " isn't loaded in safe mode" : " is off: /plugin enable " + name)); return; }
         load_one(*this, name);
         plugins_reshow();
         if (loaded(name)) plug_print(b, LK::INFO, name + " reloaded");

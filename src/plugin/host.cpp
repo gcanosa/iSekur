@@ -112,6 +112,7 @@ std::vector<std::string> plug::plugin_files(const std::string& dir) {
 
 // on anywhere: [plugin.x], [plugin.x@net] or [plugin.x@net/#chan] says enabled = on
 bool plug::wanted(const Core& c, const std::string& name) {
+    if (c.safe) return false;  // --safe: none loads, whatever the config says
     std::string sec = "plugin." + name;
     for (auto& [k, kv] : c.cfg)
         if ((k == sec || k.rfind(sec + "@", 0) == 0) && truthy(ini_get(c.cfg, k, "enabled"))) return true;

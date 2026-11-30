@@ -47,7 +47,7 @@ void Core::load_config() {
     std::string err;
     theme_dir = ini_get(cfg, "general", "theme_dir", "themes");
     bool no_themes = false;
-    if (!load_theme(ini_get(cfg, "general", "theme", "default"), theme, err)) {
+    if (!load_theme(start_theme(), theme, err)) {
         if (!load_theme("default", theme, err)) theme = Theme{}, no_themes = true;
     }
     Buffer* home = open(nullptr, BT::STATUS, "cmd");
@@ -82,12 +82,18 @@ void Core::load_config() {
     sts_load();
     for (auto& n : names) add_server(server_cfg(n));
     plugins_sync();  // before connecting: a proxy plugin must see the first connection too
+    if (safe)
+        info_note(home, "Safe mode: the nocolor theme and no plugins, the config isn't changed. /exit and start without --safe to leave it");
+    if (no_autoconnect && !servers.empty())
+        info_note(home, "Not connecting (--noautoconnect): /connect network");
     for (auto& s : servers)
-        if (s->cfg.autoconnect) connect(s.get());
+        if (s->cfg.autoconnect && !no_autoconnect) connect(s.get());
     if (old_away_keys(*this) && access((plugin_dir() + "/autoaway.lua").c_str(), F_OK) != 0)
         info_note(home, "Auto-away is a plugin now, and your config still has its settings: /plugin install autoaway "
                               "moves them into it (until then nobody sets you away)");
 }
+
+std::string Core::start_theme() const { return safe ? "nocolor" : ini_get(cfg, "general", "theme", "default"); }
 
 // The startup banner: each letter in a color of the theme's nick palette, the
 // shadow in its (dim) timestamp color; mono: the text color and gray.
@@ -1439,7 +1445,7 @@ void Core::reload(Buffer* b) {
     cfg = fresh;
     max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
     std::string err;
-    if (!load_theme(ini_get(cfg, "general", "theme", "default"), theme, err)) print(b, LK::ERROR, err);
+    if (!load_theme(start_theme(), theme, err)) print(b, LK::ERROR, err);
     notify(Ev::THEME, nullptr);
     for (auto& sv : servers) sv->cfg = server_cfg(sv->cfg.name), load_flood(sv.get());
     std::vector<Server*> added;
@@ -2375,7 +2381,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (sec == "general" && key == "theme_dir") {  // the current theme from there, if it has it
             theme_dir = val;
             Theme t;
-            if (load_theme(ini_get(cfg, "general", "theme", "default"), t, err)) theme = t, notify(Ev::THEME, nullptr);
+            if (load_theme(start_theme(), t, err)) theme = t, notify(Ev::THEME, nullptr);
         }
         if (sec == "keys" || (sec == "general" && (key == "timestamp_hover" || key == "mouse" || key == "cursor"))) cfg_changed = true;  // the terminal applies them (tui apply_cfg)
         if (sec == "general" && key == "scrollback") max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
