@@ -3973,6 +3973,12 @@ function inputSecret(name, v) {
   if (op) { const e = v.indexOf(" ", op[0].length); return [op[0].length, e < 0 ? v.length : e]; }
   const pf = /^\/perform +(add +|set +\S+ +)/i.exec(v);  // /perform add|set N <command>: that command's password
   if (pf) { const [p, e] = inputSecret(name, v.slice(pf[0].length)); return p < 0 ? [-1] : [pf[0].length + p, pf[0].length + e]; }
+  const st = /^\/set +(\S+) +(?=\S)/i.exec(v);  // /set [section.]key <value>: a password key's value, or the one in a perform command
+  if (st) {
+    const key = st[1].toLowerCase().split(".").pop(), n = st[0].length;
+    if (key !== "perform") return /pass|hash/.test(key) ? [n, v.length] : [-1];
+    const [p, e] = inputSecret(name, v.slice(n)); return p < 0 ? [-1] : [n + p, n + e];
+  }
   const m = /^\/(msg|query) +(\S+) /i.exec(v);
   if (!m) return [-1];
   const [p, e] = servicesSecret(m[2], v.slice(m[0].length));

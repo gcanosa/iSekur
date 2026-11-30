@@ -376,6 +376,18 @@ size_t input_secret(const std::string& buf, const std::string& line, size_t* end
         if (end) *end = at == std::string::npos ? at : line.find(' ', at);
         return at;
     }
+    if (l.rfind("/set ", 0) == 0) {  // /set [section.]key <value>: a password key's value, or the one in a perform command
+        size_t k = line.find_first_not_of(' ', 4), e = k == std::string::npos ? k : line.find(' ', k);
+        size_t v = e == std::string::npos ? e : line.find_first_not_of(' ', e);
+        if (v == std::string::npos) return v;
+        std::string key = l.substr(k, e - k);
+        key = key.substr(key.rfind('.') + 1);
+        if (end) *end = std::string::npos;
+        if (key != "perform") return secret_key(key) ? v : std::string::npos;
+        size_t p = input_secret(buf, line.substr(v), end);
+        if (end && *end != std::string::npos) *end += v;
+        return p == std::string::npos ? p : p + v;
+    }
     if (l.rfind("/perform ", 0) == 0) {  // /perform add|set N <command>: that command's password
         auto w = split(l, ' ');
         size_t skip = w.size() > 1 && w[1] == "add" ? 2 : w.size() > 2 && w[1] == "set" ? 3 : 0, at = 0;

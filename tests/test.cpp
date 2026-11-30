@@ -2092,6 +2092,9 @@ int main() {
         assert(raw_redact("PRIVMSG x@channels.undernet.org :login me pw") == "PRIVMSG x@channels.undernet.org :login me ***");
         assert(input_secret("#c", "/perform add /msg Bot ident pw") == 28 && input_secret("#c", "/perform set 2 /msg Q AUTH me pw") == 30);
         assert(input_secret("#c", "/oper me opw") == 9 && input_secret("#c", "/oper me") == std::string::npos && perform_show("/oper me opw") == "/oper me ********");
+        assert(input_secret("#c", "/set web.password_hash hunter2") == 23 && input_secret("#c", "/SET server.s.sasl_pass  a b") == 25);
+        assert(input_secret("#c", "/set sasl_pass ") == std::string::npos && input_secret("#c", "/set nick passer") == std::string::npos);
+        assert(input_secret("#c", "/set server.s.perform /msg Bot ident pw") == 37);
         assert(umode_adds("+i-w+x", 'x') && !umode_adds("+i-x", 'x') && umode_adds("ix", 'x'));
         assert(cfg_secret("perform") && !secret_key("perform"));
         ts->sasl_ok = false, ts->cfg.nickserv_pass.clear();
