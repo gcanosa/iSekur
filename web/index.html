@@ -1281,6 +1281,7 @@ function quietClass(el, q, ef) { el.classList.toggle("quiet", q === 1); el.class
 const MARK = {join: "-->", part: "<--", quit: "<--", error: "!!", info: "--", nick: "--", mode: "--", topic: "--", host: "--"};
 // a line made only of block and box-drawing characters (the startup banner's letters): its rows must touch, so no line spacing
 const isArt = x => { const p = (x || "").replace(/\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?)?|[\x02\x0f\x16\x1d\x1f]/g, ""); return /^[\s\u2500-\u259f]+$/.test(p) && /[\u2550-\u256c\u2580-\u259f]{4}/.test(p); };
+const topTab = b => b.name === "*channels" || b.name === "*guide";  // read from the top, in the whole width
 function lineEl(b, l) {
   const d = document.createElement("div");
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
@@ -1309,7 +1310,7 @@ function lineEl(b, l) {
   (tx.mark_ = () => markNicks(tx, b, l))();
   d.oncontextmenu = e => { const w = e.target.closest(".who"); if (w) askMenu(e, w.dataset.nick, b.id); };  // b.id: a /split pane's own tab
   if (l.bd) tx.prepend(el("span", "badge " + (l.bk || "p"), l.bd), " ");  // iSekur's notices (INFO), a plugin's lines (its name)
-  if (b.name === "*channels") d.classList.add("table");  // the /list table: no time, no "--" column, the whole width
+  if (topTab(b)) d.classList.add("table");  // the /list table and the guide: no time, no "--" column, the whole width
   d.append(ts, nk, tx);
   // the 🔒: drawn, not in the text (a typed one can't pass for it), in the side padding opposite the time, all in one column
   if (l.e) d.append(Object.assign(el("span", "e2e", "\u{1F512}"), {title: "End-to-end encrypted"}));
@@ -1655,7 +1656,7 @@ function renderMsgs() {
     if (i === mark) { const d = document.createElement("div"); d.className = "newmark"; d.textContent = "new"; frag.append(d); }
     addLine(frag, b, l);
   });
-  m.append(frag); m.scrollTop = b.top != null ? b.top : b.name === "*channels" ? 0 : m.scrollHeight;  // the /list table opens at its top
+  m.append(frag); m.scrollTop = b.top != null ? b.top : topTab(b) ? 0 : m.scrollHeight;  // the /list table and the guide open at their top
   renderPane2();
 }
 
@@ -2001,7 +2002,7 @@ function onMsg(ev) {
       if (m.line.fx) cryptFx(el.querySelector(".tx"), m.line.s);
       else if (m.line.ty) typeOut(el.querySelector(".tx"));
       while (box.childElementCount > (theme.sb || 2000)) box.firstChild.remove();
-      if (atBottom && b.name !== "*channels") box.scrollTop = box.scrollHeight;  // the /list table arriving row by row stays at its top
+      if (atBottom && !topTab(b)) box.scrollTop = box.scrollHeight;  // the /list table or a guide page arriving row by row stays at its top
     } else if (m.buf === split) {
       const box = $("#msgs2"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
       addLine(box, b, m.line);

@@ -2632,6 +2632,16 @@ int main() {
         assert(g->lines.back().text.find("☑") != std::string::npos);
         core.select(home), core.notify(Ev::THEME, nullptr);  // redrawn while another tab is shown: not activity
         assert(!g->lines.empty() && !g->activity && !g->unread);
+        for (int i = 1; i <= last + 1; i++) {  // every page fits an 80x24 terminal: 20 chat rows, no line wraps
+            core.exec(g, "/guide " + std::to_string(i));
+            assert(g->lines.size() <= 20);
+            for (auto& l : g->lines) {
+                std::string t = mirc_strip(l.text);
+                size_t w = 0;
+                for (unsigned char ch : t) w += (ch & 0xc0) != 0x80, w += ch >= 0xf0;  // an emoji takes two cells
+                if (w > 80) fprintf(stderr, "guide page %d, %zu wide: %s\n", i, w, t.c_str()), assert(false);
+            }
+        }
         core.exec(g, "/guide close");
         assert(!core.find(nullptr, "*guide"));
         unlink(core.cfg_path.c_str());
