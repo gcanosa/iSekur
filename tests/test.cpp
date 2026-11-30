@@ -1173,6 +1173,53 @@ int main() {
         assert(core.find(ts, "#bg")->activity == 0 && core.find(ts, "#bg")->unread == 0);
         feed(":bob!u@h PRIVMSG #bg :hi");  // a message still lights the tab
         assert(core.find(ts, "#bg")->activity == 2);
+        {  // draft/event-playback: replayed events are lines and nothing more
+            Buffer* bg = core.find(ts, "#bg");
+            std::string me = ts->nick;
+            feed("@time=2026-11-18T10:00:00.900Z :dan!u@h JOIN #bg");  // live, then in the replay too
+            bg->activity = bg->unread = 0, sent();
+            auto nicks = bg->nicks.size();
+            std::string topic = bg->topic, modes = bg->modes;
+            size_t n = bg->lines.size();
+            feed(":srv BATCH +ev chathistory #bg");
+            auto old = [&](const std::string& l) { feed("@batch=ev;time=2026-11-18T09:00:00.000Z " + l); };
+            old(":ghost!u@h JOIN #bg");
+            old(":dan!u@h QUIT :bye");
+            old(":dan!u@h NICK dan2");
+            old(":" + me + "!u@h NICK other");
+            old(":op!u@h MODE #bg +mo dan");
+            old(":op!u@h TOPIC #bg :an old topic");
+            old(":op!u@h KICK #bg " + me + " :out");
+            old(":" + me + "!u@h PART #bg");
+            feed("@batch=ev;time=2026-11-18T09:00:00.000Z;+draft/react=ok :carol!u@h TAGMSG #bg");
+            feed("@batch=ev;time=2026-11-18T09:00:00.000Z;+draft/react=ok :carol!u@h TAGMSG #bg");
+            feed("@batch=ev;time=2026-11-18T10:00:01.100Z :dan!u@h JOIN #bg");  // the live one, stamped a moment apart
+            feed(":srv BATCH -ev");
+            assert(bg->lines.size() == n + 9 && bg->nicks.size() == nicks && bg->nicks.count("dan") && !bg->nicks.count("ghost"));
+            assert(bg->joined && ts->nick == me && bg->topic == topic && bg->modes == modes && !bg->activity && !bg->unread);
+            assert(sent().empty());
+            assert(bg->lines[n + 1].kind == LK::QUIT && bg->lines[n + 1].text == "dan (u@h) has quit (bye)");
+            assert(bg->lines[n + 4].text == "mode/#bg [+mo dan] by op" && bg->lines[n + 6].nick == me && bg->lines[n + 6].self);
+            // lines restored after a restart are plain text, without kind or nick: still told apart
+            time_t t = parse_server_time("2026-11-18T11:00:00.000Z");
+            for (const char* was : {"mode/#bg [+v dan] by op", "You have joined #bg", "eve (u@h) [eve] has joined #bg",
+                                    "You are now known as me2", "zed reacted ok to bob's message"})
+                core.add(bg, Line{t, LK::INFO, "", was});
+            n = bg->lines.size();
+            feed(":srv BATCH +ev2 chathistory #bg");
+            auto again = [&](const std::string& l) { feed("@batch=ev2;time=2026-11-18T11:00:00.000Z " + l); };
+            again(":op!u@h MODE #bg +v dan");
+            again(":" + me + "!u@h JOIN #bg");
+            again(":eve!u@h JOIN #bg");
+            again(":older!u@h NICK me2");
+            std::string cn = ts->cfg.nick;
+            ts->cfg.nick = "firstnick";
+            again(":firstnick!u@h JOIN #bg");  // our join, before a /nick
+            ts->cfg.nick = cn;
+            feed("@batch=ev2;time=2026-11-18T11:00:00.000Z;+draft/react=ok :zed!u@h TAGMSG #bg");
+            feed(":srv BATCH -ev2");
+            assert(bg->lines.size() == n);
+        }
         core.close(core.find(ts, "#bg")), sent();
         core.exec(sp, "/join #new"), sent();
         feed(":" + ts->nick + "!u@h JOIN #new");  // a /join while split: the new channel takes the focused pane, the other stays

@@ -360,7 +360,7 @@ struct Server {
     int casemap = 0;                       // 005 CASEMAPPING: irc_lower's mode
     std::string lower(const std::string& x) const { return irc_lower(x, casemap); }
     int sts_port = 0;                      // STS: TLS on this port, whatever cfg says (a policy or an upgrade)
-    std::set<std::string> hist_batches;    // open chathistory BATCH ids
+    std::map<std::string, std::string> hist_batches;  // open chathistory BATCH ids -> their target
     time_t hist_since = 0;                 // CHATHISTORY TARGETS asks from here: the last we heard (0: nothing yet)
     std::set<std::string> bouncer_seen;    // soju netids listed on this connection
     std::vector<std::string> bouncer_added;  // networks just added, reported when the list ends

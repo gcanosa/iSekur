@@ -13,7 +13,7 @@ static const char* WANT_CAPS[] = {
     "multi-prefix", "away-notify", "account-notify", "extended-join", "chghost",
     "echo-message", "batch", "server-time", "message-tags", "userhost-in-names",
     "invite-notify", "setname", "cap-notify", "account-tag", "sasl", "draft/chathistory",
-    "labeled-response", "draft/multiline", "extended-monitor", "draft/read-marker", "draft/message-redaction",
+    "draft/event-playback", "labeled-response", "draft/multiline", "extended-monitor", "draft/read-marker", "draft/message-redaction",
     "draft/channel-rename", "draft/account-registration", "standard-replies", "draft/pre-away",
     // not asked for: sts (never requested, only read), no-implicit-names (the nick list needs NAMES)
     // ZNC: other clients' messages (self-message), backlog on request (playback, see 001),
@@ -636,6 +636,27 @@ static void spoke_note(Server* s, Buffer* b, const std::string& nick, time_t ts)
     t = std::max(t, ts);
 }
 
+// what a JOIN, PART, KICK, QUIT, NICK, MODE or TOPIC says in channel chan: live and replayed lines read the same,
+// which is also how a replay of one already shown is told
+static std::string event_text(const Msg& m, const std::string& chan, bool me) {
+    const std::string& n = m.nick;
+    if (m.cmd == "JOIN")
+        return n + " (" + host_of(m) + ")" + (m.params.size() > 1 && m.p(1) != "*" && !m.p(1).empty() ? " [" + m.p(1) + "]" : "") +
+               " has joined " + chan;
+    if (m.cmd == "PART" || m.cmd == "KICK") {
+        bool kick = m.cmd == "KICK";
+        std::string why = m.p(kick ? 2 : 1);
+        return (kick ? m.p(1) + " was kicked by " + n : n + " (" + host_of(m) + ") has left " + chan) +
+               (why.empty() ? "" : " (" + why + ")");
+    }
+    if (m.cmd == "QUIT") return n + " (" + host_of(m) + ") has quit (" + m.p(0) + ")";
+    if (m.cmd == "NICK") return me ? "You are now known as " + m.p(0) : n + " is now known as " + m.p(0);
+    if (m.cmd == "TOPIC") return m.p(1).empty() ? n + " removed the topic" : n + " changed the topic to: " + m.p(1);
+    std::string args;
+    for (size_t i = 1; i < m.params.size(); i++) args += (i > 1 ? " " : "") + m.params[i];
+    return "mode/" + m.p(0) + " [" + args + "] by " + n;
+}
+
 void Core::handle(Server* s, const Msg& m) {
     // a join's own replies come late behind the flood limit (many channels: minutes): never activity
     static const std::set<std::string> join_replies = {"324", "328", "329", "331", "332", "333", "353", "366"};
@@ -670,6 +691,33 @@ void Core::handle(Server* s, const Msg& m) {
     };
     auto is_me = [&](const std::string& n) { return s->lower(n) == s->lower(s->nick); };
     const std::string& cmd = m.cmd;
+    // draft/event-playback: what happened before, shown in the channel the batch names (a QUIT or NICK names none) and
+    // nothing else: no nick list, topic or mode changes, no replies, activity or plugins
+    if (auto bt = m.tags.find("batch"); bt != m.tags.end()) {
+        auto h = s->hist_batches.find(bt->second);
+        LK k = cmd == "JOIN" ? LK::JOIN : cmd == "PART" || cmd == "KICK" ? LK::PART : cmd == "QUIT" ? LK::QUIT
+             : cmd == "NICK" ? LK::NICK : cmd == "MODE" ? LK::MODE : cmd == "TOPIC" ? LK::TOPIC : LK::INFO;
+        if (h != s->hist_batches.end() && k != LK::INFO) {
+            Buffer* b = find(s, h->second);
+            if (!b) return;
+            std::string who = cmd == "KICK" ? m.p(1) : m.nick, text = event_text(m, b->name, is_me(m.nick));
+            // already here (our own JOIN, what came in the same second as the AFTER timestamp): told by the words, a
+            // line restored after a restart has no kind or nick. All lines: replays follow newer ones.
+            // ponytail: +-1s, the server stamps its history apart from the live line
+            std::string plain = mirc_strip(text);
+            for (auto& l : b->lines) {
+                if (std::llabs((long long)(l.ts - ts)) > 1) continue;
+                std::string was = mirc_strip(l.text);
+                if (was == plain || (cmd == "NICK" && was == event_text(m, b->name, true)) ||
+                    (cmd == "JOIN" && ((was.rfind(who + " (", 0) == 0 && was.find(" has joined ") != std::string::npos) ||  // with an account
+                                       // ours, under the nick we have or the one we connect with (a /nick since)
+                                       ((is_me(who) || s->lower(who) == s->lower(s->cfg.nick)) && was.rfind("You have joined ", 0) == 0))))
+                    return;
+            }
+            quiet_add = true, line(b, k, who, text, is_me(who)), quiet_add = false;
+            return;
+        }
+    }
     // labeled-response: the reply (or the batch it opens) names the command it answers, and so its tab
     int label_id = 0;
     if (auto lt = m.tags.find("label"); lt != m.tags.end()) {
@@ -963,7 +1011,7 @@ void Core::handle(Server* s, const Msg& m) {
         b->topic = m.p(num ? 2 : 1);
         if (!num || b->joined)
             line(b, LK::TOPIC, m.nick,  // "TOPIC #c :" (empty): the topic is gone
-                 num ? "Topic: " + b->topic : b->topic.empty() ? m.nick + " removed the topic" : m.nick + " changed the topic to: " + b->topic, !num && is_me(m.nick));
+                 num ? "Topic: " + b->topic : event_text(m, b->name, false), !num && is_me(m.nick));
         notify(Ev::BUFFER, b);
         return;
     }
@@ -1019,14 +1067,12 @@ void Core::handle(Server* s, const Msg& m) {
         Buffer* b = find(s, ch);
         if (!b) return;
         add_nick(b, m.nick, "", host_of(m));
-        std::string acct = s->caps.count("extended-join") && m.p(1) != "*" && !m.p(1).empty()
-                               ? " [" + m.p(1) + "]" : "";
         if (s->caps.count("extended-join")) {  // JOIN #chan account :real name
             NickEntry& e = b->nicks[s->lower(m.nick)];
             e.account = m.p(1) == "*" ? "" : m.p(1);
             if (m.params.size() > 2) e.realname = m.p(2);
         }
-        line(b, LK::JOIN, m.nick, m.nick + " (" + host_of(m) + ")" + acct + " has joined " + ch);
+        line(b, LK::JOIN, m.nick, event_text(m, ch, false));
         notify(Ev::BUFFER, b);
         plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", false}});
         return;
@@ -1037,11 +1083,8 @@ void Core::handle(Server* s, const Msg& m) {
         if (!b) return;
         std::string who = kick ? m.p(1) : m.nick, why = m.p(kick ? 2 : 1);
         b->nicks.erase(s->lower(who));
-        std::string txt = kick ? who + " was kicked by " + m.nick
-                               : who + " (" + host_of(m) + ") has left " + b->name;
-        if (!why.empty()) txt += " (" + why + ")";
         if (is_me(who)) b->joined = false, b->nicks.clear();
-        line(b, LK::PART, who, txt, is_me(who));
+        line(b, LK::PART, who, event_text(m, b->name, false), is_me(who));
         notify(Ev::BUFFER, b);
         plugin_emit("part", s, b->name, {{"nick", who}, {"reason", why}, {"self", is_me(who)}, {"kick", kick}, {"by", kick ? m.nick : ""}});
         if (kick && is_me(who) && opt_on(s, "rejoin_on_kick", false)) {  // a ban makes it fail once (474), no loop
@@ -1061,7 +1104,7 @@ void Core::handle(Server* s, const Msg& m) {
                       (b->type == BT::QUERY && s->lower(b->name) == s->lower(m.nick));
             if (!in) continue;
             if (b->type == BT::QUERY && !on_notify(s, m.nick)) s->online[s->lower(m.nick)] = false;  // its "has quit" says it: no "is offline" after
-            line(b, LK::QUIT, m.nick, m.nick + " (" + host_of(m) + ") has quit (" + m.p(0) + ")");
+            line(b, LK::QUIT, m.nick, event_text(m, b->name, false));
             notify(Ev::BUFFER, b);
         }
         plugin_emit("quit", s, "", {{"nick", m.nick}, {"host", host_of(m)}, {"reason", m.p(0)}});
@@ -1095,8 +1138,7 @@ void Core::handle(Server* s, const Msg& m) {
                 query_watch(s, m.nick, false), b->name = nn, query_watch(s, nn, true);
                 s->online[s->lower(nn)] = true;  // it just spoke
             }
-            line(b, LK::NICK, m.nick,
-                 me ? "You are now known as " + nn : m.nick + " is now known as " + nn, me);
+            line(b, LK::NICK, m.nick, event_text(m, b->name, me), me);
             if (auto sp = b->spoke.find(s->lower(m.nick)); sp != b->spoke.end()) {  // they spoke under the old name
                 time_t t = sp->second;
                 b->spoke.erase(sp), b->spoke[s->lower(nn)] = t;
@@ -1160,9 +1202,7 @@ void Core::handle(Server* s, const Msg& m) {
                 if (!add && at != std::string::npos) b->modes.erase(at, 1);
             }
         }
-        std::string args;
-        for (size_t i = 1; i < m.params.size(); i++) args += (i > 1 ? " " : "") + m.params[i];
-        line(b, LK::MODE, m.nick, "mode/" + tgt + " [" + args + "] by " + m.nick, is_me(m.nick));  // yours aren't noise: /quiet and the fold leave them
+        line(b, LK::MODE, m.nick, event_text(m, tgt, false), is_me(m.nick));  // yours aren't noise: /quiet and the fold leave them
         notify(Ev::BUFFER, b);
         return;
     }
@@ -1191,7 +1231,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (ref.size() < 2) return;
         std::string id = ref.substr(1);
         if (ref[0] == '+' && (m.p(1).find("chathistory") != std::string::npos || m.p(1) == "znc.in/playback"))
-            s->hist_batches.insert(id);
+            s->hist_batches[id] = m.p(2);
         else if (ref[0] == '+' && m.p(1) == "draft/multiline" && m.params.size() > 2)
             s->multi[id] = Server::Multi{m, "PRIVMSG", {}};
         else if (ref[0] == '-') {
@@ -1386,7 +1426,14 @@ void Core::handle(Server* s, const Msg& m) {
         if (!react.empty()) {
             Line* t = by_msgid(b, tagv("reply"));
             std::string to = !t ? "" : " to " + (t->self ? std::string("your") : t->nick + "'s") + " message " + reply_snippet(t->text);
-            line(b, LK::INFO, m.nick, (self ? std::string("You") : m.nick) + " reacted " + react + to, self);
+            std::string did = (self ? std::string("You") : m.nick) + " reacted " + react, text = did + to;
+            auto bt = m.tags.find("batch");
+            bool replay = bt != m.tags.end() && s->hist_batches.count(bt->second);
+            if (replay)  // after a restart the message it answers is unknown: told without the "to ..."
+                for (auto& l : b->lines)
+                    if (std::llabs((long long)(l.ts - ts)) <= 1 && mirc_strip(l.text).rfind(mirc_strip(did), 0) == 0) return;
+            bool was = quiet_add;
+            quiet_add = was || replay, line(b, LK::INFO, m.nick, text, self), quiet_add = was;
         }
         return;
     }
