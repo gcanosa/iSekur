@@ -314,6 +314,7 @@ void Core::connect(Server* s) {
     s->bouncer_seen.clear(), s->bouncer_added.clear();
     if (!s->hist_since) s->hist_since = newest_chat(s);
     s->status->sync_until = time(nullptr) + 5;  // the handshake's own lines (hostname lookup, CAP) aren't activity either
+    s->typed_at = 0;  // what was typed on the last connection (a /disconnect) gets none of this one's replies (221)
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
     s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear();
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
@@ -705,13 +706,16 @@ void Core::handle(Server* s, const Msg& m) {
             // line restored after a restart has no kind or nick. All lines: replays follow newer ones.
             // ponytail: +-1s, the server stamps its history apart from the live line
             std::string plain = mirc_strip(text);
+            auto self_at = b->nicks.find(s->lower(s->nick));
+            // ours, under the nick we have, the one we connect with, or our user@host (a /nick since)
+            bool ours = cmd == "JOIN" && (is_me(who) || s->lower(who) == s->lower(s->cfg.nick) ||
+                        (self_at != b->nicks.end() && !self_at->second.host.empty() && self_at->second.host == host_of(m)));
             for (auto& l : b->lines) {
                 if (std::llabs((long long)(l.ts - ts)) > 1) continue;
                 std::string was = mirc_strip(l.text);
                 if (was == plain || (cmd == "NICK" && was == event_text(m, b->name, true)) ||
                     (cmd == "JOIN" && ((was.rfind(who + " (", 0) == 0 && was.find(" has joined ") != std::string::npos) ||  // with an account
-                                       // ours, under the nick we have or the one we connect with (a /nick since)
-                                       ((is_me(who) || s->lower(who) == s->lower(s->cfg.nick)) && was.rfind("You have joined ", 0) == 0))))
+                                       (ours && was.rfind("You have joined ", 0) == 0))))
                     return;
             }
             quiet_add = true, line(b, k, who, text, is_me(who)), quiet_add = false;

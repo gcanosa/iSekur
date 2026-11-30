@@ -1216,6 +1216,9 @@ int main() {
             ts->cfg.nick = "firstnick";
             again(":firstnick!u@h JOIN #bg");  // our join, before a /nick
             ts->cfg.nick = cn;
+            bg->nicks[ts->lower(me)].host = "u@home";
+            again(":midnick!u@home JOIN #bg");  // neither: our user@host says it was us
+            bg->nicks.erase(ts->lower(me));
             feed("@batch=ev2;time=2026-11-18T11:00:00.000Z;+draft/react=ok :zed!u@h TAGMSG #bg");
             feed(":srv BATCH -ev2");
             assert(bg->lines.size() == n);
@@ -4001,6 +4004,10 @@ int main() {
         vf(":srv 005 me NICKLEN=5 :are supported");
         core.exec(vb, "/nick waytoolong");
         assert(vs().empty() && vb->lines.back().kind == LK::ERROR);
+        v->cfg.host = "127.0.0.1", v->cfg.port = 1, v->typed_in = v->status->id, v->typed_at = time(nullptr);
+        core.connect(v);  // what was typed on the connection before gets none of this one's replies
+        assert(!v->typed_at);
+        v->conn.close(), v->state = SS::DISCONNECTED, v->reconnect_at = 0, v->cfg.host = vc.host, v->cfg.port = vc.port;
         std::swap(core.cfg_path, path);
         remove(path.c_str()), remove("build/sts");
     }
