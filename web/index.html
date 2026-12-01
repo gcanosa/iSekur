@@ -2423,11 +2423,16 @@ if (showModal0) HTMLDialogElement.prototype.showModal = function () {
   if (touch && !("type" in this.dataset)) document.activeElement?.blur();
 };
 const deskFocus = e => { if (!touch) e.focus(); };
+// a finger on the input line (placing the caret, the loupe): iOS pans the viewport meanwhile, and moving the page back under the
+// finger (scrollTo, the new --vvt) cancels the gesture, so fitView waits until a moment after it lets go
+let fingerOn = false, fingerT = 0;
+$("#line").addEventListener("pointerdown", () => { fingerOn = true; clearTimeout(fingerT); });
+for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => { if (fingerOn) clearTimeout(fingerT), fingerT = setTimeout(() => { fingerOn = false; settleView(); }, 400); });
 function fitView() {
-  if (!vv || Math.abs(vv.scale - 1) > .01) return;
+  if (!vv || Math.abs(vv.scale - 1) > .01 || fingerOn) return;
   root.setProperty("--vvh", vv.height + "px"), root.setProperty("--vvt", vv.offsetTop + "px");
   root.setProperty("--vvb", Math.max(0, innerHeight - vv.offsetTop - vv.height) + "px");  // under it: the keyboard
-  window.scrollTo(0, 0);
+  if (scrollX || scrollY) window.scrollTo(0, 0);
   root.setProperty("--toph", $("#topic").getBoundingClientRect().bottom + "px");
 }
 function settleView() { fitView(); for (const ms of [60, 200, 500]) setTimeout(fitView, ms); }
@@ -3846,8 +3851,10 @@ function insert(s) { line.setRangeText(s, line.selectionStart, line.selectionEnd
 function applyAsk() {
   const b = bufs.get(active), a = b && b.ask, pw = !!(a && a.hidden);
   if (line.type !== (pw ? "password" : "text")) { line.type = pw ? "password" : "text"; line.value = ""; }
-  line.autocomplete = pw ? "new-password" : "off";
-  line.placeholder = a ? (a.title ? a.title + " · " : "") + "the " + a.label + " (Enter: OK · Esc: cancel)" : "";
+  // only when they change: a write to a focused input makes iOS drop the caret you just placed
+  const ac = pw ? "new-password" : "off", ph = a ? (a.title ? a.title + " · " : "") + "the " + a.label + " (Enter: OK · Esc: cancel)" : "";
+  if (line.autocomplete !== ac) line.autocomplete = ac;
+  if (line.placeholder !== ph) line.placeholder = ph;
   $("#prompt").textContent = b ? "[" + (a ? a.label : label(b)) + "]" : "";
   renderSugg();
   syncAsk();
@@ -4041,7 +4048,7 @@ async function perfPreset(name) {
 function renderMask() {
   const b = bufs.get(active), [p, e] = b && !asking() ? inputSecret(b.name, line.value) : [-1], mk = $("#mask");
   line.classList.toggle("secret", p >= 0);
-  line.spellcheck = p < 0;  // no red underline under the hidden password
+  if (line.spellcheck !== (p < 0)) line.spellcheck = p < 0;  // no red underline under the hidden password (only when it changes: iOS drops the caret on an attribute write)
   if (p < 0) { mk.style.display = "none"; return; }
   mk.textContent = line.value.slice(0, p) + "*".repeat(e - p) + line.value.slice(e);
   Object.assign(mk.style, {display: "block", left: line.offsetLeft + "px", top: line.offsetTop + "px", width: line.offsetWidth + "px", height: line.offsetHeight + "px",
