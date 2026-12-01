@@ -308,7 +308,7 @@ std::string fresh_config() {
 }
 
 bool secret_key(const std::string& k) {
-    return k.find("pass") != std::string::npos || k.find("hash") != std::string::npos;
+    return k.find("pass") != std::string::npos || k.find("hash") != std::string::npos || k.find("token") != std::string::npos;
 }
 
 // where the password starts in text to NickServ or ChanServ, or npos; *end: where it ends (npos: the end of
@@ -376,11 +376,13 @@ size_t input_secret(const std::string& buf, const std::string& line, size_t* end
         if (end) *end = at == std::string::npos ? at : line.find(' ', at);
         return at;
     }
-    if (l.rfind("/set ", 0) == 0) {  // /set [section.]key <value>: a password key's value, or the one in a perform command
-        size_t k = line.find_first_not_of(' ', 4), e = k == std::string::npos ? k : line.find(' ', k);
-        size_t v = e == std::string::npos ? e : line.find_first_not_of(' ', e);
+    // /set [section.]key <value> and /plugin set name key <value>: a password or token's value, or the one in a perform command
+    bool pset = l.rfind("/plugin set ", 0) == 0;
+    if (pset || l.rfind("/set ", 0) == 0) {
+        auto next = [&](size_t at) { at = line.find(' ', at); return at == std::string::npos ? at : line.find_first_not_of(' ', at); };
+        size_t k = pset ? next(next(next(0))) : next(0), v = next(k);
         if (v == std::string::npos) return v;
-        std::string key = l.substr(k, e - k);
+        std::string key = l.substr(k, line.find(' ', k) - k);
         key = key.substr(key.rfind('.') + 1);
         if (end) *end = std::string::npos;
         if (key != "perform") return secret_key(key) ? v : std::string::npos;

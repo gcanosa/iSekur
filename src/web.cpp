@@ -911,7 +911,7 @@ void Web::ws_frames(Client& cl) {
                 first = false;
                 for (size_t i = 0; i < pi.sets.size(); i++)
                     o += std::string(i ? "," : "") + "{\"key\":" + json_str(pi.sets[i].key) + ",\"def\":" + json_str(pi.sets[i].def) +
-                         ",\"scope\":\"" + pi.sets[i].scope + "\",\"flag\":" + (pi.sets[i].flag ? "1" : "0") + ",\"help\":" + json_str(pi.sets[i].help) + ",\"choices\":" + arr(pi.sets[i].choices) + "}";
+                         ",\"scope\":\"" + pi.sets[i].scope + "\",\"flag\":" + (pi.sets[i].flag ? "1" : "0") + ",\"help\":" + json_str(pi.sets[i].help) + ",\"choices\":" + arr(pi.sets[i].choices) + ",\"secret\":" + (secret_key(pi.sets[i].key) ? "1" : "0") + "}";
                 o += "],\"panel\":";  // isekur.panel: status lines, a sun and moon, buttons
                 if (pi.has_panel()) {
                     o += "{\"lines\":" + arr(pi.panel_lines) + ",\"sky\":" + std::to_string(pi.panel_sky) + ",\"actions\":[";
@@ -927,7 +927,7 @@ void Web::ws_frames(Client& cl) {
                     o += std::string(f2 ? "" : ",") + json_str(sec == base ? "" : sec.substr(base.size() + 1)) + ":{";
                     f2 = false;
                     bool f3 = true;
-                    for (auto& [k, v] : kv) o += std::string(f3 ? "" : ",") + json_str(k) + ":" + json_str(v), f3 = false;
+                    for (auto& [k, v] : kv) o += std::string(f3 ? "" : ",") + json_str(k) + ":" + json_str(secret_key(k) && !v.empty() ? "********" : v), f3 = false;  // a token never leaves
                     o += "}";
                 }
                 o += "}}";

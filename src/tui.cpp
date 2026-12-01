@@ -2665,11 +2665,11 @@ void Tui::draw_plugins(int W, int H) {
             text(ca, y, cb2 - 1, s.key, on ? st : keyst, false);
             if (on && pw.editing) {
                 fill(y, cb2, xm, fs);
-                int ex = text(cb2, y, xm, to_utf8(pw.ed), fs, false);
+                int ex = text(cb2, y, xm, secret_key(s.key) ? std::string(pw.ed.size(), '*') : to_utf8(pw.ed), fs, false);
                 put_cursor(std::min(ex, x1 - 3), y);
                 continue;
             }
-            std::string v = s.flag ? std::string(truthy_str(eff) ? "● on" : "○ off") : eff.empty() ? "(empty)" : !s.choices.empty() && on ? "◂ " + eff + " ▸" : eff;
+            std::string v = s.flag ? std::string(truthy_str(eff) ? "● on" : "○ off") : eff.empty() ? "(empty)" : secret_key(s.key) ? "********" : !s.choices.empty() && on ? "◂ " + eff + " ▸" : eff;
             text(cb2, y, cc - 12, v, at.empty() ? mk(d) : st, false);
             text(cc - 11, y, cc - 1, at.empty() ? (scope.empty() ? "default" : "inherited") : "set here", at.empty() ? mk(d) : mk(keyst), false);
             if (!s.help.empty()) text(cc, y, xm, s.help, mk(d), false);
@@ -2706,6 +2706,7 @@ void Tui::draw_plugins(int W, int H) {
     if (cp && n) {
         const PluginSet& s = cfg[(size_t)pw.sel];
         std::string at = c.plugin_at(cp->name, s.key, scope), eff = c.plugin_eff(cp->name, s.key, scope, s.def, s.scope);
+        if (secret_key(s.key)) at = at.empty() ? at : "********", eff = eff.empty() ? eff : "********";
         head = s.key;
         state = at.empty() ? (scope.empty() ? "default " : "inherits ") + (eff.empty() ? "(empty)" : eff) : "set to " + at + " " + (scope.empty() ? "everywhere" : "for " + scope);
         state_st = at.empty() ? dim : keyst;
@@ -2841,7 +2842,10 @@ void Tui::plugin_key(int k, uint32_t ch) {
         };
         if (pw.editing) {
             if (k == TB_KEY_ESC) pw.editing = false;
-            else if (k == TB_KEY_ENTER) pw.editing = false, set(to_utf8(pw.ed));
+            else if (k == TB_KEY_ENTER) {
+                pw.editing = false;
+                if (!pw.ed.empty() || !secret_key(st.key)) set(to_utf8(pw.ed));  // a token starts empty: nothing typed keeps it
+            }
             else if (bs) { if (!pw.ed.empty()) pw.ed.pop_back(); }
             else if (ch || k == TB_KEY_SPACE) pw.ed += ch ? (char32_t)ch : U' ';
             return;
@@ -2864,7 +2868,7 @@ void Tui::plugin_key(int k, uint32_t ch) {
             set(it == st.choices.end() || ++it == st.choices.end() ? st.choices.front() : *it);
         } else if (k == TB_KEY_ENTER) {
             if (st.flag) set(truthy_str(eff) ? "off" : "on");
-            else pw.editing = true, pw.ed = from_utf8(c.plugin_at(cp->name, st.key, scope));
+            else pw.editing = true, pw.ed = secret_key(st.key) ? U"" : from_utf8(c.plugin_at(cp->name, st.key, scope));
         }
         return;
     }

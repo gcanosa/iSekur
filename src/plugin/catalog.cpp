@@ -555,7 +555,7 @@ void Core::plugin_cmd(Buffer* b, const std::string& args) {
         if (!write(argv[2], val)) return;
         if (argv[2] == "enabled") plugins_sync();
         else plugins_reshow();  // lolcat's palette or lines: the backlog too
-        plug_print(b, LK::INFO, name + " " + argv[2] + " = " + (val.empty() ? "(default)" : val) + where);
+        plug_print(b, LK::INFO, name + " " + argv[2] + " = " + (val.empty() ? "(default)" : secret_key(argv[2]) ? "********" : val) + where);
         return;
     }
     if (sub == "remove") { remove_plugin(*this, b, name), plugins_reshow(); return; }

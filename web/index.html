@@ -326,6 +326,7 @@ dialog .btns .left { margin-right: auto; }
 #plugcfg .rows .ctl small { color: var(--muted); font-size: calc(11.5px * var(--z, 1)); }
 #plugcfg select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); }  /* like the settings window's */
 #plugcfg .top select { min-width: 160px; }
+#plugcfg .ctl .btns { justify-content: flex-start; }  /* a token's Clear, as the dialogs' buttons look */
 #plugmsg.err { color: var(--err, #e5534b); }
 #dplug [hidden] { display: none !important; }  /* the lists and the configure view take turns; their display rules would win */
 /* a row: a status icon, the name with its badges over the description (wrapped, not cut), the buttons with icons */
@@ -582,6 +583,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 .l .fxn { color: var(--timestamp-fg, var(--muted)); }  /* e2e_effect's noise, dim like the terminal's */
 .l.table { display: block; }
 .l.table .ts, .l.table .nk { display: none; }
+.l.gbtns { position: sticky; bottom: 0; z-index: 1; background: var(--bg); }  /* *guide's Prev / Next */
 /* a theme with nick_width = 0 (mirc): "[12:34] <nick> text" on one line, no nick column */
 .inline .l { display: block; padding: 0 8px; }
 .inline .l .nk { display: inline; border: 0; padding: 0; text-align: left; }
@@ -1311,6 +1313,7 @@ function lineEl(b, l) {
   d.oncontextmenu = e => { const w = e.target.closest(".who"); if (w) askMenu(e, w.dataset.nick, b.id); };  // b.id: a /split pane's own tab
   if (l.bd) tx.prepend(el("span", "badge " + (l.bk || "p"), l.bd), " ");  // iSekur's notices (INFO), a plugin's lines (its name)
   if (topTab(b)) d.classList.add("table");  // the /list table and the guide: no time, no "--" column, the whole width
+  if (b.name === "*guide" && tx.textContent.includes("\u25c0 Prev")) d.classList.add("gbtns");  // stays in sight on a short screen
   d.append(ts, nk, tx);
   // the 🔒: drawn, not in the text (a typed one can't pass for it), in the side padding opposite the time, all in one column
   if (l.e) d.append(Object.assign(el("span", "e2e", "\u{1F512}"), {title: "End-to-end encrypted"}));
@@ -1507,7 +1510,7 @@ function renderSide() {
       ((b.type === "channel" && !b.joined) || b.state !== "connected" ? " off" : "");
     t.dataset.id = id, t.dataset.net = b.net;
     const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
-    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = b.home ? "❯ console" : srvRow ? b.srv : b.name + (b.mute ? " 🔇" : "") + (b.e2e ? " 🔒" : "");
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = b.home && b.type === "status" ? "❯ console" : srvRow ? b.srv : b.name + (b.mute ? " 🔇" : "") + (b.e2e ? " 🔒" : "");
     // a name cut with … shows whole on hover; the server row's own title already names it
     if (b.type !== "status") nm.onmouseenter = () => nm.title = nm.scrollWidth > nm.clientWidth ? nm.textContent : "";
     if (b.type === "status") t.title =b.home ? "Commands and iSekur's own messages" : b.srv + " (" + b.state + "): connection, MOTD, notices and replies · drag to reorder the networks";
@@ -1555,6 +1558,7 @@ function renderTopic() {
   if (b.type === "channel") mirc(t, b.topic || "");
   else if (b.name === "*channels") t.textContent = "Channel list: type a word to filter by name or topic, Esc clears · /list again refreshes it · /join #channel";
   else if (b.name === "*guide") t.textContent = "First steps guide: ← → or Prev / Next turn the pages · /guide N jumps · q or Esc closes";
+  else if (b.name === "*about") t.textContent = "About iSekur";
   else if (b.type === "query") t.textContent = "Query with " + b.name;
   else if (b.home) t.textContent = "iSekur - multi-server IRC with a built-in webchat";
   else t.textContent = b.srv + " - " + b.state;
@@ -3597,12 +3601,18 @@ function renderPlugCfg() {
     } else {
       ctl = el("input"); ctl.value = own; ctl.placeholder = (plugScope ? "inherits: " : "default: ") + inh; ctl.autocomplete = "off";
       ctl.onchange = () => set(ctl.value.trim());
+      if (s.secret) {  // a token: the page only knows it is set; typing replaces it, the button empties it
+        ctl.type = "password", ctl.autocomplete = "new-password", ctl.value = "";
+        if (own) ctl.placeholder = "******** (set; type to change)";
+        ctl.onchange = () => { const v = ctl.value.trim(); ctl.value = ""; if (v) set(v); };
+      }
       ctl.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ctl.blur(); } };
     }
     ctl.setAttribute("aria-label", s.key);
     const lab = el("span", "", s.key);
     let cell = ctl;  // the control itself keeps the handlers above: they read ctl.value
-    if (s.help) { lab.title = s.help; cell = el("div", "ctl"); cell.append(ctl, el("small", "", s.help)); }  // its unit, what it does
+    if (s.help || (s.secret && own)) { lab.title = s.help || ""; cell = el("div", "ctl"); cell.append(ctl); if (s.help) cell.append(el("small", "", s.help)); }  // its unit, what it does
+    if (s.secret && own) { const w = el("div", "btns"); w.append(btn("Clear", () => set(""))); cell.append(w); }
     R.append(lab, cell);
   }
   C.append(top, R);
@@ -3974,10 +3984,11 @@ function inputSecret(name, v) {
   if (op) { const e = v.indexOf(" ", op[0].length); return [op[0].length, e < 0 ? v.length : e]; }
   const pf = /^\/perform +(add +|set +\S+ +)/i.exec(v);  // /perform add|set N <command>: that command's password
   if (pf) { const [p, e] = inputSecret(name, v.slice(pf[0].length)); return p < 0 ? [-1] : [pf[0].length + p, pf[0].length + e]; }
-  const st = /^\/set +(\S+) +(?=\S)/i.exec(v);  // /set [section.]key <value>: a password key's value, or the one in a perform command
+  // /set [section.]key <value> and /plugin set name key <value>: a password or token's value, or the one in a perform command
+  const st = /^\/(?:set|plugin +set +\S+) +(\S+) +(?=\S)/i.exec(v);
   if (st) {
     const key = st[1].toLowerCase().split(".").pop(), n = st[0].length;
-    if (key !== "perform") return /pass|hash/.test(key) ? [n, v.length] : [-1];
+    if (key !== "perform") return /pass|hash|token/.test(key) ? [n, v.length] : [-1];
     const [p, e] = inputSecret(name, v.slice(n)); return p < 0 ? [-1] : [n + p, n + e];
   }
   const m = /^\/(msg|query) +(\S+) /i.exec(v);

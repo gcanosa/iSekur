@@ -21,7 +21,7 @@
 
 // ---- INI (config + themes) -------------------------------------------------
 using Ini = std::map<std::string, std::map<std::string, std::string>>;
-bool secret_key(const std::string& k);  // passwords and hashes: never shown
+bool secret_key(const std::string& k);  // passwords, hashes and tokens: never shown
 bool cfg_secret(const std::string& k);  // passwords sent back as typed: "enc:" in the file (config.cpp)
 bool cfg_seal(const std::string& k, const std::string& v);
 std::vector<std::string> perform_parts(const std::string& v);  // "a && b" -> a, b as they are (perform_lines also adds the /)  // ...this value of it: perform only when a line has a password

@@ -55,7 +55,9 @@ Ini ini_parse(const std::string& text) {
 // ponytail: whoever can read both files can read the passwords: it keeps them out of a glance,
 // a backup of the config alone, or a paste. A master password is the upgrade.
 // perform too: in the file one command per line, each line with a password (a login, ident, /oper) sealed on its own
-bool cfg_secret(const std::string& k) { return k == "perform" || (secret_key(k) && k.find("hash") == std::string::npos); }
+bool cfg_secret(const std::string& k) {  // token: a plugin's, hidden on screen but plain in the file (an older iSekur couldn't read it sealed)
+    return k == "perform" || (secret_key(k) && k.find("hash") == std::string::npos && k.find("token") == std::string::npos);
+}
 std::vector<std::string> perform_parts(const std::string& v) {
     std::vector<std::string> out;
     for (size_t at = 0; at <= v.size();) {

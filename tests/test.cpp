@@ -2095,6 +2095,9 @@ int main() {
         assert(input_secret("#c", "/set web.password_hash hunter2") == 23 && input_secret("#c", "/SET server.s.sasl_pass  a b") == 25);
         assert(input_secret("#c", "/set sasl_pass ") == std::string::npos && input_secret("#c", "/set nick passer") == std::string::npos);
         assert(input_secret("#c", "/set server.s.perform /msg Bot ident pw") == 37);
+        assert(input_secret("#c", "/plugin set push token abc") == 23 && input_secret("#c", "/plugin set push@s/#c  token  abc") == 30);
+        assert(input_secret("#c", "/set plugin.push.token abc") == 23 && input_secret("#c", "/plugin set push topic abc") == std::string::npos);
+        assert(input_secret("#c", "/plugin set push token") == std::string::npos && secret_key("token") && !cfg_secret("token"));
         assert(umode_adds("+i-w+x", 'x') && !umode_adds("+i-x", 'x') && umode_adds("ix", 'x'));
         assert(cfg_secret("perform") && !secret_key("perform"));
         ts->sasl_ok = false, ts->cfg.nickserv_pass.clear();
@@ -4932,6 +4935,9 @@ print("loaded")
             pc.from_web = pc.tty = false;
             pc.exec(ph, "/plugin set autoaway@sn enabled");  // emptied: sn inherits the global on, and it's still loaded
             assert(pc.plugin_eff("autoaway", "enabled", "sn", "off") == "on" && said("autoaway enabled = (default) in sn"));
+            pc.exec(ph, "/plugin set autoaway token abc123");  // a token: stored as typed, never said back
+            assert(said("autoaway token = ********") && !said("abc123") && pc.plugin_eff("autoaway", "token", "", "") == "abc123");
+            pc.exec(ph, "/plugin set autoaway token");
         }
         // the catalog is kept in .catalog.json: a new start shows it without fetching, and a refresh waits a minute
         {
