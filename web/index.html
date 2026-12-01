@@ -726,6 +726,8 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 .flist .none { color: var(--muted); padding: 6px; }
 #input { grid-area: input; display: flex; gap: 8px; padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); background: var(--input-bg, var(--bg)); position: relative; }
 /* live suggestions over the input line ("/jo", "/set key", "/help k"), like the terminal's */
+/* a phone's typing: the keyboard is up, so the home indicator's room under the line (the safe area) is a gap above the keyboard: gone */
+@media (pointer: coarse) { #input:focus-within { padding-bottom: 8px; } }
 #sugg { position: absolute; left: 0; right: 0; bottom: 100%; max-height: calc(var(--vvh, 100dvh) * .4); overflow-y: auto; background: var(--input-bg, var(--bg)); border-top: 1px solid var(--line); z-index: 4; }
 #sugg:empty, #input:not(:focus-within) #sugg { display: none; }
 #sugg div { padding: 2px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
