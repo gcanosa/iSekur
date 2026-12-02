@@ -3,18 +3,29 @@
 isekur \- colorful terminal IRC client with a built-in webchat
 .SH SYNOPSIS
 .B isekur
-.RB [ \-c
-.IR config ]
+.RB [ \-c | \-\-config
+.IR file ]
 .RB [ \-d | \-\-daemon ]
+.RB [ \-f | \-\-foreground ]
 .RB [ \-a | \-\-attach ]
 .RB [ \-l | \-\-list ]
+.RB [ \-\-stop ]
+.RB [ \-s
+.IR address ]
+.RB [ \-\-tls ]
+.RB [ \-j
+.IR channels ]
 .RB [ \-\-web | \-\-no\-web ]
+.RB [ \-\-no\-bnc ]
 .RB [ \-\-safe ]
 .RB [ \-\-noautoconnect ]
 .RB [ \-\-bnc ]
 .RB [ \-\-hash\-password ]
 .RB [ \-\-check ]
+.RB [ \-\-print\-config ]
+.RB [ \-h | \-\-help ]
 .RB [ \-v | \-\-version ]
+.RI [ irc://host[:port]/#channel " ...]"
 .SH DESCRIPTION
 .B isekur
 is a terminal IRC client with multiple servers and tabs, 24-bit color themes,
@@ -22,11 +33,13 @@ TLS, IRCv3 and SASL. Its optional webchat mirrors the running session in a
 browser over HTTPS and WebSocket, so you can keep chatting from elsewhere.
 .SH OPTIONS
 .TP
-.BI \-c " file"
+.BR \-c ", " \-\-config " \fIfile\fP"
 Use
 .I file
 instead of
 .IR ~/.config/isekur/isekur.conf .
+.B \-\-config=file
+works too.
 .TP
 .BR \-d ", " \-\-daemon
 Start in the background without a terminal; attach with
@@ -40,6 +53,18 @@ next to the config file
 .RI ( work.log
 for
 .IR work.conf ).
+.TP
+.BR \-f ", " \-\-foreground
+Like
+.B \-\-daemon
+(no terminal, the webchat always started) but without forking: iSekur stays in the process it was
+started from and writes its log to stdout and stderr. For systemd
+.RB ( Type=simple ),
+Docker and launchd, which want the service to stay in the foreground.
+.B \-\-attach
+and
+.B \-\-stop
+still work.
 .TP
 .BR \-a ", " \-\-attach
 Bring a detached iSekur back to this terminal. With none running for the
@@ -58,6 +83,42 @@ List the iSekurs running from the default config's directory (and
 .BR \-c 's),
 each with the command that attaches it.
 .TP
+.B \-\-stop
+Quit the iSekur running for the config (every network gets a QUIT) and wait until it is gone: 0
+when it has, 1 if none runs or it didn't. With a lock password
+.RB ( /lock )
+it asks for it first, on the terminal (or reads one line from a pipe); a wrong one counts toward
+the same three-tries limit as at the lock screen.
+.TP
+.BR \-s ", " \-\-server " \fIaddress\fP"
+Connect to a server for this run only, like
+.B /server
+without
+.BR \-save :
+it is not written to the config and is gone at the next start. The address is
+.IR host[:port] ,
+or an
+.I irc://host[:port]/#channel
+or
+.I ircs://host[:port]/#channel
+URL (TLS), which can also be given on its own, without
+.BR \-s ;
+several can be. A server of the config with that host and port is used instead of a second connection.
+It connects even with
+.BR \-\-noautoconnect .
+With an iSekur already running for the config it refuses to start; use
+.B /server
+in it.
+.TP
+.B \-\-tls
+TLS for the servers given with
+.BR \-s .
+.TP
+.BR \-j ", " \-\-join " \fIchannels\fP"
+Join these channels (comma separated, the
+.B #
+may be left out) on the last server given.
+.TP
 .BR \-\-web ", " \-\-no\-web
 Start the webchat, or don't, regardless of
 .B [web] autostart
@@ -66,6 +127,11 @@ Start the webchat, or don't, regardless of
 and
 .B /web stop
 do the same.
+.TP
+.B \-\-no\-bnc
+Don't start the BNC, whatever
+.B [bnc] autostart
+says.
 .TP
 .B \-\-safe
 Start clean when something goes wrong: the
@@ -128,8 +194,18 @@ decrypted) and exit: 0 when there are none, 1 otherwise. Nothing is changed.
 .B /checkconf
 does the same from inside iSekur.
 .TP
+.B \-\-print\-config
+Print a fresh config file (every setting with its comment, the example servers commented out) and exit:
+.B isekur \-\-print\-config > ~/.config/isekur/isekur.conf
+.TP
+.BR \-h ", " \-\-help
+Print the options and exit.
+.TP
 .BR \-v ", " \-\-version
-Print the version.
+Print the version. On a color terminal it comes with the banner, the links and what iSekur runs on;
+piped, with
+.B NO_COLOR
+set or on a dumb terminal it is plain text whose first line is just the version.
 .SH KEYS
 .TP
 .B Alt+1..9, Alt+0

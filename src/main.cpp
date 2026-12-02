@@ -28,6 +28,8 @@
 #include "web.h"
 #include "bnc.h"
 #include <utility>
+#include <sys/utsname.h>
+#include <openssl/crypto.h>
 
 static volatile sig_atomic_t g_term = 0;
 
@@ -116,34 +118,92 @@ static void crash_dumps(const std::string& path) {
     for (int sig : {SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL}) sigaction(sig, &sa, nullptr);
 }
 
-static int usage() {
-    puts("usage: isekur [-c config] [-d|--daemon] [-a|--attach] [-l|--list] [--web|--no-web] [--safe] [--noautoconnect] [--bnc] [--hash-password] [--check] [-v|--version]\n"
-         "  -c FILE          config file (default ~/.config/isekur/isekur.conf)\n"
-         "  -d, --daemon     run headless in the background; attach with --attach or the webchat\n"
-         "  -a, --attach     bring a detached iSekur (Alt+D, /detach, --daemon) back to this terminal;\n"
-         "                   with none running, start a new one\n"
-         "  -l, --list       the iSekurs running (one per config) and how to attach each\n"
-         "  --web, --no-web  start the webchat or not, whatever [web] autostart says\n"
-         "  --safe           start clean for this run: the nocolor theme and no plugins (the config isn't changed)\n"
-         "  --noautoconnect  start without connecting to any network\n"
-         "  --bnc            run headless in the background as a bouncer only (no terminal, no webchat;\n"
-         "                   --web adds it): other IRC clients connect to [bnc]\n"
-         "  --hash-password  read a password and print a password_hash value ([web] or [bnc])\n"
-         "  --check          list the config's problems (unknown keys, bad values...) and exit; 1 if any");
-    return 1;
+static const char* USAGE =
+    "usage: isekur [options] [irc://host[:port]/#channel ...]\n"
+    "  -c, --config FILE  config file (default ~/.config/isekur/isekur.conf)\n"
+    "  -d, --daemon       run headless in the background; attach with --attach or the webchat\n"
+    "  -f, --foreground   like --daemon but stays in this process, log on stdout/stderr (systemd, Docker, launchd)\n"
+    "  -a, --attach       bring a detached iSekur (Alt+D, /detach, --daemon) back to this terminal;\n"
+    "                     with none running, start a new one\n"
+    "  -l, --list         the iSekurs running (one per config) and how to attach each\n"
+    "  --stop             quit the iSekur running for this config (asks the lock password if it has one)\n"
+    "  -s, --server ADDR  connect to host[:port] or an irc:// or ircs:// address, for this run only\n"
+    "  --tls              TLS for the -s servers (ircs:// has it already)\n"
+    "  -j, --join #chans  join these channels (comma separated) on the last server given\n"
+    "  --web, --no-web    start the webchat or not, whatever [web] autostart says\n"
+    "  --no-bnc           don't start the BNC, whatever [bnc] autostart says\n"
+    "  --safe             start clean for this run: the nocolor theme and no plugins (the config isn't changed)\n"
+    "  --noautoconnect    start without connecting to any network (-s servers still connect)\n"
+    "  --bnc              run headless in the background as a bouncer only (no terminal, no webchat;\n"
+    "                     --web adds it): other IRC clients connect to [bnc]\n"
+    "  --hash-password    read a password and print a password_hash value ([web] or [bnc])\n"
+    "  --check            list the config's problems (unknown keys, bad values...) and exit; 1 if any\n"
+    "  --print-config     print a fresh config file (every setting, commented) and exit\n"
+    "  -h, --help         this text\n"
+    "  -v, --version      the version\n";
+
+static int usage(bool asked) {  // --help: stdout and 0; a wrong option: stderr and 2
+    fputs(USAGE, asked ? stdout : stderr);
+    return asked ? 0 : 2;
+}
+
+// --version on a color terminal: the banner in a gradient, then a small card. Piped, NO_COLOR or TERM=dumb: the plain lines
+// (the first one is just "iSekur 0.6": scripts and brew's test read it)
+static std::string version_screen(bool color, bool truecolor) {
+    utsname u{};
+    std::string os = uname(&u) == 0 ? std::string(u.sysname) + " " + u.release + " (" + u.machine + ")" : "unknown";
+    std::string ssl = OpenSSL_version(OPENSSL_VERSION);
+    struct Row { const char* label; std::string value; bool link; };
+    std::vector<Row> rows = {
+        {"Author", "Gerardo Canosa", false}, {"Source", "https://github.com/gcanosa/iSekur", true},
+        {"Issues", "https://github.com/gcanosa/iSekur/issues", true}, {"Web", "https://gcanosa.github.io/isekur-site/", true},
+        {"IRC", "#iSekur on irc.sekurnet.org", false}, {"License", "GPL-3.0-or-later", false},
+        {"Runs on", os + ", " + ssl, false}};
+    const char* tag = "A small, very colorful terminal IRC client with a built-in webchat";
+    std::string out;
+    if (!color) {
+        out = version_string() + "\n" + tag + "\n";
+        for (auto& r : rows) out += std::string(r.label) + ":" + std::string(8 - strlen(r.label), ' ') + r.value + "\n";
+        return out;
+    }
+    auto fg = [&](RGB c) {
+        int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+        if (truecolor) return "\x1b[38;2;" + std::to_string(r) + ";" + std::to_string(g) + ";" + std::to_string(b) + "m";
+        auto q = [](int v) { return v < 48 ? 0 : v < 115 ? 1 : (v - 35) / 40; };  // xterm's 6x6x6 cube
+        return "\x1b[38;5;" + std::to_string(16 + 36 * q(r) + 6 * q(g) + q(b)) + "m";
+    };
+    const std::string R = "\x1b[0m", B = "\x1b[1m", U = "\x1b[4m", I = "\x1b[3m";
+    const RGB ACCENT = 0x6bc5ff, DIM = 0x7f8794, TEXT = 0xe6e9ef;
+    Theme t;  // the banner's own colors, whatever theme the user has
+    t.nicks = {0xff6b9d, 0xff9f6b, 0xffd36b, 0x6bffb0, 0x6bc5ff, 0xb06bff};
+    t.el["timestamp"].fg = 0x4a5160;
+    out = "\n";
+    for (auto& l : banner_lines(t)) {  // mIRC \x04rrggbb and \x0f, as ANSI
+        out += "  ";
+        for (size_t i = 0; i < l.size(); i++) {
+            if (l[i] == '\x04' && i + 6 < l.size()) out += fg((RGB)strtol(l.substr(i + 1, 6).c_str(), nullptr, 16)), i += 6;
+            else if (l[i] == '\x0f') out += R;
+            else out += l[i];
+        }
+        out += R + "\n";
+    }
+    std::string v = version_string().substr(7), build;  // "0.6" or "0.6 (v0.6-3-gabc)"
+    if (size_t sp = v.find(' '); sp != std::string::npos) build = v.substr(sp + 1), v.erase(sp);
+    out += "\n  " + B + fg(TEXT) + "iSekur" + R + " " + B + fg(ACCENT) + v + R + (build.empty() ? "" : " " + fg(DIM) + build + R) + "\n";
+    out += "  " + I + fg(DIM) + tag + R + "\n  " + fg(0x4a5160);
+    for (int i = 0; i < 52; i++) out += "\u2500";
+    out += R + "\n";
+    for (auto& r : rows) {
+        std::string pad(9 - strlen(r.label), ' ');
+        out += "  " + fg(DIM) + r.label + R + pad + (r.link ? U + fg(ACCENT) : fg(TEXT)) + r.value + R + "\n";
+    }
+    return out + "\n";
 }
 
 static int hash_pw_cmd() {
-    termios old{}, quiet{};
-    bool tty = tcgetattr(0, &old) == 0;
-    if (tty) quiet = old, quiet.c_lflag &= ~(tcflag_t)ECHO, tcsetattr(0, TCSANOW, &quiet);
-    fprintf(stderr, "Password: ");
-    char buf[512] = "";
-    bool got = fgets(buf, sizeof buf, stdin) != nullptr;
-    if (tty) tcsetattr(0, TCSANOW, &old), fputc('\n', stderr);
-    buf[strcspn(buf, "\r\n")] = 0;
-    if (!got || !*buf) return 1;
-    printf("password_hash = %s\n", hash_password(buf).c_str());
+    std::string pw = read_secret("Password: ");
+    if (pw.empty()) return 1;
+    printf("password_hash = %s\n", hash_password(pw).c_str());
     return 0;
 }
 
@@ -233,11 +293,37 @@ int main(int argc, char** argv) {
     setlocale(LC_ALL, "");
     signal(SIGPIPE, SIG_IGN);
     bool daemon = false, attach = false, list = false, bnc_mode = false, check = false, resume = false;  // resume: /restart's, already in the background
+    bool foreground = false, stop = false, no_bnc = false, tls_all = false;
     int web_flag = -1;  // --web / --no-web; -1 = [web] autostart decides
+    std::vector<IrcTarget> targets;  // -s and irc:// addresses: connected for this run, not saved
+    std::vector<std::string> join_chans;
     Core c;
+    auto bad = [](const std::string& m) { fprintf(stderr, "isekur: %s\n", m.c_str()); return 2; };
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
-        if (a == "-c" && i + 1 < argc) c.cfg_path = argv[++i];
+        if (a.rfind("--config=", 0) == 0 && a.size() > 9) c.cfg_path = a.substr(9);
+        else if ((a == "-c" || a == "--config") && i + 1 < argc) c.cfg_path = argv[++i];
+        else if (a == "-s" || a == "--server") {
+            IrcTarget t;
+            if (i + 1 >= argc || !parse_irc_target(argv[i + 1], t)) return bad(a + " takes host[:port] or an irc:// or ircs:// address");
+            targets.push_back(t), i++;
+        }
+        else if (a == "-j" || a == "--join") {
+            IrcTarget t;
+            if (i + 1 >= argc || !parse_irc_target(std::string("irc://x/") + argv[i + 1], t) || t.chans.empty()) return bad(a + " takes channels, like #iSekur,#help");
+            join_chans.insert(join_chans.end(), t.chans.begin(), t.chans.end()), i++;
+        }
+        else if (a == "--tls") tls_all = true;
+        else if (a.find("://") != std::string::npos) {  // irc://irc.sekurnet.org/#iSekur
+            IrcTarget t;
+            if (!parse_irc_target(a, t)) return bad("not an irc:// or ircs:// address: " + a);
+            targets.push_back(t);
+        }
+        else if (a == "-f" || a == "--foreground") foreground = daemon = true;
+        else if (a == "--stop") stop = true;
+        else if (a == "--no-bnc") no_bnc = true;
+        else if (a == "--print-config") { fputs(fresh_config().c_str(), stdout); return 0; }
+        else if (a == "-h" || a == "--help") return usage(true);
         else if (a == "-d" || a == "--daemon") daemon = true;
         else if (a == "-a" || a == "--attach") attach = true;
         else if (a == "-l" || a == "--list") list = true;
@@ -250,17 +336,19 @@ int main(int argc, char** argv) {
         else if (a == "--hash-password") return hash_pw_cmd();
         else if (a == "--check") check = true;
         else if (a == "-v" || a == "--version") {
-            puts(version_string().c_str());
-            puts("A small, very colorful terminal IRC client with a built-in webchat\n"
-                 "Author:  Gerardo Canosa (github.com/gcanosa)\n"
-                 "Source:  https://github.com/gcanosa/iSekur\n"
-                 "Issues:  https://github.com/gcanosa/iSekur/issues\n"
-                 "IRC:     #iSekur on irc.sekurnet.org\n"
-                 "License: GPL-3.0-or-later");
+            const char *nc = getenv("NO_COLOR"), *term = getenv("TERM"), *ct = getenv("COLORTERM");
+            bool color = isatty(1) && !(nc && *nc) && !(term && !strcmp(term, "dumb")), tc = ct && (!strcmp(ct, "truecolor") || !strcmp(ct, "24bit"));
+            fputs(version_screen(color, tc).c_str(), stdout);
             return 0;
         }
-        else return usage();
+        else return usage(false);
     }
+    if (!join_chans.empty() || tls_all) {
+        if (targets.empty()) return bad(std::string(tls_all ? "--tls" : "-j") + " goes with a server: -s host or an irc:// address");
+        if (!join_chans.empty()) targets.back().chans.insert(targets.back().chans.end(), join_chans.begin(), join_chans.end());
+        if (tls_all) for (auto& t : targets) t.tls = true;
+    }
+    if (bnc_mode && no_bnc) return bad("--bnc and --no-bnc don't go together");
     bool own_cfg = !c.cfg_path.empty();
     if (c.cfg_path.empty()) c.cfg_path = default_config_path();
     if (check) {  // the config's problems, without starting
@@ -275,6 +363,7 @@ int main(int argc, char** argv) {
     }
     std::string how = std::string("isekur --attach") + (own_cfg ? " -c " + c.cfg_path : "");
     std::string sock = sock_path_for(c.cfg_path);
+    if (stop) return stop_main(sock);
     // --attach with nothing running starts one, like plain isekur, and says it's new (below)
 
     // One iSekur per config (a second one would join the same channels
@@ -286,9 +375,9 @@ int main(int argc, char** argv) {
         fprintf(stderr, "iSekur is already running with %s. Attach to it: %s\n", c.cfg_path.c_str(), how.c_str());
         return 1;
     }
-    if (ls < 0 && (c.safe || c.no_autoconnect)) {  // attaching would look like they worked
-        fprintf(stderr, "iSekur is already running with %s, so --safe and --noautoconnect can't apply. Attach to it (%s),\n"
-                        "/exit, and start it again with them.\n", c.cfg_path.c_str(), how.c_str());
+    if (ls < 0 && (c.safe || c.no_autoconnect || !targets.empty())) {  // attaching would look like they worked
+        fprintf(stderr, "iSekur is already running with %s, so --safe, --noautoconnect and servers on the command line can't apply.\n"
+                        "Attach to it (%s) and use /server, or isekur --stop and start it again with them.\n", c.cfg_path.c_str(), how.c_str());
         return 1;
     }
     if (ls < 0) return attach_main(sock, how);
@@ -307,7 +396,7 @@ int main(int argc, char** argv) {
     // terminal is driven here and there is no detaching.
     std::string log = cfg_side(c.cfg_path, "log");  // isekur.conf: isekur.log
     bool local = !daemon && ls == 0;
-    if (!local && !resume) {
+    if (!local && !resume && !foreground) {
         int d = daemonize(log, !daemon);
         if (d < 0) { perror("fork"); return 1; }
         if (d == 0) return attach_main(sock, how);
@@ -317,6 +406,10 @@ int main(int argc, char** argv) {
     signal(SIGTERM, [](int) { g_term = 1; });
     signal(SIGINT, [](int) { g_term = 1; });
 
+    ses.stop_auth = [&](const std::string* pw) -> std::string {  // isekur --stop: with a lock password, it asks for it too
+        if (!c.lock_on()) return "";
+        return pw ? c.lock_try(*pw, "") : "?";
+    };
     c.daemon = !local && !ses.listening();  // the webchat is the only way back in
     c.self = find_self(argv[0]);
     c.load_config();
@@ -341,12 +434,27 @@ int main(int argc, char** argv) {
     } else if (!bnc_mode) c.info_note(home, "Webchat off: /web start, or /set web.autostart on");
     c.web_url = web.url;
     Bnc bnc(c);
-    if (bnc_mode || Bnc::autostart(c.cfg)) {
+    if (bnc_mode || (!no_bnc && Bnc::autostart(c.cfg))) {
         if (!bnc.start(err)) {
             c.print(home, LK::ERROR, "BNC not started: " + err);
             if (bnc_mode) { fprintf(stderr, "--bnc: %s\n", err.c_str()); return 1; }
         } else c.info_note(home, "BNC on " + bnc.url);
     } else c.info_note(home, "BNC off: /bnc start, or /set bnc.autostart on");
+    for (auto& t : targets) {  // for this run only: /server without -save
+        int port = t.port.empty() ? (t.tls ? 6697 : 6667) : atoi(t.port.c_str());
+        Server* sv = nullptr;  // already one of the config's: that one, not a second connection to the same server
+        for (auto& x : c.servers)
+            if (x->cfg.host == t.host && x->cfg.port == port && x->cfg.tls == t.tls) { sv = x.get(); break; }
+        std::string args = t.host + (t.port.empty() ? "" : " " + t.port) + (t.tls ? " -tls" : "");
+        if (!sv) {
+            c.exec(home, "/server " + args);
+            for (auto& x : c.servers) if (x->cfg.name == new_server_name(args)) sv = x.get();
+        } else if (sv->conn.st == Conn::NONE) c.exec(home, "/connect " + sv->cfg.name);
+        if (!sv) continue;
+        for (auto& ch : t.chans)  // read at registration, which no pass of the loop has reached yet
+            if (std::none_of(sv->cfg.autojoin.begin(), sv->cfg.autojoin.end(), [&](const std::string& e) { return irc_lower(split(e, ' ')[0]) == irc_lower(ch); }))
+                sv->cfg.autojoin.push_back(ch);
+    }
     c.fifo_open();  // [general] fifo: a named pipe (not on native Windows)
     c.listener = [&](Ev e, Buffer* b, const Line* l) { web.on_event(e, b, l); };
     c.radio_sink = [&](const char* d, size_t n) { web.radio_data(d, n); };
@@ -450,6 +558,7 @@ int main(int argc, char** argv) {
         probe.lap("FIFO, /exec");
         crumb_stage("session");
         int t = ses.process(fds, c.tty);
+        if (ses.stopped && !g_term) c.print(home, LK::INFO, "\u25a0 Stopped by isekur --stop"), g_term = 1;
         // the audit lines: who attached from where, for how long, and who was turned away
         if (!ses.refused.empty())
             c.print(home, LK::ERROR, "\u2715 Refused attach: " + ses.refused + ", a terminal is already attached"), ses.refused.clear();

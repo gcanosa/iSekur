@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <dirent.h>
 #include <cstdio>
 #include <filesystem>
@@ -2846,7 +2847,75 @@ int main() {
     assert(access(sp.c_str(), F_OK) != 0 && s2.listen(sp, serr) == 1);
     s2.close();
     assert(Session().listen(std::string(200, 'x'), serr) == 0 && serr.find("too long") != std::string::npos);
+    {  // isekur --stop: asks, with the lock password when there is one, and waits until the socket is gone
+        Session st;
+        assert(st.listen(sp, serr) == 1);
+        std::string pw;  // "": no lock
+        int asked = 0;
+        st.stop_auth = [&](const std::string* p) -> std::string {
+            asked++;
+            return pw.empty() ? "" : !p ? "?" : *p == pw ? "" : "Wrong password";
+        };
+        auto serve = [&](int ms) {
+            for (int i = 0; i < ms / 10 && !st.stopped; i++) {
+                std::vector<pollfd> pf;
+                st.add_fds(pf);
+                poll(pf.data(), (nfds_t)pf.size(), 10);
+                st.process(pf, false);
+            }
+        };
+        auto talk = [&](const std::string& say, int fd) {  // one reply to what a client says
+            assert(write(fd, say.data(), say.size()) == (ssize_t)say.size());
+            std::string got;
+            for (int i = 0; i < 100 && got.empty(); i++) {
+                serve(10);
+                pollfd pf{fd, POLLIN, 0};
+                char b[256];
+                if (poll(&pf, 1, 0) > 0) { ssize_t k = read(fd, b, sizeof b); if (k > 0) got.assign(b, (size_t)k); }
+            }
+            return got;
+        };
+        auto dial = [&] {
+            sockaddr_un ua{};
+            ua.sun_family = AF_UNIX;
+            strcpy(ua.sun_path, sp.c_str());
+            int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+            assert(connect(fd, (sockaddr*)&ua, sizeof ua) == 0);
+            return fd;
+        };
+        pw = "hunter2";  // locked: a wrong password is refused (and asked again on a new connection), the right one stops it
+        int c1 = dial();
+        assert(talk("isekur-stop 1\n", c1) == "?\n" && talk("Pnope\n", c1) == "NWrong password\n" && !st.stopped);
+        close(c1);
+        int c2 = dial();
+        assert(talk("isekur-stop 1\n", c2) == "?\n" && talk("Phunter2\n", c2) == "Y\n" && st.stopped);
+        close(c2);
+        st.stopped = false;
+        int c3 = dial();  // junk is just dropped
+        assert(talk("hello\n", c3).empty() && !st.stopped);
+        close(c3);
+        pw.clear();  // no lock: the client goes straight through and returns once the socket is gone
+        int rc = -1;
+        std::thread cl([&] { rc = stop_main(sp); });
+        serve(3000);
+        assert(st.stopped);
+        st.close();
+        cl.join();
+        assert(rc == 0 && asked >= 4);
+        assert(stop_main(sp) == 1);  // nothing running
+    }
 #endif
+    {  // the command line's servers: irc://host[:port]/#chan,chan, ircs:// (TLS), host:port, [::1]:6697
+        IrcTarget t;
+        assert(parse_irc_target("irc://irc.sekurnet.org/#iSekur", t) && t.host == "irc.sekurnet.org" && t.port.empty() && !t.tls && t.chans == std::vector<std::string>{"#iSekur"});
+        assert(parse_irc_target("ircs://irc.example.org:7000/%23a,b,&c", t) && t.tls && t.port == "7000" && t.chans == (std::vector<std::string>{"#a", "#b", "&c"}));
+        assert(parse_irc_target("IRCS://h/", t) && t.tls && t.chans.empty() && parse_irc_target("host:6697", t) && t.host == "host" && t.port == "6697" && !t.tls);
+        assert(parse_irc_target("irc://[2001:db8::1]:6697/x", t) && t.host == "2001:db8::1" && t.port == "6697" && t.chans[0] == "#x");
+        assert(parse_irc_target("2001:db8::1", t) && t.host == "2001:db8::1" && t.port.empty());
+        assert(parse_irc_target("irc://nick@h/#c?key=1", t) && t.host == "h" && t.chans == std::vector<std::string>{"#c"});
+        for (const char* bad : {"", "http://h/", "irc:///#c", "-tls", "irc://-h/", "irc://h:0/", "irc://h:99999/", "irc://h:x/", "irc://h/%23a%20b", "irc://h/#a%0d%0aQUIT", "irc://[::1/", "irc://h x/", "irc://h/%23"})
+            assert(!parse_irc_target(bad, t));
+    }
 
     assert(ctcp_version().rfind(version_string() + " :: ", 0) == 0 && version_string().find(ISEKUR_VERSION) != std::string::npos);
 

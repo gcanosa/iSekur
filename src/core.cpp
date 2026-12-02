@@ -987,6 +987,42 @@ bool server_name_ok(const std::string& n) {
     return !n.empty() && n.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == std::string::npos;
 }
 
+bool parse_irc_target(const std::string& arg, IrcTarget& t) {
+    t = IrcTarget{};
+    std::string rest = arg, scheme = "irc";
+    if (size_t p = arg.find("://"); p != std::string::npos) scheme = arg.substr(0, p), rest = arg.substr(p + 3), to_lower(scheme);
+    if (scheme != "irc" && scheme != "ircs") return false;
+    t.tls = scheme == "ircs";
+    size_t sl = rest.find('/');
+    std::string hp = rest.substr(0, sl), path = sl == std::string::npos ? "" : rest.substr(sl + 1);
+    if (size_t at = hp.rfind('@'); at != std::string::npos) hp.erase(0, at + 1);
+    if (!hp.empty() && hp[0] == '[') {  // [2001:db8::1]:6697
+        size_t e = hp.find(']');
+        if (e == std::string::npos) return false;
+        t.host = hp.substr(1, e - 1);
+        if (e + 1 < hp.size()) {
+            if (hp[e + 1] != ':') return false;
+            t.port = hp.substr(e + 2);
+        }
+    } else if (size_t c = hp.find(':'); c != std::string::npos && c == hp.rfind(':')) t.host = hp.substr(0, c), t.port = hp.substr(c + 1);
+    else t.host = hp;  // a bare IPv6 address has several colons: no port
+    if (t.host.empty() || t.host[0] == '-' || t.host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-:") != std::string::npos) return false;
+    if (!t.port.empty() && (t.port.size() > 5 || t.port.find_first_not_of("0123456789") != std::string::npos || atoi(t.port.c_str()) < 1 || atoi(t.port.c_str()) > 65535)) return false;
+    path.resize(std::min(path.size(), path.find_first_of("?;")));  // ?key=... and ;options: not used
+    for (auto& c : split(path, ',')) {
+        std::string ch;
+        for (size_t i = 0; i < c.size(); i++)  // %23 is how a URL spells #
+            if (c[i] == '%' && i + 2 < c.size() && isxdigit((unsigned char)c[i + 1]) && isxdigit((unsigned char)c[i + 2]))
+                ch += (char)strtol(c.substr(i + 1, 2).c_str(), nullptr, 16), i += 2;
+            else ch += c[i];
+        if (ch.empty()) continue;
+        if (!strchr("#&+!", ch[0])) ch.insert(0, "#");
+        if (ch.size() < 2 || ch.size() > 50 || std::any_of(ch.begin(), ch.end(), [](char x) { return (unsigned char)x <= ' ' || x == 0x7f || x == ','; })) return false;
+        t.chans.push_back(ch);
+    }
+    return true;
+}
+
 // the name /server gives a new network, from the arguments typed: its -name, else the address (no brackets or port, a ws URL's
 // host) with what a [server.x] can't have turned to -
 std::string new_server_name(const std::string& line) {

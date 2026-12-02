@@ -18,6 +18,7 @@
 #include "core.h"
 
 static const char* HELLO = "isekur-attach 1\n";
+static const char* STOP_HELLO = "isekur-stop 1\n";  // then the answer: Y quit, ? lock password (the client sends P<password>), N<why not>
 // what the terminal's side decides: terminfo, truecolor, character widths
 static const char* ENV_KEYS[] = {"TERM", "COLORTERM", "NO_COLOR", "LANG", "LC_ALL", "LC_CTYPE"};
 // SSH_CONNECTION and ISEKUR_TTY come along too, only for the audit lines: never
@@ -95,7 +96,8 @@ int Session::listen(const std::string& p, std::string& err) {
 
 void Session::close() {
     for (int fd : pending) ::close(fd);
-    pending.clear();
+    for (int fd : stopping) ::close(fd);
+    pending.clear(), stopping.clear();
     if (lfd >= 0) ::close(lfd), unlink(path.c_str());
     lfd = -1;
 }
@@ -105,6 +107,7 @@ void Session::add_fds(std::vector<pollfd>& fds) {
     if (lfd >= 0) fds.push_back({lfd, POLLIN, 0});
     if (cfd >= 0) fds.push_back({cfd, POLLIN, 0});
     for (int fd : pending) fds.push_back({fd, POLLIN, 0});
+    for (int fd : stopping) fds.push_back({fd, POLLIN, 0});
     n = fds.size() - first;
 }
 
@@ -117,6 +120,7 @@ static int recv_tty(int s, std::string& data) {
     m.msg_iov = &io, m.msg_iovlen = 1;
     m.msg_control = ctl.b, m.msg_controllen = sizeof ctl.b;
     ssize_t r = recvmsg(s, &m, 0);
+    data.clear();
     if (r <= 0) return -1;
     data.assign(buf, (size_t)r);
     int fd = -1;
@@ -133,7 +137,7 @@ int Session::process(const std::vector<pollfd>& fds, bool busy) {
         if (p.fd == lfd) {
             int c = accept(lfd, nullptr, nullptr);
             if (c < 0) continue;
-            if (!same_user(c) || pending.size() >= 4) { ::close(c); continue; }
+            if (!same_user(c) || pending.size() + stopping.size() >= 4) { ::close(c); continue; }
             cloexec(c);
             pending.push_back(c);
         } else if (p.fd == cfd) {  // 'W' = resized; nothing = the attach process is gone
@@ -141,10 +145,14 @@ int Session::process(const std::vector<pollfd>& fds, bool busy) {
             ssize_t k = read(cfd, b, sizeof b);
             if (k <= 0) lost = true;
             else if (memchr(b, 'W', (size_t)k)) raise(SIGWINCH);  // termbox re-reads the size
+        } else if (std::find(stopping.begin(), stopping.end(), p.fd) != stopping.end()) {
+            stopping.erase(std::remove(stopping.begin(), stopping.end(), p.fd), stopping.end());
+            stop_pass(p.fd);
         } else {
             pending.erase(std::remove(pending.begin(), pending.end(), p.fd), pending.end());
             std::string env;
             int t = recv_tty(p.fd, env);
+            if (t < 0 && env.rfind(STOP_HELLO, 0) == 0) { stop_hello(p.fd); continue; }
             if (t < 0 || !isatty(t) || env.rfind(HELLO, 0) != 0) {
                 if (t >= 0) ::close(t);
                 ::close(p.fd);
@@ -171,6 +179,35 @@ int Session::process(const std::vector<pollfd>& fds, bool busy) {
         }
     }
     return got;
+}
+
+// the answer to a --stop client: Y (and it's over: stopped), ? (it sends the password next), N<why>
+void Session::stop_hello(int fd) {
+    std::string r = stop_auth ? stop_auth(nullptr) : "No --stop here";
+    if (r == "?") {
+        if (write(fd, "?\n", 2) >= 0) { stopping.push_back(fd); return; }
+    } else if (r.empty()) {
+        if (write(fd, "Y\n", 2) < 0) {}
+        stopped = true;
+    } else {
+        r = "N" + r + "\n";
+        if (write(fd, r.data(), r.size()) < 0) {}
+    }
+    ::close(fd);
+}
+
+void Session::stop_pass(int fd) {
+    char b[1024];
+    ssize_t k = read(fd, b, sizeof b - 1);
+    if (k > 1 && b[0] == 'P') {
+        std::string pw(b + 1, (size_t)k - 1), r;
+        pw.resize(pw.find_first_of("\r\n") == std::string::npos ? pw.size() : pw.find_first_of("\r\n"));
+        r = stop_auth ? stop_auth(&pw) : "No --stop here";
+        if (r.empty()) stopped = true;
+        r = r.empty() ? "Y\n" : "N" + r + "\n";
+        if (write(fd, r.data(), r.size()) < 0) {}
+    }
+    ::close(fd);
 }
 
 void Session::release(char why) {
@@ -303,4 +340,56 @@ int list_main(const std::vector<std::string>& dirs, const std::string& default_c
     }
     if (!n) puts("No iSekur is running (isekur starts one)");
     return 0;
+}
+
+// ---- the --stop client -----------------------------------------------------
+static bool reachable(const std::string& path) {
+    sockaddr_un a;
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    bool up = s >= 0 && sock_addr(path, a) && connect(s, (sockaddr*)&a, sizeof a) == 0;
+    if (s >= 0) ::close(s);
+    return up;
+}
+
+// what's typed, not shown (on a terminal); from a pipe, the first line
+std::string read_secret(const char* prompt) {
+    termios old{}, quiet{};
+    bool tty = tcgetattr(0, &old) == 0;
+    if (tty) quiet = old, quiet.c_lflag &= ~(tcflag_t)ECHO, tcsetattr(0, TCSANOW, &quiet);
+    fprintf(stderr, "%s", prompt);
+    char buf[512] = "";
+    bool got = fgets(buf, sizeof buf, stdin) != nullptr;
+    if (tty) tcsetattr(0, TCSANOW, &old), fputc('\n', stderr);
+    buf[strcspn(buf, "\r\n")] = 0;
+    return got ? buf : "";
+}
+
+int stop_main(const std::string& path) {
+    sockaddr_un a;
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (!sock_addr(path, a) || s < 0 || connect(s, (sockaddr*)&a, sizeof a) < 0) {
+        fprintf(stderr, "No iSekur is running for this config (nothing at %s)\n", path.c_str());
+        return 1;
+    }
+    auto say = [&](const std::string& m) { return write(s, m.data(), m.size()) == (ssize_t)m.size(); };
+    auto answer = [&]() {  // the one-line reply
+        char b[512];
+        ssize_t k = read(s, b, sizeof b - 1);
+        return k > 0 ? std::string(b, (size_t)k) : std::string();
+    };
+    std::string r = say(STOP_HELLO) ? answer() : "";
+    if (r.rfind("?", 0) == 0) {
+        std::string pw = read_secret("iSekur is locked. Password: ");
+        if (pw.empty()) { fprintf(stderr, "Not stopped: no password\n"); return 1; }
+        r = say("P" + pw + "\n") ? answer() : "";
+    }
+    ::close(s);
+    if (r.empty()) { fprintf(stderr, "This iSekur doesn't answer --stop (an older one?): /exit in it, or kill its process\n"); return 1; }
+    if (r[0] != 'Y') { fprintf(stderr, "Not stopped: %s", r.c_str() + 1); return 1; }
+    for (int i = 0; i < 150; i++) {  // it says QUIT to every network first: up to 15 s
+        if (!reachable(path)) { puts("iSekur stopped"); return 0; }
+        usleep(100000);
+    }
+    fprintf(stderr, "iSekur was asked to quit but is still running\n");
+    return 1;
 }
