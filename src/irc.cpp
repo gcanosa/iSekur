@@ -428,6 +428,22 @@ void Core::on_readable(Server* s, short rev, long long until) {
     if (!ok) disconnect(s, s->conn.err);
 }
 
+// autojoin_sync: the list follows what we do. A refused join never gets here, so a banned channel stays in it
+void Core::autojoin_sync(Server* s, const std::string& ch, bool add) {
+    if (!opt_on(s, "autojoin_sync", false) || temp(s->cfg.name)) return;  // a temporary /server isn't saved by it
+    auto& aj = s->cfg.autojoin;
+    auto it = std::find_if(aj.begin(), aj.end(), [&](const std::string& e) { return s->lower(split(e, ' ')[0]) == s->lower(ch); });
+    if (add == (it != aj.end())) return;
+    if (add) {
+        auto k = s->chan_keys.find(s->lower(ch));
+        aj.push_back(ch + (k == s->chan_keys.end() ? "" : " " + k->second));
+    } else aj.erase(it);
+    std::string v, sec = "server." + s->cfg.name, err;
+    for (auto& e : aj) v += (v.empty() ? "" : ",") + e;
+    cfg[sec]["autojoin"] = v;
+    if (!ini_save(cfg_path, Ini{{sec, {{"autojoin", v}}}}, err)) unsaved[sec]["autojoin"] = v, print(s->status, LK::ERROR, err);
+}
+
 void Core::autojoin_now(Server* s) {
     s->join_hold = 0;
     s->join_focus.clear();  // a refused /join from before doesn't make its autojoin take focus
@@ -1060,6 +1076,7 @@ void Core::handle(Server* s, const Msg& m) {
             bool fresh = s->join_focus.erase(s->lower(ch)) && !find(s, ch);
             Buffer* b = open(s, BT::CHANNEL, ch);
             b->joined = true;
+            autojoin_sync(s, b->name, true);
             b->nicks.clear();
             b->sync_until = time(nullptr) + 60;  // until 30s after the MODE reply; 60s if it never comes (Twitch)
             catch_up(s, b, ch);

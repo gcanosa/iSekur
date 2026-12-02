@@ -4424,7 +4424,13 @@ int Tui::suggest(std::vector<Sugg>& out) const {
             for (auto& o : c.setting_choices(sec, key))
                 if (irc_lower(o).rfind(pfx, 0) == 0) out.push_back({o, "  ", o == cur_v ? "(current)" : "", true});
             if (!out.empty()) return (int)from_utf8(s.substr(0, ws)).size();
-            if (std::string h = c.setting_hint(sec, key); !h.empty() && pfx.empty()) { out.push_back({key, "  ", h}); return -2; }
+            // no value matches (or none typed yet): what it is now and what it is, for as long as the value is typed
+            std::string h = c.setting_hint(sec, key), now = ini_get(c.cfg, sec, key), def = ini_get(c.defaults, sec, key);
+            if (!h.empty() || !now.empty() || !def.empty() || key_info(key)) {
+                out.push_back({key, " = ", !now.empty() ? now : def.empty() ? "(not set)" : def + "  (default)"});
+                if (!h.empty()) out.push_back({"", "  ", h});
+                return -2;
+            }
         }
     }
     if (arg.find(' ') == std::string::npos) {

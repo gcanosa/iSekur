@@ -140,7 +140,8 @@ static const std::vector<CmdInfo> CMDS = {
      "Without arguments, lists this server's autojoin channels. add / del change the list, the "
      "current channel when you name none; add keeps the key you gave /join. Both are written to the config at once. "
      "snap makes every server's autojoin the channels open right now (here: only this server's) "
-     "and writes it to the config at once.",
+     "and writes it to the config at once. /set autojoin_sync on does it for you: a channel you join is added, "
+     "one you close or /part is taken out.",
      {"/autojoin", "/autojoin add", "/autojoin add #private s3cret", "/autojoin del #old", "/autojoin snap"}},
     {"part", "Chat", "[#channel] [message]", "Leave a channel",
      "Leaves the current channel, or the one you name, and closes its tab, like /close and Ctrl+W. "
@@ -891,6 +892,7 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/autojoin snap here") "   the same, only for this server",
         "",
         G_TIP "Rearrange your channels, then " G_CMD("/autojoin snap") " to keep the new set.",
+        G_TIP "Forget to snap? " G_CMD("/set autojoin_sync on") " does it for you.",
     }},
     {"Running a channel", {
         "When you're an operator (" BOLD "@" RESET "), these save typing (or right click a nick).",

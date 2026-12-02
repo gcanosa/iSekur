@@ -1099,6 +1099,27 @@ int main() {
         bool row = false;  // the settings windows: an Aliases category with the alias, its password hidden in the list
         for (auto& r : core.setting_rows()) row |= r.sec == "aliases" && r.key == "ns" && r.cat == "aliases";
         for (auto& st : core.settings()) if (st.key == "aliases.ns") assert(st.val == "/msg NickServ identify ********");
+        {  // /set lists by topic, in the settings window's order: [general] first, each topic under one head
+            std::vector<std::string> ks, heads;
+            for (auto& st : core.settings()) {
+                ks.push_back(st.key);
+                if (heads.empty() || heads.back() != st.head) heads.push_back(st.head);
+            }
+            auto at = [&](const std::string& k) { return std::find(ks.begin(), ks.end(), k) - ks.begin(); };
+            Ini keep_cfg = core.cfg;
+            core.cfg["general"]["nick"] = "n", core.cfg["general"]["theme"] = "default", core.cfg["general"]["autojoin_sync"] = "off",
+                core.cfg["general"]["log"] = "off", core.cfg["general"]["check_updates"] = "on", core.cfg["general"]["timestamp"] = "x",
+                core.cfg["general"]["web_font"] = "mono", core.cfg["general"]["banner_mono"] = "off";
+            ks.clear(), heads.clear();
+            for (auto& st : core.settings()) {
+                ks.push_back(st.key);
+                if (heads.empty() || heads.back() != st.head) heads.push_back(st.head);
+            }
+            assert(at("nick") < at("theme") && at("theme") < at("autojoin_sync") && at("autojoin_sync") < at("log") && at("log") < at("check_updates"));
+            assert(at("timestamp") < at("web_font") && at("web_font") < at("banner_mono"));
+            assert(std::count(heads.begin(), heads.end(), std::string("Look")) == 1 && std::count(heads.begin(), heads.end(), std::string("Channels")) == 1);
+            core.cfg = keep_cfg;
+        }
         assert(row);
         core.exec(chb, "/alias del /ns");
         core.exec(chb, "/alias del loop");
@@ -2451,6 +2472,25 @@ int main() {
         feed(":op!u@h INVITE me #c");          // a channel we're in
         assert(sent().empty());
         core.exec(chb, "/set invite_join off");
+    }
+    {  // autojoin_sync: off, the list stays; on, our JOIN adds the channel (with its key) and closing the tab takes it out
+        std::string was = core.cfg_path, sec = "server." + ts->cfg.name;
+        core.cfg_path = "build/test-ajsync.conf";
+        auto aj = ts->cfg.autojoin;
+        feed(":" + ts->nick + "!u@h JOIN #sy1");
+        assert(ts->cfg.autojoin == aj);
+        core.cfg["general"]["autojoin_sync"] = "on";
+        ts->chan_keys["#sy2"] = "k2";
+        feed(":" + ts->nick + "!u@h JOIN #sy2");
+        assert(ts->cfg.autojoin.size() == aj.size() + 1 && ts->cfg.autojoin.back() == "#sy2 k2");
+        assert(ini_get(core.cfg, sec, "autojoin").find("#sy2 k2") != std::string::npos);
+        feed(":" + ts->nick + "!u@h JOIN #sy2");  // again: once
+        assert(ts->cfg.autojoin.size() == aj.size() + 1);
+        core.close(core.find(ts, "#sy2")), sent();
+        assert(ts->cfg.autojoin == aj);
+        core.close(core.find(ts, "#sy1")), sent();
+        core.cfg["general"].erase("autojoin_sync"), core.unsaved.erase(sec), core.cfg_path = was;
+        remove("build/test-ajsync.conf");
     }
     {  // draft/pre-away: AWAY * once the cap is on and nobody is attached, cleared when somebody attaches
         core.exec(chb, "/set pre_away on");

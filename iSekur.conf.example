@@ -2,62 +2,91 @@
 # Lines starting with # or ; are comments.
 
 [general]
+# Who you are on IRC: your nick, the one to try when it's taken, and the real name /whois shows.
 nick      = mynick
 altnick   = mynick_
-realname  = iSekur user
 ; user      = mynick         ; the ident (user@) part; default: the nick
+realname  = iSekur user
 theme     = default          ; themes/<name>.theme (also ~/.config/isekur/themes/); $NO_COLOR set: the terminal draws default without colors
 theme_dir = themes           ; where themes are looked for first, e.g. ~/mythemes
+colors    = auto             ; auto (truecolor if $COLORTERM says so) | truecolor | 256
+own_nick_color = on          ; your own nick in a color none of the others has (made from the theme's); off: the theme's msg_self, which another nick can share
+timestamp =                  ; e.g. %H:%M:%S (empty: the theme's, [%H:%M] in mirc)
+timestamp_align = left      ; left | right (the right edge of the chat, terminal and webchat)
+timestamp_hover = off       ; web | term | both: the time hides, it fades in under the mouse and out slowly (term: with mouse on)
+nick_width =                 ; nick column, longer nicks are cut (empty: the theme's, 12; 0: no column, mirc style)
+
+# Other people's messages type themselves out, letter by letter (/typing toggles it).
+typing_effect = off
+
+scrollback = 2000           ; lines kept in memory per tab (min 100); fewer = less memory
+tab_bar_position = top       ; top | left | right: the terminal's tabs as a tree down that side, like the webchat's
+tab_bar_width =              ; the terminal's side tab list width in columns, 10-60 (empty: the theme's, 20); a drag on its edge sets it too (webchat: web_tree_width)
+nicklist_side = right        ; right | left: the terminal's user list beside the chat
+nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 18); a drag on its │ sets it too
+
+# Right of the status bar: up (iSekur's uptime), cpu (this machine's CPU %),
+# mem (memory free/total), load (load average), bat (battery, laptops only).
+# Or /statusbar cpu on and /save.
+status_info = up
+# When cpu and mem catch the eye: "min avg max" percents (memory: % in use).
+# At min the value turns yellow, at avg orange, at max red.
+cpu_levels = 50 75 90
+mem_levels = 70 85 95
+
+mouse     = on               ; click tabs/nicks, wheel scrolls, drag copies; F3 toggles
+cursor    = blink            ; the text cursor, drawn by iSekur so it shows over SSH too: blink | block (steady) | off (invisible)
+
 web_font      = theme      ; webchat font: theme (its font, else mono) | mono | sans | serif | classic (Courier) | terminal (Lucida/Monaco) | humanist (Verdana)
 web_font_size = 14         ; webchat text size in px
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 220       ; the webchat's tab list width in px (120-600)
 web_unread_badge = on      ; off: no count of unread messages next to the webchat's tabs
-timestamp =                  ; e.g. %H:%M:%S (empty: the theme's, [%H:%M] in mirc)
-own_nick_color = on          ; your own nick in a color none of the others has (made from the theme's); off: the theme's msg_self, which another nick can share
-nick_width =                 ; nick column, longer nicks are cut (empty: the theme's, 12; 0: no column, mirc style)
-timestamp_align = left      ; left | right (the right edge of the chat, terminal and webchat)
-timestamp_hover = off       ; web | term | both: the time hides, it fades in under the mouse and out slowly (term: with mouse on)
-scrollback = 2000           ; lines kept in memory per tab (min 100); fewer = less memory
-colors    = auto             ; auto (truecolor if $COLORTERM says so) | truecolor | 256
-cursor    = blink            ; the text cursor, drawn by iSekur so it shows over SSH too: blink | block (steady) | off (invisible)
-mouse     = on               ; click tabs/nicks, wheel scrolls, drag copies; F3 toggles
-tab_bar_position = top       ; top | left | right: the terminal's tabs as a tree down that side, like the webchat's
-tab_bar_width =              ; the terminal's side tab list width in columns, 10-60 (empty: the theme's, 20); a drag on its edge sets it too (webchat: web_tree_width)
-nicklist_side = right        ; right | left: the terminal's user list beside the chat
-nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 18); a drag on its │ sets it too
+
+# The iSekur banner at startup: in the theme's colors, or white and gray.
+banner_mono = off
+# A light sweeps across it once when iSekur starts in a terminal (not with banner_mono).
+banner_anim = on
+
 show_guide = on              ; open the first steps guide (/guide) at startup
-
-# Flood control: lines sent at once, then one every N ms (0 = no limit).
-flood_burst       = 5
-flood_interval_ms = 2000
-
-# On a server with draft/pre-away (Ergo, soju...): when iSekur connects with nobody attached (a detached
-# daemon coming back after a drop), send AWAY * before registering, so the server doesn't count you as
-# present. It is cleared when a terminal, webchat or BNC client attaches. Per server too.
-pre_away = off
-
-# Chat logs: channels and queries go to <log_dir>/<server>/<name>.log
-# (private files, formatting stripped). Any of these can also be set per server.
-log       = off
-log_dir   =                  ; default: "logs" next to this file, e.g. ~/irclogs
-log_history = 200            ; lines restored into a tab from its log (0 = off)
-log_rotate  = on             ; start a new file each day; old ones become <name>.YYYY-MM-DD.log
-log_keep    = 0              ; delete those older than this: 30 (days), 30d, 2w, 6m, 1y (0 = keep all)
-keep_history = on            ; log off: tabs still show their last log_history lines after a restart
-                             ; (kept in <config>.history, e.g. isekur.history; private, overwritten)
 
 # Copy highlights and private messages to window 1 ("what did I miss").
 hilight_window = on
 
+# Ring the terminal bell for private messages, mentions of your nick and
+# invites (most terminals then flash, bounce the dock icon or play a sound).
+bell_notifications = on
+
 # Ignored on every network (/ignore -w), besides each server's own ignore list.
 ignore =
+
+# Ask before sending a paste (or /exec -o output) longer than this many lines (0 = never ask).
+# Servers with IRCv3 draft/multiline get a paste as one message.
+paste_confirm = 5
+
+# Tab (and a tapped suggestion in the webchat on phones) completing a nick at the start of
+# a line adds this and a space: "bob: hi". E.g. , for "bob, hi"; off for just "bob hi".
+complete_suffix = :
+
+# Tell the others in a channel or query that you're typing (IRCv3 +typing):
+# "bob is typing..." on their side. Theirs always shows in the status bar.
+send_typing = on
 
 # What you leave with (/quit and /part without text). Empty: "iSekur IRC: v<version>".
 # Can be set per server too.
 quit_message =
 part_message =
+
+# CTCP answers (at most one reply every 2s per server, against floods).
+# VERSION says e.g. "iSekur 0.6 :: Linux 6.8.0/x86_64 :: ... :: <github link>".
+ctcp_version = on
+ctcp_time    = on
+ctcp_ping    = on
+
+# Keep the autojoin list in step with your tabs: a channel you join is added, one you close or /part is taken out
+# (written at once, no /autojoin snap needed). Per server too.
+autojoin_sync = off
 
 # Join a channel again right after being kicked from it (with its autojoin key). Per server too.
 rejoin_on_kick = off
@@ -70,33 +99,73 @@ invite_join = off
 # changes one tab until you restart. Kicks, topic changes and your own lines always show. Per server too.
 join_filter = off
 
-# The iSekur banner at startup: in the theme's colors, or white and gray.
-banner_mono = off
-# A light sweeps across it once when iSekur starts in a terminal (not with banner_mono).
-banner_anim = on
+# On join (and on connect, for the private chats still open), fetch what was said
+# since the last line you have, from servers with IRCv3 chathistory (max 500, 0 = off).
+# With draft/event-playback, joins, parts, modes... come too and count in that number.
+# Private chats that began while you were gone open too; one you closed waits for
+# something new.
+history_fetch = 100
 
-# Once a day, ask github.com for the latest iSekur release; a newer one shows in /about
-# and lights the webchat's ⓘ. The request carries nothing about you.
-check_updates = on
-
-# Right of the status bar: up (iSekur's uptime), cpu (this machine's CPU %),
-# mem (memory free/total), load (load average), bat (battery, laptops only).
-# Or /statusbar cpu on and /save.
-status_info = up
-# When cpu and mem catch the eye: "min avg max" percents (memory: % in use).
-# At min the value turns yellow, at avg orange, at max red.
-cpu_levels = 50 75 90
-mem_levels = 70 85 95
-
-# Other people's messages type themselves out, letter by letter (/typing toggles it).
-typing_effect = off
 # /e2e lines (de)crypt themselves on screen for half a second, in place of
 # typing_effect for them; your own lines get the same as they go out.
 e2e_effect = on
 
-# Ring the terminal bell for private messages, mentions of your nick and
-# invites (most terminals then flash, bounce the dock icon or play a sound).
-bell_notifications = on
+# Chat logs: channels and queries go to <log_dir>/<server>/<name>.log
+# (private files, formatting stripped). Any of these can also be set per server.
+log       = off
+log_dir   =                  ; default: "logs" next to this file, e.g. ~/irclogs
+log_history = 200            ; lines restored into a tab from its log (0 = off)
+log_rotate  = on             ; start a new file each day; old ones become <name>.YYYY-MM-DD.log
+log_keep    = 0              ; delete those older than this: 30 (days), 30d, 2w, 6m, 1y (0 = keep all)
+keep_history = on            ; log off: tabs still show their last log_history lines after a restart
+                             ; (kept in <config>.history, e.g. isekur.history; private, overwritten)
+
+# Flood control: lines sent at once, then one every N ms (0 = no limit).
+flood_burst       = 5
+flood_interval_ms = 2000
+
+# On a server with draft/pre-away (Ergo, soju...): when iSekur connects with nobody attached (a detached
+# daemon coming back after a drop), send AWAY * before registering, so the server doesn't count you as
+# present. It is cleared when a terminal, webchat or BNC client attaches. Per server too.
+pre_away = off
+
+# DCC file transfers: off drops offers people send you and turns off
+# /dcc get and /dcc send, on every network.
+dcc     = on
+# Files sent to you (DCC SEND) wait for /dcc get, then download here; the
+# status bar shows the progress. On a VPS that's the VPS's disk.
+dcc_dir = ~/Downloads
+# /dcc send: the address offered (empty: the one the IRC connection uses) and
+# the ports to listen on (empty: any). Behind a router: your public address,
+# and forward those ports to this machine.
+dcc_ip    =
+dcc_ports =               ; e.g. 5000-5010
+# The webchat's Files window downloads what's in dcc_dir (a seedbox).
+dcc_web   = off
+
+# A password before anything shows, in the terminal and the webchat: at startup,
+# on every attach and after /lock. /lock sets it the first time (it's stored
+# hashed here), /lock on changes it, /lock off turns it off.
+lock = off
+#lock_password_hash =
+
+# Lock by itself after this many minutes without typing (0 = never)
+lock_idle = 0
+
+# Once the lock password was right for a guarded setting (web.*, bnc.*, exec_web, dcc_dir...), the next ones
+# in this many minutes (0-60; 0 = ask every time) don't ask again: the terminal and the webchat each on their own,
+# and locking ends it. lock, lock_password_hash and lock_biometric always ask
+lock_grace = 2
+
+# Locked under a screensaver, a key shows the password box over it: it goes away
+# again after this many seconds without a key (0 = only Esc or its X)
+lock_prompt_timeout = 30
+
+# The webchat's lock box with Face ID / Touch ID / a fingerprint instead of the
+# password, on the devices set up for it (the webchat's settings, Security; it
+# needs https and a domain name, not an IP). The password always works too.
+# /lock devices lists them, /lock devices del <name> removes one.
+lock_biometric = off
 
 # /exec: shell commands are killed after this many seconds (0 = never). The
 # webchat can't run them unless exec_web = on (anyone logged in to it could).
@@ -114,98 +183,38 @@ exec_web     = off
 # so each iSekur running from its own config has its own pipe. fifo_path moves it.
 fifo         = off
 fifo_path    =
-# A password before anything shows, in the terminal and the webchat: at startup,
-# on every attach and after /lock. /lock sets it the first time (it's stored
-# hashed here), /lock on changes it, /lock off turns it off.
-lock = off
-#lock_password_hash =
-# Lock by itself after this many minutes without typing (0 = never)
-lock_idle = 0
-# Once the lock password was right for a guarded setting (web.*, bnc.*, exec_web, dcc_dir...), the next ones
-# in this many minutes (0-60; 0 = ask every time) don't ask again: the terminal and the webchat each on their own,
-# and locking ends it. lock, lock_password_hash and lock_biometric always ask
-lock_grace = 2
-# Locked under a screensaver, a key shows the password box over it: it goes away
-# again after this many seconds without a key (0 = only Esc or its X)
-lock_prompt_timeout = 30
-# The webchat's lock box with Face ID / Touch ID / a fingerprint instead of the
-# password, on the devices set up for it (the webchat's settings, Security; it
-# needs https and a domain name, not an IP). The password always works too.
-# /lock devices lists them, /lock devices del <name> removes one.
-lock_biometric = off
 
-# Ask before sending a paste (or /exec -o output) longer than this many lines (0 = never ask).
-# Servers with IRCv3 draft/multiline get a paste as one message.
-paste_confirm = 5
-
-# Tab (and a tapped suggestion in the webchat on phones) completing a nick at the start of
-# a line adds this and a space: "bob: hi". E.g. , for "bob, hi"; off for just "bob hi".
-complete_suffix = :
-
-# Tell the others in a channel or query that you're typing (IRCv3 +typing):
-# "bob is typing..." on their side. Theirs always shows in the status bar.
-send_typing = on
+# Once a day, ask github.com for the latest iSekur release; a newer one shows in /about
+# and lights the webchat's ⓘ. The request carries nothing about you.
+check_updates = on
 
 # Away by yourself when idle or detached: the autoaway plugin (/plugin install autoaway).
 # Plugins keep their settings in [plugin.<name>] sections: /help plugin
-
-# On join (and on connect, for the private chats still open), fetch what was said
-# since the last line you have, from servers with IRCv3 chathistory (max 500, 0 = off).
-# With draft/event-playback, joins, parts, modes... come too and count in that number.
-# Private chats that began while you were gone open too; one you closed waits for
-# something new.
-history_fetch = 100
-
-# CTCP answers (at most one reply every 2s per server, against floods).
-# VERSION says e.g. "iSekur 0.6 :: Linux 6.8.0/x86_64 :: ... :: <github link>".
-ctcp_version = on
-ctcp_time    = on
-ctcp_ping    = on
-
-# DCC file transfers: off drops offers people send you and turns off
-# /dcc get and /dcc send, on every network.
-dcc     = on
-# Files sent to you (DCC SEND) wait for /dcc get, then download here; the
-# status bar shows the progress. On a VPS that's the VPS's disk.
-dcc_dir = ~/Downloads
-# /dcc send: the address offered (empty: the one the IRC connection uses) and
-# the ports to listen on (empty: any). Behind a router: your public address,
-# and forward those ports to this machine.
-dcc_ip    =
-dcc_ports =               ; e.g. 5000-5010
-# The webchat's Files window downloads what's in dcc_dir (a seedbox).
-dcc_web   = off
 
 # One [server.<name>] section per network. All of them connect at startup
 # unless autoconnect = false.
 [server.sekurnet]
 host      = irc.sekurnet.org   ; or wss://irc.sekurnet.org/ws: IRC over WebSocket (ws:// plain); the URL sets tls, port (443 / 80) and path
 port      = 6697                ; empty or 0: 6697 with tls, 6667 without
-tls       = true
+tls       = true             ; TLS (false: plain text, usually port 6667)
 tls_verify = true            ; false only for self-signed test servers
-autojoin  = #isekur-test     ; #a,#b,#private key  (/autojoin add|del edits it)
-hilight_words =              ; this network only, besides your nick: whole words, any case, * globs: isekur ger*
-ignore    =                  ; this network only: spammer!*@* *!*@*.bad.host bot!*@*,pn, or /ignore and /save (mask[,types][=<epoch> until then]; /help ignore)
-mute      =                  ; channels here that never hilight or alert: #busy #bots (/mute or the tab's menu)
-notify    =                  ; nicks to watch: "bob is online" / "went offline" (/notify add|del, MONITOR or ISON)
-; send_typing = off          ; this network's own +typing choice (default: the one in [general])
-; sasl_pass, password and nickserv_pass are saved as enc:... (key in secret.key next to this file);
-; type one in plain and iSekur encrypts it on the next start or /reload
-; auto_identify = true     ; log in with SASL / NickServ on connect and reconnect (false: /msg NickServ yourself)
-; encoding = iso-8859-9   ; this network's legacy charset, any iconv name (Turkish here); empty: UTF-8
-; cap = false            ; no IRCv3 negotiation (CAP LS) for this network, for a server that chokes on it; no SASL then (/server ... -nocap)
-; ws_protocol = binary   ; wss:// / ws:// only: text or binary, that subprotocol and frame type (/server ... -wsproto); auto: the server picks
-; noproxy = true         ; connect direct whatever a proxy plugin says (/server ... -noproxy)
+; autoconnect = true    ; connect when iSekur starts (false: only /connect does)
 ; vhost = 203.0.113.7     ; connect from this local address or hostname (one of this machine's own; /server ... -host); empty: the OS picks
 ; ip_version = 6         ; 4 or 6: connect over that IP version only, no try of the other (/server ... -4, -6); auto: either
-; sasl_user = mynick
-; sasl_pass = secret
+; noproxy = true         ; connect direct whatever a proxy plugin says (/server ... -noproxy)
+; ws_protocol = binary   ; wss:// / ws:// only: text or binary, that subprotocol and frame type (/server ... -wsproto); auto: the server picks
+; encoding = iso-8859-9   ; this network's legacy charset, any iconv name (Turkish here); empty: UTF-8
+; cap = false            ; no IRCv3 negotiation (CAP LS) for this network, for a server that chokes on it; no SASL then (/server ... -nocap)
+; password  = server-password  ; bouncers: ZNC me/network:pass, psyBNC/sBNC the user password
+; auto_identify = true     ; log in with SASL / NickServ on connect and reconnect (false: /msg NickServ yourself)
+; sasl_pass, password and nickserv_pass are saved as enc:... (key in secret.key next to this file);
+; type one in plain and iSekur encrypts it on the next start or /reload
+; sasl_user = mynick       ; your services account name
+; sasl_pass = secret       ; its password (saved as enc:...)
 ; sasl_mech = PLAIN          ; PLAIN | SCRAM-SHA-256 | EXTERNAL (default: PLAIN, or EXTERNAL with cert)
 ; cert      = /path/client.pem  ; client certificate for SASL EXTERNAL / CertFP
 ; key       = /path/client.key  ; its private key, when it isn't in the cert file
-; password  = server-password  ; bouncers: ZNC me/network:pass, psyBNC/sBNC the user password
 ; nickserv_pass = secret     ; /msg NickServ IDENTIFY on connect, for networks without SASL
-; e2e_keys  =                ; written by /e2e #chan for autojoin channels (the key, not the password)
 ; umodes    = +ix            ; user modes set right after connecting (MODE yournick +ix)
 ; perform   = /msg x@channels.undernet.org login user pass
 ; perform   = /mode $nick +T  ; commands run on connect in this order, before autojoin, one perform = line
@@ -215,6 +224,13 @@ notify    =                  ; nicks to watch: "bob is online" / "went offline" 
 ; join_wait = on             ; with +x in umodes and a perform: join once the hidden host is set (10s at most)
 ; bouncer_networks = on      ; soju: a SASL login without /network adds all your networks there as servers
 ;                            ; (each keeps bouncer = and bouncer_netid =); "user/network" connects to that one only
+hilight_words =              ; this network only, besides your nick: whole words, any case, * globs: isekur ger*
+ignore    =                  ; this network only: spammer!*@* *!*@*.bad.host bot!*@*,pn, or /ignore and /save (mask[,types][=<epoch> until then]; /help ignore)
+mute      =                  ; channels here that never hilight or alert: #busy #bots (/mute or the tab's menu)
+notify    =                  ; nicks to watch: "bob is online" / "went offline" (/notify add|del, MONITOR or ISON)
+; send_typing = off          ; this network's own +typing choice (default: the one in [general])
+autojoin  = #isekur-test     ; #a,#b,#private key  (/autojoin add|del edits it)
+; e2e_keys  =                ; written by /e2e #chan for autojoin channels (the key, not the password)
 
 # Twitch chat is IRC too: the password is an OAuth token (chat:read chat:edit),
 # "oauth:" is added if you leave it out; /twitch token shows how to get one.

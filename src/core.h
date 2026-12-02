@@ -487,7 +487,8 @@ struct Core {
     bool temp(const std::string& name) const { auto u = unsaved.find("server." + name); return temp_servers.count(name) && u != unsaved.end() && (u->second.count("host") || u->second.count("bouncer")); }
     Ini defaults;      // iSekur.conf.example (compiled in) minus its example servers
     // what /set lists: every key in the config or the template, the config's value winning
-    struct Setting { std::string key, val; };  // key: "nick", "web.port", "server.x.host"
+    struct Setting { std::string key, val, head; };  // key: "nick", "web.port", "server.x.host"; head: its topic ("Look", "⇢ libera · Login", "[web]"), listed by topic
+    // /set lists them by topic: [general] in the settings window's order, then each network, then the other sections
     std::vector<Setting> settings() const;
     // every key, for the settings windows (terminal and webchat): val is "" when not set
     // choices: what Space / the webchat's switch or list steps through: on/off (true/false, yes/no), the themes
@@ -793,6 +794,7 @@ struct Core {
     bool on_notify(Server* s, const std::string& nick);
     void query_watch(Server* s, const std::string& nick, bool add);  // a query opens / closes: watch its nick (or stop)
     bool query_offline(Buffer* b);      // a query whose nick is offline: says so, true = don't send
+    void autojoin_sync(Server* s, const std::string& ch, bool add);  // autojoin_sync on: ch in or out of the list, written now
     void autojoin_now(Server* s);
     void catch_up(Server* s, Buffer* b, const std::string& target);  // CHATHISTORY since b's last line
     int alias_depth = 0;                // an alias running an alias...: 10 deep at most       // after 001 (or the hidden host, join_wait): the autojoin channels and open tabs

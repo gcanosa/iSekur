@@ -452,8 +452,21 @@ std::vector<Core::Setting> Core::settings() const {
         for (auto& [k, v] : kv)
             if (sec.rfind("plugin.", 0) != 0 && (!v.empty() || !all[sec].count(k))) all[sec][k] = v;  // "key =" keeps the default; plugins: /plugin
     std::vector<Setting> out;
-    for (auto& [sec, kv] : all)
-        for (auto& [k, v] : kv) {
+    // [general], then the networks, then the other sections; in each, the settings window's order (keys it doesn't know last)
+    std::vector<std::string> secs;
+    for (auto& [sec, kv] : all) if (sec == "general") secs.push_back(sec);
+    for (auto& [sec, kv] : all) if (sec.rfind("server.", 0) == 0) secs.push_back(sec);
+    for (auto& [sec, kv] : all) if (sec != "general" && sec.rfind("server.", 0) != 0) secs.push_back(sec);
+    for (auto& sec : secs) {
+        auto& kv = all[sec];
+        bool known = sec == "general" || sec.rfind("server.", 0) == 0;
+        std::vector<std::pair<std::string, std::string>> rows(kv.begin(), kv.end());
+        auto at = [&](const std::string& k) { const KeyInfo* ki = known ? key_info(k) : nullptr; return ki ? (size_t)(ki - setting_keys().data()) : setting_keys().size(); };
+        std::stable_sort(rows.begin(), rows.end(), [&](auto& x, auto& y) { return at(x.first) < at(y.first); });
+        for (auto& [k, v] : rows) {
+            const KeyInfo* ki = known ? key_info(k) : nullptr;
+            std::string grp = !known ? "[" + sec + "]" : ki ? ki->grp : "Other";
+            if (sec.rfind("server.", 0) == 0) grp = "⇢ " + sec.substr(7) + " · " + grp;
             bool set = !ini_get(cfg, sec, k).empty();
             std::string val = !set && v.empty() ? "(not set)"
                               : secret_key(k) && !v.empty() ? "********"
@@ -461,8 +474,9 @@ std::vector<Core::Setting> Core::settings() const {
                                                             : v;
             if (!set && !v.empty()) val += "  (default)";
             if (unsaved.count(sec) && unsaved.at(sec).count(k)) val += "  (unsaved)";
-            out.push_back({(sec == "general" ? "" : sec + ".") + k, val});
+            out.push_back({(sec == "general" ? "" : sec + ".") + k, val, grp});
         }
+    }
     return out;
 }
 
@@ -470,27 +484,26 @@ std::vector<Core::Setting> Core::settings() const {
 // and where it can be set: 'g' [general] only, 'n' a network only, 'b' [general] and a network can override
 // it (opt() reads it that way). A key added here belongs in iSekur.conf.example too (the tests check both ways)
 static const std::vector<KeyInfo> KEYS = {
-    {"name", "Connection", 'n'}, {"host", "Connection", 'n'}, {"port", "Connection", 'n'}, {"tls", "Connection", 'n'},
-    {"tls_verify", "Connection", 'n'}, {"autoconnect", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"vhost", "Connection", 'n'}, {"ip_version", "Connection", 'n'}, {"cap", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'},
-    {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"sasl_user", "Login", 'n'},
-    {"sasl_pass", "Login", 'n'}, {"nickserv_pass", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'},
+    {"name", "Connection", 'n'}, {"host", "Connection", 'n'}, {"port", "Connection", 'n'}, {"tls", "Connection", 'n'}, {"tls_verify", "Connection", 'n'}, {"autoconnect", "Connection", 'n'}, {"vhost", "Connection", 'n'},
+    {"ip_version", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"cap", "Connection", 'n'},
+    {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_user", "Login", 'n'}, {"sasl_pass", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'}, {"nickserv_pass", "Login", 'n'},
     {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
-    {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'}, {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"colors", "Look", 'g'},
-    {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'}, {"nick_width", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"scrollback", "Look", 'g'}, {"mouse", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
-    {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"cursor", "Look", 'g'},
-    {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
-    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'},
-    {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'},
-    {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'},
-    {"ctcp_version", "Messages", 'b'}, {"ctcp_time", "Messages", 'b'}, {"ctcp_ping", "Messages", 'b'},
-    {"autojoin", "Channels", 'n'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'}, {"e2e_keys", "Channels", 'n'},
-    {"e2e_effect", "Channels", 'b'},
+    {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
+    {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
+    {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
+    {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
+    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'},
+    {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'}, {"ctcp_version", "Messages", 'b'},
+    {"ctcp_time", "Messages", 'b'}, {"ctcp_ping", "Messages", 'b'},
+    {"autojoin", "Channels", 'n'}, {"autojoin_sync", "Channels", 'b'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'},
+    {"e2e_keys", "Channels", 'n'}, {"e2e_effect", "Channels", 'b'},
     {"log", "Logs", 'b'}, {"log_dir", "Logs", 'b'}, {"log_history", "Logs", 'b'}, {"log_rotate", "Logs", 'b'}, {"log_keep", "Logs", 'b'}, {"keep_history", "Logs", 'b'},
     {"flood_burst", "Network", 'b'}, {"flood_interval_ms", "Network", 'b'}, {"pre_away", "Network", 'b'},
     {"dcc", "Files", 'g'}, {"dcc_dir", "Files", 'b'}, {"dcc_ip", "Files", 'b'}, {"dcc_ports", "Files", 'b'}, {"dcc_web", "Files", 'g'},
-    {"lock", "Security", 'g'}, {"lock_idle", "Security", 'g'}, {"lock_grace", "Security", 'g'}, {"lock_prompt_timeout", "Security", 'g'}, {"lock_biometric", "Security", 'g'}, {"lock_password_hash", "Security", 'g'},
-    {"exec_timeout", "Security", 'g'}, {"exec_web", "Security", 'g'}, {"fifo", "Session", 'g'}, {"fifo_path", "Session", 'g'},
+    {"lock", "Security", 'g'}, {"lock_password_hash", "Security", 'g'}, {"lock_idle", "Security", 'g'}, {"lock_grace", "Security", 'g'}, {"lock_prompt_timeout", "Security", 'g'}, {"lock_biometric", "Security", 'g'},
+    {"exec_timeout", "Security", 'g'}, {"exec_web", "Security", 'g'},
+    {"fifo", "Session", 'g'}, {"fifo_path", "Session", 'g'},
     {"check_updates", "Updates", 'g'},
 };
 const std::vector<KeyInfo>& setting_keys() { return KEYS; }
@@ -632,16 +645,27 @@ std::string Core::setting_hint(const std::string& sec, const std::string& key) c
     static const std::map<std::string, std::string> HINTS = [] {
         std::map<std::string, std::string> m;
         std::istringstream in(conf_template);
-        std::string line, cur;
+        std::string line, cur, block;  // block: the # comment lines right above (a key with no ; comment of its own says that)
+        bool after_key = false;
         while (std::getline(in, line)) {
-            if (!line.empty() && line[0] == '[') { cur = line.substr(1, line.find(']') - 1); if (cur.rfind("server.", 0) == 0) cur = "server."; continue; }
+            if (!line.empty() && line[0] == '[') { cur = line.substr(1, line.find(']') - 1); if (cur.rfind("server.", 0) == 0) cur = "server."; block.clear(); continue; }
             size_t a = line.find_first_not_of("#; "), e = line.find('='), c = line.find(" ;", e == std::string::npos ? 0 : e);
-            if (a == std::string::npos || e == std::string::npos || e < a || c == std::string::npos) continue;
-            std::string k = line.substr(a, e - a), h = line.substr(c + 2);
+            if (a == std::string::npos || line.rfind("; [", 0) == 0) { block.clear(), after_key = false; continue; }  // blank, or a commented section
+            std::string k = e == std::string::npos || e < a ? "" : line.substr(a, e - a);
             while (!k.empty() && k.back() == ' ') k.pop_back();
-            if (k.empty() || k.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) continue;
+            if (k.empty() || k.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {  // not a key: a comment line
+                if (line[0] == '#') {
+                    if (after_key) block.clear();  // a new paragraph, under keys
+                    after_key = false;
+                    block += (block.empty() ? "" : " ") + line.substr(line.find_first_not_of("# "));
+                }
+                continue;
+            }
+            after_key = true;
+            std::string h = c == std::string::npos ? "" : line.substr(c + 2);
             size_t b = h.find_first_not_of(' ');
-            if (b != std::string::npos && !m.count(cur + "." + k)) m[cur + "." + k] = h.substr(b);
+            h = b == std::string::npos ? block : h.substr(b);
+            if (!h.empty() && !m.count(cur + "." + k)) m[cur + "." + k] = h;
         }
         return m;
     }();
@@ -1262,6 +1286,7 @@ void Core::close(Buffer* b, const std::string& part_msg) {
         s->send("PART " + b->name + (s->twitch() || msg.empty() ? "" : " :" + msg));  // Twitch has no part messages
         print(s->status, LK::INFO, "You left " + b->name);
     }
+    if (s && b->type == BT::CHANNEL && !s->closing) autojoin_sync(s, b->name, false);  // a server tab closing takes its channels along: they stay
     if (s && b->type == BT::QUERY) query_watch(s, b->name, false);
     if (s && b->type == BT::QUERY && b->name[0] != '*' && !s->closing) query_shut(*this, s, b);
     if (pass_buf == b) pass_buf = nullptr, pass_done = nullptr;
@@ -2311,7 +2336,11 @@ void Core::exec(Buffer* b, const std::string& input) {
         auto secret = secret_key;
         if (argv.empty()) {
             if (tty && !from_web) { settings_win = dirty = true; return; }  // the terminal's settings window
-            for (auto& st : settings()) print(b, LK::INFO, st.key + " = " + st.val);
+            std::string last;
+            for (auto& st : settings()) {
+                if (st.head != last) print(b, LK::INFO, std::string(last.empty() ? "" : "\n") + "\x02" + (last = st.head) + "\x02");  // a topic's header
+                print(b, LK::INFO, st.key + " = " + st.val);
+            }
             return;
         }
         size_t dot = argv[0].rfind('.');
