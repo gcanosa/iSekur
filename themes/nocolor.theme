@@ -1,5 +1,6 @@
 # No color: the terminal's own foreground and background everywhere; bold, italic, underline, reverse and dim
-# tell things apart. The terminal uses it for the default theme when $NO_COLOR is set (no-color.org). /theme nocolor
+# tell things apart. Nothing draws a color over it: not plugins, tints, mIRC codes or dialogs; the webchat shows in gray.
+# The terminal uses it for the default theme when $NO_COLOR is set (no-color.org). /theme nocolor
 
 [colors]
 default        = default default

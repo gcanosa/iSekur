@@ -28,8 +28,11 @@ static int nearest256(RGB c) {
     return dgray < dr * dr + dg * dg + db * db ? 232 + gi : 16 + 36 * qr + 6 * qg + qb;
 }
 
+// the nocolor theme (and $NO_COLOR): no color at all, whoever asks for one (plugins, tints, dialogs, the screensaver).
+// Bold, italic, underline, reverse and dim still go out
+static bool g_nocolor = false;
 static uintattr_t tbc(RGB c) {
-    if (c < 0) return TB_DEFAULT;
+    if (c < 0 || g_nocolor) return TB_DEFAULT;
     if (g_true) return c == 0 ? TB_HI_BLACK : (uintattr_t)c;
     int i = nearest256(c);
     return i == 0 ? TB_HI_BLACK : (uintattr_t)i;
@@ -893,6 +896,7 @@ void Tui::draw() {
     if (!c.copy_out.empty()) copy_text(c.copy_out), c.copy_out.clear();  // isekur.copy
     const Theme& T = c.look(false);
     mirc_colors = T.lay("mirc_colors", "on") != "off";  // the drawn theme's, whichever was loaded last
+    g_nocolor = T.name == "nocolor";
     Style def = T.get("default");
     g_tint = c.tint.term && c.tint.on() ? &c.tint : nullptr;
     if (c.tint.ver != g_tint_ver) g_tint_memo.clear(), g_tint_ver = c.tint.ver;
