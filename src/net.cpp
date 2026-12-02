@@ -718,6 +718,19 @@ bool Conn::pump(short rev, std::string& in) {
         if (st == PROXY) return true;
     }
     if (st == HANDSHAKE) {
+        // a server that answers a TLS port in plain text ("ERROR :Too many connections from your host"): show its
+        // line, not OpenSSL's "wrong version number". Peeked only before TLS read a byte: a record starts 0x14-0x18
+        if (!server_side && BIO_number_read(SSL_get_rbio(ssl)) == 0) {
+            char b[512];
+            ssize_t n = recv(fd, b, sizeof b - 1, MSG_PEEK);
+            if (n > 0 && (unsigned char)b[0] >= 0x20 && (unsigned char)b[0] < 0x7f) {
+                std::string l(b, n);
+                l = l.substr(0, l.find_first_of("\r\n"));
+                if (l.rfind("ERROR :", 0) == 0) l.erase(0, 7);
+                err = "server answered without TLS: " + l;
+                return false;
+            }
+        }
         int r = server_side ? SSL_accept(ssl) : SSL_connect(ssl);
         if (r != 1) {
             int e = SSL_get_error(ssl, r);

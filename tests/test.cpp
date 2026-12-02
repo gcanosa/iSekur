@@ -3010,6 +3010,18 @@ int main() {
             c.close();
             close(peer);
         }
+
+        // a TLS port answered in plain text: the server's line, not OpenSSL's "wrong version number"
+        c.ws.clear(), c.ws_proto = 0;
+        assert(c.connect("127.0.0.1", ntohs(la.sin_port), 2, "", ""));
+        peer = -1, ok = true;
+        for (int i = 0; i < 500 && peer < 0; i++) step();
+        const char* refuse = "ERROR :Too many connections from your host\r\n";
+        assert(write(peer, refuse, strlen(refuse)) == (ssize_t)strlen(refuse));
+        for (int i = 0; i < 500 && ok; i++) step();
+        assert(c.err == "server answered without TLS: Too many connections from your host");
+        c.close();
+        close(peer);
         close(lfd);
     }
 
