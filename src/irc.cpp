@@ -344,6 +344,7 @@ void Core::connect(Server* s) {
     if (!s->cfg.cap) how += (how.empty() ? "" : ", ") + std::string("no CAP");
     if (!s->cfg.ws.empty()) how += (how.empty() ? "WebSocket " : ", WebSocket ") + s->cfg.ws +
                                           (s->cfg.ws_proto == 1 ? " text" : s->cfg.ws_proto == 2 ? " binary" : "");
+    run_log(s->cfg.name + ": connecting to " + s->cfg.host + ":" + std::to_string(port));
     print(s->status, LK::INFO,
           "Connecting to " + s->cfg.host + ":" + std::to_string(port) + (how.empty() ? "" : " (" + how + ")") +
               (s->conn.px.kind ? " via " + proxy_desc(s->conn.px) : "") + (s->cfg.vhost.empty() ? "" : " from " + s->cfg.vhost));
@@ -395,6 +396,8 @@ void Core::disconnect(Server* s, const std::string& why) {
         print(s->status, LK::ERROR,
               "Disconnected: " + why + " (reconnecting in " + std::to_string(s->backoff) + "s)");
     }
+    run_log(s->cfg.name + ": disconnected" + (why.empty() ? "" : ": " + why) +
+            (s->user_quit ? "" : " (reconnecting in " + std::to_string(s->backoff) + "s)"));
     notify(Ev::BUFFER, s->status);
 }
 
@@ -900,6 +903,7 @@ void Core::handle(Server* s, const Msg& m) {
         s->status->sync_until = time(nullptr) + 5;
         s->state = SS::CONNECTED;
         s->nick = m.p(0);
+        run_log(s->cfg.name + ": connected as " + s->nick);
         s->backoff = 0;
         s->ping_at = time(nullptr) + 30;
         if (s->caps_ls.empty()) s->cap_done = true;  // CAP ignored (psyBNC): a CAP END now would go upstream

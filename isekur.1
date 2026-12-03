@@ -447,10 +447,21 @@ uses, only for your user, named after the config
 .RI ( work.sock
 for
 .IR work.conf ).
-Its output in the background goes to
-.I isekur.log
-.RI ( work.log )
-in the same directory.
+.TP
+.I ~/.config/isekur/isekur.log
+The run log of an iSekur in the background, named after the config
+.RI ( work.log
+for
+.IR work.conf ):
+a timestamped line when it starts and stops (and why), a server connects or drops,
+a terminal attaches or detaches, the webchat or BNC starts or stops, an error shows in the console,
+or it crashes (the details go to
+.IR isekur.crash ).
+Past 1MB at a start, the previous one is
+.IR isekur.log.old .
+With
+.B \-\-foreground
+the same lines go to stderr.
 .TP
 .I ~/.config/isekur/slow.log
 A pass of the main loop that kept the keyboard waiting over 15ms, with the stages that took it

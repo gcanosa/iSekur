@@ -1757,7 +1757,12 @@ void Core::load_history(Buffer* b) {
 }
 
 void Core::print(Buffer* b, LK k, const std::string& text) {
+    if (k == LK::ERROR && !exec_depth && (!b || b == bufs.front().get())) run_log(text);  // the console's errors: what went wrong with nobody watching
     add(b ? b : bufs.front().get(), Line{time(nullptr), k, "", text});
+}
+
+void Core::run_log(const std::string& s) {
+    if (run_log_on && !s.empty()) fprintf(stderr, "%s %s\n", fmt_time(time(nullptr), "%Y-%m-%d %H:%M:%S").c_str(), mirc_strip(s).c_str());
 }
 
 void Core::info_note(Buffer* b, const std::string& text) {
@@ -2205,6 +2210,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     }
     std::string in = input;
     if (!in.empty() && in.back() == '\r') in.pop_back();
+    struct Depth { int& d; ~Depth() { d--; } } depth{++exec_depth};
     // the webchat's Apply sends every row (/set) and Apply & save a /save at once: while a guarded /set waits for the lock password those are
     // not attempts at it (they'd be "Wrong password" and use up its tries), lock_gate queues them
     bool gate_cmd = !gate_what.empty() && (in.rfind("/set ", 0) == 0 || in == "/save");

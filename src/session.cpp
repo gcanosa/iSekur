@@ -294,7 +294,8 @@ int attach_main(const std::string& path, const std::string& how) {
                 if (t >= 0) ::close(t);
                 if (up) return attach_main(path, how);
             }
-            fprintf(stderr, "iSekur didn't come back (see its log, isekur.log next to the config). Start it again with: %s\n", how.c_str());
+            std::string log = path.size() > 5 && path.compare(path.size() - 5, 5, ".sock") == 0 ? path.substr(0, path.size() - 5) + ".log" : path + ".log";
+            fprintf(stderr, "iSekur didn't come back (see its log, %s). Start it again with: %s\n", log.c_str(), how.c_str());
             return 1;
         }
         if (ch == 'F') {

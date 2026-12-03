@@ -495,6 +495,24 @@ int main() {
                 if (!ks.count(k)) fprintf(stderr, "theme %s doesn't name %s (set it, or add \"# key = ...\")\n", t.c_str(), k.c_str()), assert(false);
     }
 
+    {  // the run log (stderr in the background): the console's errors, timestamped and plain; nothing with it off
+        Core rl;
+        Buffer* home = rl.open(nullptr, BT::STATUS, "isekur");
+        fflush(stderr);
+        int keep = dup(2), f = open("build/runlog.txt", O_RDWR | O_CREAT | O_TRUNC, 0600);
+        dup2(f, 2);
+        rl.print(home, LK::ERROR, "off");
+        rl.run_log_on = true;
+        rl.print(home, LK::ERROR, "\x02" "bad" "\x02" " thing"), rl.print(home, LK::INFO, "chatter"), rl.run_log("");
+        rl.exec(home, "/nosuchcommand");  // a typed command's error: for whoever typed it
+        assert(home->lines.back().kind == LK::ERROR);
+        rl.run_log_on = false;
+        fflush(stderr), dup2(keep, 2), close(keep), close(f);
+        std::ifstream in("build/runlog.txt");
+        std::string got((std::istreambuf_iterator<char>(in)), {});
+        assert(got.size() == 30 && got[4] == '-' && got[10] == ' ' && got.substr(20) == "bad thing\n");
+        unlink("build/runlog.txt");
+    }
     Core core;
 
     Buffer* home = core.open(nullptr, BT::STATUS, "isekur");  // /grep: case-insensitive, nick or text

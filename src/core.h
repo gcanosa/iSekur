@@ -815,7 +815,12 @@ struct Core {
     int index_of(Buffer* b) const;
     void add(Buffer* b, Line l);
     void print(Buffer* b, LK k, const std::string& text);
-    void info_note(Buffer* b, const std::string& text);  // print with the INFO badge: things to act on, apart from the chatter
+    void info_note(Buffer* b, const std::string& text);
+    // the run log (<config>.log, or stdout/stderr with --foreground): one timestamped line, colors stripped. Off with the
+    // terminal driven here, where stderr is the screen. Gets start/stop, connects, attaches and the console's errors
+    bool run_log_on = false;
+    int exec_depth = 0;  // inside a command: its errors answer whoever ran it, not the run log
+    void run_log(const std::string& s);  // print with the INFO badge: things to act on, apart from the chatter
     // print with a plugin's badge (its name, or "plugin" for /plugin itself); kind 'i': in the INFO colors (note = true)
     void plug_print(Buffer* b, LK k, const std::string& text, const std::string& badge = "plugin", char kind = 'p');
     void rawlog(Buffer* b, const std::string& arg);  // /rawlog [on|off]: the server's *raw tab

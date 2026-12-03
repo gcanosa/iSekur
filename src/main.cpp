@@ -40,7 +40,8 @@ static volatile sig_atomic_t g_term = 0;
 // things that happened (core.h crumb), then the backtrace. Only async-signal-safe calls in the handler; the file is
 // opened up front, and the handler runs on its own stack, so a stack overflow gets written too.
 static int g_crash_fd = -1;
-static char g_crash_head[256], g_build_id[72];
+static bool g_run_log;  // stderr is the run log: a crash says there where its details went
+static char g_crash_head[256], g_build_id[72], g_crash_note[600];
 static char g_altstack[1 << 16];
 #ifdef __linux__
 static int find_build_id(dl_phdr_info* i, size_t, void*) {  // the main program's GNU build-id note
@@ -82,6 +83,7 @@ static void on_crash(int sig, siginfo_t* si, void*) {
         backtrace_symbols_fd(bt, backtrace(bt, 64), g_crash_fd);
 #endif
         put("\n");
+        if (g_run_log) (void)!write(2, g_crash_note, strlen(g_crash_note));
     }
     signal(sig, SIG_DFL);
     raise(sig);
@@ -90,6 +92,7 @@ static std::string g_crash_path;
 static void crash_dumps(const std::string& path) {
     g_crash_fd = open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     g_crash_path = path;
+    snprintf(g_crash_note, sizeof g_crash_note, "--- crashed: the details are in %s\n", path.c_str());
     atexit([] {  // a clean exit with no crash logged leaves no empty isekur.crash behind
         struct stat st;
         if (g_crash_fd >= 0 && fstat(g_crash_fd, &st) == 0 && st.st_size == 0) unlink(g_crash_path.c_str());
@@ -223,6 +226,8 @@ static int daemonize(const std::string& log, bool keep_parent) {
     setsid();
     if ((p = fork()) < 0) _exit(1);
     if (p > 0) _exit(0);
+    struct stat st;  // ponytail: one old copy past 1 MiB, no rotation schedule
+    if (stat(log.c_str(), &st) == 0 && st.st_size > (1 << 20)) rename(log.c_str(), (log + ".old").c_str());
     int in = open("/dev/null", O_RDONLY), out = open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
     dup2(in, 0);
     if (out >= 0) dup2(out, 1), dup2(out, 2);
@@ -402,9 +407,10 @@ int main(int argc, char** argv) {
         if (d == 0) return attach_main(sock, how);
     }
     if (!local) signal(SIGHUP, SIG_IGN);
+    c.run_log_on = g_run_log = !local;  // stderr is the log file, or the service manager's with --foreground
     crash_dumps(cfg_side(c.cfg_path, "crash"));
-    signal(SIGTERM, [](int) { g_term = 1; });
-    signal(SIGINT, [](int) { g_term = 1; });
+    signal(SIGTERM, [](int sig) { g_term = sig; });
+    signal(SIGINT, [](int sig) { g_term = sig; });
 
     ses.stop_auth = [&](const std::string* pw) -> std::string {  // isekur --stop: with a lock password, it asks for it too
         if (!c.lock_on()) return "";
@@ -412,6 +418,8 @@ int main(int argc, char** argv) {
     };
     c.daemon = !local && !ses.listening();  // the webchat is the only way back in
     c.self = find_self(argv[0]);
+    c.run_log(std::string(resume ? "Restarted: " : "Started: ") + version_string() + ", pid " + std::to_string(getpid()) + ", " +
+              (bnc_mode ? "--bnc" : foreground ? "--foreground" : daemon ? "--daemon" : "in the background") + ", config " + c.cfg_path);
     c.load_config();
     Buffer* home = c.bufs.front().get();
     if (resume) {  // /restart ran us: say which build we are, and which one it was
@@ -429,16 +437,16 @@ int main(int argc, char** argv) {
     if (web_on) {
         if (!web.start(err)) {
             c.print(home, LK::ERROR, "Webchat not started: " + err);
-            if (c.daemon && !bnc_mode) { fprintf(stderr, "daemon mode needs the webchat: %s\n", err.c_str()); return 1; }
-        } else c.info_note(home, "Webchat on " + web.url);
+            if (c.daemon && !bnc_mode) { c.run_log("Stopped: --daemon needs the webchat"); return 1; }
+        } else c.info_note(home, "Webchat on " + web.url), c.run_log("Webchat on " + web.url);
     } else if (!bnc_mode) c.info_note(home, "Webchat off: /web start, or /set web.autostart on");
     c.web_url = web.url;
     Bnc bnc(c);
     if (bnc_mode || (!no_bnc && Bnc::autostart(c.cfg))) {
         if (!bnc.start(err)) {
             c.print(home, LK::ERROR, "BNC not started: " + err);
-            if (bnc_mode) { fprintf(stderr, "--bnc: %s\n", err.c_str()); return 1; }
-        } else c.info_note(home, "BNC on " + bnc.url);
+            if (bnc_mode) { c.run_log("Stopped: --bnc needs the BNC"); return 1; }
+        } else c.info_note(home, "BNC on " + bnc.url), c.run_log("BNC on " + bnc.url);
     } else c.info_note(home, "BNC off: /bnc start, or /set bnc.autostart on");
     for (auto& t : targets) {  // for this run only: /server without -save
         int port = t.port.empty() ? (t.tls ? 6697 : 6667) : atoi(t.port.c_str());
@@ -528,7 +536,7 @@ int main(int argc, char** argv) {
         bool behind = std::any_of(c.servers.begin(), c.servers.end(), [](auto& s) { return Core::rx_backlog(s.get()); });
         if (behind) wait = 0;  // lines left from the last pass: no poll() wakes us for them
         probe.lap("before the wait");
-        if (wait_fds(fds, wait) < 0 && errno != EINTR) break;
+        if (wait_fds(fds, wait) < 0 && errno != EINTR) { c.run_log(std::string("Stopped: waiting for input failed: ") + strerror(errno)); break; }
         probe.skip();
         if (typing || reels) c.dirty = true;
         if (c.tty && tui.blink_flipped()) c.dirty = true;
@@ -558,7 +566,7 @@ int main(int argc, char** argv) {
         probe.lap("FIFO, /exec");
         crumb_stage("session");
         int t = ses.process(fds, c.tty);
-        if (ses.stopped && !g_term) c.print(home, LK::INFO, "\u25a0 Stopped by isekur --stop"), g_term = 1;
+        if (ses.stopped && !g_term) c.print(home, LK::INFO, "\u25a0 Stopped by isekur --stop"), g_term = -1;
         // the audit lines: who attached from where, for how long, and who was turned away
         if (!ses.refused.empty())
             c.print(home, LK::ERROR, "\u2715 Refused attach: " + ses.refused + ", a terminal is already attached"), ses.refused.clear();
@@ -569,22 +577,23 @@ int main(int argc, char** argv) {
             c.tty = false;
             tty_off = time(nullptr);
             crumb("tty", hung ? "gone" : "detach");
-            c.print(home, LK::INFO, std::string(hung ? "\u25c0 Terminal gone: " : "\u25c0 Detached: ") + ses.who + ", attached " +
-                                        fmt_dur((long)(tty_off - tty_on)) + "; " + how + " brings it back");
+            std::string msg = std::string(hung ? "\u25c0 Terminal gone: " : "\u25c0 Detached: ") + ses.who + ", attached " +
+                              fmt_dur((long)(tty_off - tty_on)) + "; " + how + " brings it back";
+            c.print(home, LK::INFO, msg), c.run_log(msg.substr(msg.find(' ') + 1));
         }
         c.detach_req = false;
         if (t >= 0) {
             if (!tui.init(err, t)) {
                 c.print(home, LK::ERROR, "Attach failed: " + err), ses.release('F');
-                fprintf(stderr, "attach failed: %s\n", err.c_str());
             }
             else {
                 c.tty = c.dirty = true;
                 crumb("tty", "attach");
                 tty_on = time(nullptr);
                 const passwd* pw = getpwuid(geteuid());  // always us: the socket takes no one else
-                c.print(home, LK::INFO, "\u25b6 Attached: " + std::string(pw ? pw->pw_name : "?") + ", " + ses.who +
-                                            (tty_off ? ", after " + fmt_dur((long)(tty_on - tty_off)) + " away" : ""));
+                std::string msg = "Attached: " + std::string(pw ? pw->pw_name : "?") + ", " + ses.who +
+                                  (tty_off ? ", after " + fmt_dur((long)(tty_on - tty_off)) + " away" : "");
+                c.print(home, LK::INFO, "\u25b6 " + msg), c.run_log(msg);
                 if (c.lock_on()) c.set_lock(true, false);  // every attach asks again (the webchat too)
                 if (!hinted) c.print(home, LK::INFO, "Alt+D (Option+D on a Mac) or /detach leaves iSekur running in the background"), hinted = true;
             }
@@ -595,7 +604,7 @@ int main(int argc, char** argv) {
             if (c.web_req == Core::WebReq::RESTART && web.running()) web.stop(), c.web_req = Core::WebReq::START;
             if (c.web_req == Core::WebReq::STOP && web.running()) {
                 web.stop();
-                c.info_note(to, "Webchat stopped");
+                c.info_note(to, "Webchat stopped"), c.run_log("Webchat stopped");
             } else if (c.web_req == Core::WebReq::STOP) {
                 c.info_note(to, "Webchat is not running");
             } else if (web.running()) {
@@ -603,7 +612,7 @@ int main(int argc, char** argv) {
             } else if (!web.start(err)) {
                 c.print(to, LK::ERROR, "Webchat not started: " + err);
             } else {
-                c.info_note(to, "Webchat on " + web.url);
+                c.info_note(to, "Webchat on " + web.url), c.run_log("Webchat on " + web.url);
             }
             c.web_req = Core::WebReq::NONE, c.web_url = web.url;
         }
@@ -614,10 +623,11 @@ int main(int argc, char** argv) {
             if (rq == Core::BncReq::RESTART && bnc.running()) bnc.stop(), rq = Core::BncReq::START;
             if (rq == Core::BncReq::STATUS)
                 for (auto& l : bnc.status()) c.info_note(to, l);
-            else if (rq == Core::BncReq::STOP) c.info_note(to, bnc.running() ? (bnc.stop(), "BNC stopped") : "BNC is not running");
+            else if (rq == Core::BncReq::STOP && bnc.running()) bnc.stop(), c.info_note(to, "BNC stopped"), c.run_log("BNC stopped");
+            else if (rq == Core::BncReq::STOP) c.info_note(to, "BNC is not running");
             else if (bnc.running()) c.info_note(to, "BNC already on " + bnc.url);
             else if (!bnc.start(err)) c.print(to, LK::ERROR, "BNC not started: " + err);
-            else c.info_note(to, "BNC on " + bnc.url);
+            else c.info_note(to, "BNC on " + bnc.url), c.run_log("BNC on " + bnc.url);
         }
         c.drain();
 
@@ -678,6 +688,8 @@ int main(int argc, char** argv) {
         probe.end();
     }
 
+    c.run_log(c.restart ? "Restarting: /restart" : g_term == -1 ? "Stopped: isekur --stop" : g_term == SIGTERM ? "Stopped: SIGTERM"
+              : g_term == SIGINT ? "Stopped: SIGINT" : c.quit ? "Stopped: /exit" : "");
     // flush QUITs for up to a second
     for (auto& s : c.servers)
         if (s->state != SS::DISCONNECTED && !s->user_quit) s->send_now("QUIT :" + (c.quit_msg.empty() ? c.bye(s.get(), "quit_message") : c.quit_msg));
@@ -712,7 +724,9 @@ int main(int argc, char** argv) {
         for (int fd = 3; fd < (mx < 0 || mx > 65536 ? 65536 : mx); fd++) fcntl(fd, F_SETFD, FD_CLOEXEC);  // the webchat's and BNC's ports, DCC, shells: the new one binds its own (close-on-exec, not close(): on macOS closing what
         // the system frameworks hold kills the process)
         execv(c.self.c_str(), av.data());
-        fprintf(stderr, "restart: can't run %s: %s\n", c.self.c_str(), strerror(errno));
+        std::string e = "Stopped: /restart can't run " + c.self + ": " + strerror(errno);
+        if (c.run_log_on) c.run_log(e);
+        else fprintf(stderr, "%s\n", e.c_str());  // the terminal was ours
         return 1;
     }
     return 0;
