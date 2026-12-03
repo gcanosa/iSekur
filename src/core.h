@@ -94,6 +94,7 @@ std::string theme_user_dir();                        // where catalog themes are
 struct ThemeCatalog {
     enum { NONE, LOADING, HAVE, OFFLINE } state = NONE;
     std::string base;                          // where the index came from
+    time_t at = 0;                             // when it came
     std::map<std::string, std::map<std::string, std::string>> index;  // name -> its entry: sha256, author, description, github, contact, added
     std::map<std::string, std::string> files;  // fetched theme files that passed the checks
     std::vector<std::shared_ptr<struct ThemeJob>> jobs;
@@ -513,7 +514,7 @@ struct Core {
     bool theme_win = false;     // /theme alone in the terminal: the TUI opens its theme picker
     ThemeCatalog tcat;
     std::pair<std::string, std::string> theme_alert;  // title, text: why a theme wasn't installed, for the terminal's dialog
-    void theme_catalog();                             // a picker opened: fetch index.json (once a session)
+    void theme_catalog();                             // a picker opened: fetch index.json (again when 5 minutes old)
     std::vector<std::string> theme_available() const;  // the catalog's themes that aren't installed
     std::string theme_removable(const std::string& name) const;  // the file uninstalling it would delete, "": it can't be
     void theme_preview(const std::string& name);       // show it, installed or from the catalog, without keeping it

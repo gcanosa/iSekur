@@ -5862,6 +5862,18 @@ end)
         auto av = tc.theme_available();
         assert(tc.tcat.state == ThemeCatalog::HAVE && has(av, "ocean") && has(av, "reef") && !has(av, "mine") && !has(av, "dracula") && !has(av, "../evil"));
 
+        // a picker opened later: the index again once it's 5 minutes old, so a theme merged meanwhile shows without a
+        // restart; a refresh that fails keeps the list there was
+        entry("kelp", good, sha256_of(good)), put(cat + "index.json", index + "]");
+        tc.theme_catalog(), wait();
+        assert(!has(tc.theme_available(), "kelp"));  // still fresh: not fetched
+        tc.tcat.at -= 300, tc.theme_catalog(), wait();
+        assert(tc.tcat.state == ThemeCatalog::HAVE && has(tc.theme_available(), "kelp"));
+        setenv("ISEKUR_THEME_URL", ("file://" + dir + "nowhere/").c_str(), 1);
+        tc.tcat.at -= 300, tc.theme_catalog(), wait();
+        assert(tc.tcat.state == ThemeCatalog::HAVE && has(tc.theme_available(), "kelp") && has(tc.theme_available(), "ocean"));
+        setenv("ISEKUR_THEME_URL", ("file://" + cat).c_str(), 1);
+
         // details: the catalog's, without control characters; none for a shipped one or your own file under a catalog name
         auto info = tc.theme_info("ocean");
         assert(info["author"] == "Ann]0;x" && info["github"] == "ann" && info["added"] == "2026-11-30");

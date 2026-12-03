@@ -204,9 +204,11 @@ static void theme_fail(Core& c, int buf, bool web, const std::string& title, con
 }
 
 void Core::theme_catalog() {
-    if (tcat.state == ThemeCatalog::HAVE || tcat.state == ThemeCatalog::LOADING) return;  // once a session; after a failure, the next open tries again
-    tcat.state = ThemeCatalog::LOADING;
-    theme_fetch(*this, "");
+    // fetched again when a picker opens and the copy is 5 minutes old (raw.githubusercontent.com caches about that
+    // long), so a theme merged today shows without a restart. The old list stays on screen until the new one comes
+    if (tcat.state == ThemeCatalog::HAVE && time(nullptr) - tcat.at < 300) return;
+    if (tcat.state != ThemeCatalog::HAVE) tcat.state = ThemeCatalog::LOADING;
+    theme_fetch(*this, "");  // not twice: one on its way is left to come
 }
 
 std::vector<std::string> Core::theme_available() const {
@@ -328,13 +330,20 @@ void Core::themes_poll() {
         if (j->name.empty()) {
             bool ok = false;
             auto idx = j->err.empty() ? plugin_index(j->body, &ok) : std::vector<std::map<std::string, std::string>>{};
+            if (!ok && tcat.state == ThemeCatalog::HAVE) continue;  // a refresh that failed: the list we have stays
             tcat.index.clear();
             for (auto& e : idx)
                 if (theme_name_ok(e["name"])) {
                     for (auto& [k, v] : e) v = clean_text(v);
                     tcat.index[e["name"]] = e;
                 }
+            for (auto f = tcat.files.begin(); f != tcat.files.end();) {  // a theme changed since: its file is fetched again
+                auto e = tcat.index.find(f->first);
+                if (e == tcat.index.end() || sha256_of(f->second) != e->second["sha256"]) f = tcat.files.erase(f);
+                else ++f;
+            }
             tcat.state = ok ? ThemeCatalog::HAVE : ThemeCatalog::OFFLINE;
+            if (ok) tcat.at = time(nullptr);
             tcat.base = j->base;
             notify(Ev::THEMES, nullptr);
             continue;
