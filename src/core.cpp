@@ -1444,7 +1444,7 @@ bool Core::show(Buffer* b, Line& l) {
     if (!b->srv || (l.kind != LK::MSG && l.kind != LK::ACTION && l.kind != LK::NOTICE)) return false;
     std::string orig = l.said.empty() ? l.text : l.said, t = orig;
     plugin_emit("show", b->srv, b->name, {{"nick", l.nick}, {"text", orig}, {"self", l.self},
-                                          {"action", l.kind == LK::ACTION}, {"notice", l.kind == LK::NOTICE}}, &t);
+                                          {"hilight", l.hilight}, {"action", l.kind == LK::ACTION}, {"notice", l.kind == LK::NOTICE}}, &t);
     if (t == l.text) return false;
     l.said = t == orig ? "" : std::move(orig), l.text = std::move(t);
     return true;

@@ -5284,6 +5284,13 @@ print("loaded")
         pc.exec(ph, "/plugin set nickcolors where chat");
         pc.plugin_emit("tick", nullptr, "");
         assert(pchan->lines.back().text == painted("gary") + ": " + painted("hank") + "!" && pc.nicklist_by.empty());
+        // a line that highlights you: your nick keeps the highlight's color (the others are still painted)
+        std::string was_nick = std::exchange(ps->nick, "erin");  // "me" is under min: never painted
+        RGB was_self = std::exchange(pc.theme.self_nick, 0x123456);  // a color of your own to paint you with
+        assert(irc_parse(":srv 353 erin = #chan :erin gary hank", pm)), pc.handle(ps, pm);  // you're a nick of the channel too
+        assert(irc_parse(":hank!u@h PRIVMSG #chan :erin and gary", pm)), pc.handle(ps, pm);
+        assert(pchan->lines.back().hilight && pchan->lines.back().text == "erin and " + painted("gary"));
+        ps->nick = was_nick, pc.theme.self_nick = was_self;
         pc.exec(ph, "/plugin remove nickcolors");
         pc.theme.nicks.clear();
         // screensaver: after idle minutes without a key (attached), each saver draws on any grid, a key ends it
