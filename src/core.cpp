@@ -24,6 +24,13 @@ std::string default_config_path() {
     return std::string(h ? h : ".") + "/.config/isekur/isekur.conf";
 }
 
+// the nick when none is set: $USER, else the account's name ($USER is often unset under rc.d, systemd, Docker, cron)
+std::string login_name() {
+    if (const char* u = getenv("USER"); u && *u) return u;
+    if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_name && *pw->pw_name) return pw->pw_name;
+    return "isekur";
+}
+
 void Core::load_config() {
     if (cfg_path.empty()) cfg_path = default_config_path();
     bool found = ini_load(cfg_path, cfg), created = false;
@@ -43,7 +50,6 @@ void Core::load_config() {
     defaults = ini_parse(conf_template);
     for (auto it = defaults.begin(); it != defaults.end();)
         it = it->first.rfind("server.", 0) == 0 ? defaults.erase(it) : std::next(it);
-    defaults["general"]["nick"] = defaults["general"]["altnick"] = defaults["web"]["user"] = defaults["bnc"]["user"] = "";  // placeholders
     std::string err;
     theme_dir = ini_get(cfg, "general", "theme_dir", "themes");
     bool no_themes = false;
@@ -290,18 +296,13 @@ void Core::about(Buffer* from) {
     select(b);
 }
 
-// the template as a first config: its example servers commented out, and the
-// identity placeholders (mynick, me) empty, so they fall back to your login
+// the template as a first config: its example servers commented out (nick and the logins are empty there already)
 std::string fresh_config() {
     std::istringstream in(conf_template);
     std::string out, line, sec;
     while (std::getline(in, line)) {
-        std::string t = line.substr(0, line.find_first_of("=;#"));
-        while (!t.empty() && t.back() == ' ') t.pop_back();
         if (!line.empty() && line[0] == '[') sec = line.substr(1, line.find(']') - 1);
         if (sec.rfind("server.", 0) == 0 && !line.empty() && line[0] != '#' && line[0] != ';') line = "; " + line;
-        else if ((sec == "general" && (t == "nick" || t == "altnick")) || ((sec == "web" || sec == "bnc") && t == "user"))
-            line = line.substr(0, line.find('=') + 1);
         out += line + "\n";
     }
     return out;
@@ -1106,8 +1107,7 @@ bool Core::rename_server(Buffer* b, const std::string& from, const std::string& 
 
 // [server.<name>] with [general] fallbacks; also re-read by /set
 ServerCfg Core::server_cfg(const std::string& name) const {
-    const char* login = getenv("USER");
-    std::string gnick = ini_get(cfg, "general", "nick", login ? login : "isekur");
+    std::string gnick = ini_get(cfg, "general", "nick", login_name());
     std::string sec = "server." + name;
     ServerCfg sc;
     sc.name = name;

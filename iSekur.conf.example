@@ -3,8 +3,8 @@
 
 [general]
 # Who you are on IRC: your nick, the one to try when it's taken, and the real name /whois shows.
-nick      = mynick
-altnick   = mynick_
+nick      =                  ; empty: your login name
+altnick   =                  ; empty: the nick and _
 ; user      = mynick         ; the ident (user@) part; default: the nick
 realname  = iSekur user
 theme     = default          ; themes/<name>.theme (also ~/.config/isekur/themes/); $NO_COLOR set: the terminal draws default without colors
@@ -257,7 +257,7 @@ autoconnect = false
 autostart     = off
 bind          = 127.0.0.1    ; 0.0.0.0 or :: for every address, or several: 127.0.0.1, ::1
 port          = 8443         ; empty or 0: 8443
-user          = me
+user          =              ; the login name, with password_hash
 password_hash =              ; run: isekur --hash-password
 cert          =              ; e.g. /path/fullchain.pem (empty: self-signed)
 key           =              ; e.g. /path/privkey.pem
@@ -277,7 +277,7 @@ autostart     = off
 bind          = 127.0.0.1    ; 0.0.0.0 or :: for every address, or several: 127.0.0.1, ::1
 port          = 6698         ; empty or 0: 6698
 tls           = on           ; off: plain IRC (keep that to 127.0.0.1)
-user          = me
+user          =              ; the login name, with password_hash
 password_hash =              ; /bnc password sets it (or isekur --hash-password)
 cert          =              ; e.g. /path/fullchain.pem (empty: self-signed bnc.crt)
 key           =              ; e.g. /path/privkey.pem

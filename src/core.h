@@ -970,6 +970,7 @@ bool twitch_user(Buffer* b, const Msg& m, Line& l);  // a message's Twitch tags;
 std::string release_tag(const std::string& head);  // "0.6" from a HEAD reply's Location: …/releases/tag/v0.6
 bool version_newer(const std::string& a, const std::string& b);  // a > b, dotted numbers
 std::vector<std::string> about_lines(const Theme& t, double shine = -99, bool web = false, std::vector<int>* typed = nullptr, const std::string& update = "");  // /about: the banner + version, author, links
+std::string login_name();  // the default nick: $USER, the account's name, or "isekur"
 std::string fresh_config();  // the compiled-in template as a first config file
 std::string default_config_path();  // $XDG_CONFIG_HOME or ~/.config, /isekur/isekur.conf
 std::vector<std::string> fifo_lines(const std::string& s);  // a FIFO line with \n \xHH etc. decoded, split at each \n (fifo.cpp)

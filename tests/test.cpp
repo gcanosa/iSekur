@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include <netinet/in.h>
 #include <fcntl.h>
+#include <pwd.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
@@ -32,6 +33,7 @@
 #include "tui.h"
 #include "termbox2.h"
 #include "net.h"
+#include "conf_template.h"  // the example config, compiled in
 #include <openssl/sha.h>
 
 // [keys]: what a config does to the terminal's bindings, two keys in a row, and /keys writing it
@@ -203,7 +205,18 @@ int main() {
     {  // first-run config: every setting, no example servers, no placeholder nick
         Ini f = ini_parse(fresh_config());
         for (auto& [sec, kv] : f) assert(sec.rfind("server.", 0) != 0);
-        assert(f["general"].count("nick") && f["general"]["nick"].empty() && f["web"]["user"].empty());
+        assert(f["general"].count("nick") && f["general"]["nick"].empty() && f["general"]["altnick"].empty() && f["web"]["user"].empty() &&
+               f["bnc"]["user"].empty());
+        Ini ex = ini_parse(conf_template);  // the example too: copied by hand, it mustn't name you "mynick"
+        assert(ex["general"]["nick"].empty() && ex["general"]["altnick"].empty() && ex["web"]["user"].empty() && ex["bnc"]["user"].empty());
+        std::string was = getenv("USER") ? getenv("USER") : "";
+        unsetenv("USER");  // rc.d, systemd, cron: the account's name instead
+        const passwd* pw = getpwuid(getuid());
+        assert(login_name() == (pw ? pw->pw_name : "isekur"));
+        setenv("USER", "koragg", 1);
+        assert(login_name() == "koragg");
+        if (was.empty()) unsetenv("USER");
+        else setenv("USER", was.c_str(), 1);
         assert(f["general"]["bell_notifications"] == "on" && f["general"].count("log_dir") && f["web"]["port"] == "8443");
     }
     assert(parse_color("#ff8800") == 0xff8800 && parse_color("default") == -1 && parse_color("196") == 0xff0000);
