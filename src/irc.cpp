@@ -1617,7 +1617,8 @@ void Core::handle(Server* s, const Msg& m) {
         if (hl) ring(s);
         return;
     }
-    if (cmd == "ERROR") { print(s->status, LK::ERROR, m.p(0)); return; }
+    // after our own QUIT the server's "Closing Link: host (Quit: bye)" is the goodbye, not a failure
+    if (cmd == "ERROR") { print(s->status, s->user_quit ? LK::INFO : LK::ERROR, m.p(0)); return; }
     if (cmd == "464")  // then printed as usual
         print(s->status, LK::INFO, "Server password: password = ... in [server." + s->cfg.name + "] (ZNC: user/network:pass)");
     if (cmd == "WALLOPS") {  // with the server notices: oper chatter in one place
