@@ -380,6 +380,12 @@ dialog .btns .left { margin-right: auto; }
 #logtree .t small { color: var(--muted); font-size: calc(11.5px * var(--z, 1)); }
 #logtree .t.l0 .n { font-weight: 700; } #logtree .t.l1 { padding-left: 18px; } #logtree .t.l2 { padding-left: 38px; font-variant-numeric: tabular-nums; }
 #logtree .t.open .n::before { content: "● "; color: var(--accent); }
+/* a row's download (a day) and delete: on the picked row, and under the pointer where there is one (a phone: tap the row first) */
+#logtree .t .ic { display: none; background: none; border: 0; padding: 0 2px; color: inherit; cursor: pointer; opacity: .75; align-self: center; line-height: 0; }
+#logtree .t .ic:hover, #logtree .t .ic:focus-visible { opacity: 1; }
+#logtree .t.on .ic { display: inline-block; }
+@media (hover: hover) { #logtree .t:hover .ic { display: inline-block; } }
+#loghint.err { color: var(--dlg-err, var(--err, #e5534b)); font-weight: 700; }
 #logtree .none { color: var(--muted); padding: 8px; line-height: 1.5; }
 #logpane { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; min-height: 0; overflow: hidden;
   background: var(--bg); color: var(--fg); }
@@ -1074,7 +1080,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
   <div id="logbody"><div id="logtree" role="tree" aria-label="Logs by network and channel"></div>
     <div id="logpane"><div id="loghead"></div><div id="loglines"></div><div id="logcal" hidden></div></div></div>
   <div class="hint" id="loghint"></div>
-  <div class="btns"><button class="go" value="ok">Close</button></div>
+  <div class="btns"><button type="button" class="left" id="logrmall" title="Delete every log on disk">Delete all…</button><button class="go" value="ok">Close</button></div>
 </form></dialog>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="twm" color-interpolation-filters="sRGB"><feColorMatrix id="twm-m" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/></filter></svg>  <!-- isekur.tint: the previews' pictures and videos -->
 <dialog id="dplug"><form method="dialog">
@@ -2102,7 +2108,7 @@ function onMsg(ev) {
     }
     if (dsrv.open) { srvs = srvRows(m.list); if (srvWant) { const w = srvWant; srvWant = null; srvPick(w); srvNote = srvWantNote; srvWantNote = ""; } else srvSync(); if (srvSel && !srvs.some(x => x.name === srvSel)) srvSel = null; renderSrv(); }
     renderSugg();
-  } else if (m.t === "logs" || m.t === "logread" || m.t === "logfind") {
+  } else if (m.t === "logs" || m.t === "logread" || m.t === "logfind" || m.t === "logrm") {
     logMsg(m);
   } else if (m.t === "bans") {
     if (m.buf === bBuf && m.mode === bMode) { bans = m; bansAt = Date.now(); if (dbans.open) renderBans(); }
@@ -3124,7 +3130,7 @@ for (const b of dbind.querySelectorAll("[data-v]")) b.onclick = () => bindSend(b
 // (logread); the find box filters it as you type, and Enter searches every day of the channel or network picked in
 // the tree (logfind). A found line opens in its day. The calendar shows a channel's month, its logged days in color
 const dlogs = $("#dlogs");
-let lgs = null, lgOpen = new Set(), lgSel = null, lgDay = null, lgHits = null, lgWant = null, lgCal = null, lgQ0 = "", lgTimer = 0;
+let lgs = null, lgOpen = new Set(), lgSel = null, lgDay = null, lgHits = null, lgWant = null, lgCal = null, lgQ0 = "", lgTimer = 0, lgNote = null, lgRe = false;
 const lgKey = (net, name) => name ? net + "\t" + name : net;
 const noMirc = s => (s || "").replace(/\x03(\d{1,2}(,\d{1,2})?)?|[\x02\x0f\x16\x1d\x1e\x1f]/g, "");
 const lgDayLabel = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {weekday: "short"}) + " " + d;
@@ -3132,7 +3138,7 @@ const lgSize = n => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + "
 const lgSame = (a, b) => a && b && a.net === b.net && a.name === b.name && a.day === b.day && a.cur === b.cur;
 function openLogs(q) {
   $("#side").classList.remove("open");
-  lgs = null; lgOpen = new Set(); lgSel = null; lgDay = null; lgHits = null; lgCal = null; lgQ0 = q;
+  lgs = null; lgOpen = new Set(); lgSel = null; lgDay = null; lgHits = null; lgCal = null; lgQ0 = q; lgNote = null; lgRe = false;
   $("#logq").value = q; $("#logev").checked = true;
   send({t: "logs", buf: active}); dlogs.showModal(); renderLogs(); deskFocus($("#logq"));
 }
@@ -3158,8 +3164,19 @@ function logFind() {
 }
 function logMsg(m) {
   if (!dlogs.open) return;
+  if (m.t === "logrm") {  // a delete went through (n files) or not (err): the tree again, without what went
+    lgNote = m.err ? {err: true, text: m.err} : {text: m.n ? "Deleted " + m.n + (m.n === 1 ? " log file" : " log files") : "Nothing was deleted"};
+    if (m.err) { renderLogs(); return; }
+    lgRe = true; send({t: "logs", buf: active}); return;
+  }
   if (m.t === "logs") {
-    lgs = {on: m.on, files: m.files.map(([net, name, day, size, cur]) => ({net, name, day, size, cur: !!cur}))};
+    lgs = {on: m.on, lock: !!m.lock, files: m.files.map(([net, name, day, size, cur]) => ({net, name, day, size, cur: !!cur}))};
+    if (lgRe) {  // after a delete: the same tree, what's gone left out
+      lgRe = false; lgHits = null;
+      if (lgDay && !lgs.files.some(x => lgSame(x, lgDay.f))) lgDay = null;
+      if (lgSel && !logRows().some(r => lgIs(r, lgSel))) lgSel = null;
+      renderLogs(); return;
+    }
     const [net, name] = (m.at || "").split("\t");
     const f = lgs.files.find(f => f.net.toLowerCase() === (net || "").toLowerCase() && (!name || f.name === name));
     if (f) { lgOpen.add(f.net); if (name) lgOpen.add(lgKey(f.net, f.name)); }
@@ -3200,7 +3217,9 @@ const lgIs = (r, s) => s && r.lvl === s.lvl && r.net === s.net && (r.lvl === 0 |
 function renderLogs() {
   const T = $("#logtree");
   T.textContent = "";
-  $("#loghint").textContent = "A day opens it · type to filter it · Enter searches every day of the channel or network picked · a found line opens in its day · [ ] older, newer day · c calendar";
+  $("#loghint").textContent = lgNote ? lgNote.text : "A day opens it · type to filter it · Enter searches every day of the channel or network picked · a found line opens in its day · [ ] older, newer day · c calendar";
+  $("#loghint").classList.toggle("err", !!(lgNote && lgNote.err));
+  $("#logrmall").disabled = !lgs || !lgs.files.length;
   $("#logtot").textContent = lgs && lgs.files.length ? lgSize(lgs.files.reduce((a, f) => a + f.size, 0)) + " on disk · " + lgs.files.length + (lgs.files.length === 1 ? " file" : " files") : "";
   if (!lgs) { T.append(el("div", "none", "Loading…")); renderLogLines(); return; }
   if (!lgs.files.length) {
@@ -3215,8 +3234,10 @@ function renderLogs() {
     if (r.lvl < 2) d.setAttribute("aria-expanded", lgOpen.has(k));
     d.append(el("span", "", r.lvl < 2 ? (lgOpen.has(k) ? "▾" : "▸") : ""), el("span", "n", r.lvl === 0 ? r.net : r.lvl === 1 ? r.name : r.day),
              el("small", "", r.lvl === 0 ? r.n : r.lvl === 1 ? r.n + (r.n === 1 ? " day" : " days") : lgSize(r.size)));
+    if (r.lvl === 2) d.append(lgAct("dl", "Download this day's log", () => logDownload(r)));
+    d.append(lgAct("rm", r.lvl === 2 ? "Delete this day's log" : "Delete every log of " + (r.lvl ? r.name : r.net), () => logDelete(r)));
     d.onclick = () => {
-      lgSel = r;
+      lgSel = r; lgNote = null;
       if (r.lvl === 2) { lgCal = null; logRead(r, "top"); }
       else { lgOpen.has(k) ? lgOpen.delete(k) : lgOpen.add(k); if (!$("#logq").value.trim()) lgDay = null, lgHits = null; }
       renderLogs();
@@ -3226,6 +3247,31 @@ function renderLogs() {
   T.querySelector(".t.on")?.scrollIntoView({block: "nearest"});
   renderLogLines();
 }
+// a tree row's icon button: download (a day) or delete
+const LG_IC = {dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', rm: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
+function lgAct(kind, title, fn) {
+  const b = el("button", "ic"); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + LG_IC[kind] + "</svg>";
+  b.onclick = e => { e.stopPropagation(); fn(); };
+  return b;
+}
+// a day's file to this computer: the browser saves it, named net-#channel.YYYY-MM-DD.log
+function logDownload(f) {
+  const a = document.createElement("a");
+  a.href = "/logfile?" + new URLSearchParams({net: f.net, name: f.name, day: f.day, cur: f.cur ? "1" : "0"}); a.download = "";
+  document.body.append(a); a.click(); a.remove();
+}
+// r: a tree row (a day, a channel's days, a network's), null: every log. With locking on: the lock password too
+async function logDelete(r) {
+  if (!lgs) return;
+  const n = lgs.files.filter(f => !r || (f.net === r.net && (r.lvl === 0 || f.name === r.name))).length, files = " (" + n + (n === 1 ? " file)" : " files)");
+  const what = !r ? "every log" + files : r.lvl === 0 ? "all the logs of " + r.net + files : r.lvl === 1 ? "all the logs of " + r.name + " on " + r.net + files : r.name + "'s log of " + lgDayLabel(r.day);
+  const pw = lgs.lock, q = "Delete " + what + "? They can't be brought back.";
+  const v = await askBox({title: "Delete logs", text: pw ? [q, "Locking is on: the lock password deletes logs."] : q, label: pw ? "Lock password" : "", hidden: pw, ok: "Delete"});
+  if (v === null || (pw && !v)) return;
+  send({t: "logrm", buf: active, net: r ? r.net : "", name: r && r.lvl ? r.name : "", day: r && r.lvl === 2 ? r.day : "", cur: r && r.cur ? "1" : "0", pass: pw ? v : ""});
+}
+$("#logrmall").onclick = () => logDelete(null);
 // marks the find box's words in a line's text
 function markWords(tx, words) {
   if (!words.length) return;

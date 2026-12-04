@@ -262,6 +262,9 @@ private:
         std::vector<LogItem> view;
         int cur = 0, ltop = 0;           // the log's cursor and its first item on screen
         std::string msg;                 // the last thing that went wrong, on the hint row until the next key
+        bool ok = false;                 // ...or went right (an export, a delete)
+        std::string ask;                 // delete these? (y/n): the question
+        LogNode del{};                   // ...what: lvl 0 a network, 1 a channel or query, 2 a day; lvl -1 every log
         int cy = 0, cm = 0, cd = 0;      // the calendar's year, month (1-12) and day
         std::string cnet, cname;         // ...of this channel
         // where it was drawn, for the mouse
@@ -277,6 +280,7 @@ private:
     void logs_search();
     void logs_select(int file);           // the tree shows and selects that day
     void logs_cal();                      // the calendar, at the tree's channel
+    void logs_delete();                   // lw.del, once the y (and the lock password, for more than a day) said so
     void draw_logs(int W, int H);
     void logs_key(int k, uint32_t ch);
     void logs_mouse(int k, int x, int y);

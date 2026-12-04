@@ -2,9 +2,12 @@
 // read back into Lines, and the filter/search both windows (terminal and webchat) use.
 #include <algorithm>
 #include <cstring>
+#include <cerrno>
 #include <dirent.h>
+#include <fcntl.h>
 #include <set>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "core.h"
 
 static bool is_day(const std::string& d) {  // YYYY-MM-DD
@@ -74,6 +77,41 @@ std::vector<LogFile> Core::log_files() const {
         return a.current < b.current;
     });
     return out;
+}
+
+int Core::log_remove(const std::string& net, const std::string& name, const std::string& day, bool current) {
+    int n = 0;
+    std::set<std::string> dirs;
+    for (auto& f : log_files()) {
+        if (!net.empty() && (f.net != net || (!name.empty() && f.name != name) || (!day.empty() && (f.day != day || f.current != current)))) continue;
+        for (auto& b : bufs)  // today's file, still open: the next line opens a new one
+            if (b->log && log_path(b.get()) == f.path) fclose(b->log), b->log = nullptr;
+        if (unlink(f.path.c_str()) == 0) n++, dirs.insert(f.path.substr(0, f.path.rfind('/')));
+    }
+    for (auto& d : dirs) rmdir(d.c_str());  // a network's folder left empty; one with anything else in it stays
+    return n;
+}
+
+std::string log_export(const LogFile& f, const std::string& dir) {
+    FILE* in = fopen(f.path.c_str(), "rb");
+    if (!in) return "";
+    mkdir_p(dir);
+    std::string net = f.net;
+    std::replace(net.begin(), net.end(), '/', '_');  // a network's name as written in the config
+    std::string base = dir + "/" + net + "-" + f.name + "." + f.day, path;
+    int fd = -1;
+    for (int i = 0; i < 1000 && fd < 0; i++) {
+        path = base + (i ? " (" + std::to_string(i) + ")" : "") + ".log";
+        fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);  // chat logs are private
+        if (fd < 0 && errno != EEXIST) break;
+    }
+    bool ok = fd >= 0;
+    char buf[65536];
+    for (size_t r; ok && (r = fread(buf, 1, sizeof buf, in)) > 0;) ok = write(fd, buf, r) == (ssize_t)r;
+    fclose(in);
+    if (fd >= 0) ::close(fd);
+    if (!ok && fd >= 0) unlink(path.c_str());
+    return ok ? path : "";
 }
 
 // "-!- ..." rows come back as INFO: their text tells joins, parts, quits, nick changes, modes and topics apart again

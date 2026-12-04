@@ -428,7 +428,17 @@ int main() {
         log_prune(net, 7);
         files = lc.log_files();
         assert(files.size() == 2 && files[0].current && files[1].day == recent);
-        for (auto& f : files) unlink(f.path.c_str());
+        // export: a copy, never over one; delete: one day, then a channel, then all (the folder goes once empty)
+        std::string x1 = log_export(files[1], dir + "/out"), x2 = log_export(files[1], dir + "/out");
+        assert(x1 == dir + "/out/gone-#c." + recent + ".log" && x2 == dir + "/out/gone-#c." + recent + " (1).log");
+        struct stat xs;
+        assert(stat(x2.c_str(), &xs) == 0 && xs.st_size == files[1].size && (xs.st_mode & 077) == 0);
+        unlink(x1.c_str()), unlink(x2.c_str()), rmdir((dir + "/out").c_str());
+        put("#d.log", "2026-11-06 08:00:00 <dave> hi\n");
+        assert(lc.log_remove("gone", "#c", recent, true) == 0 && lc.log_remove("gone", "#c", recent, false) == 1 && lc.log_files().size() == 2);
+        assert(lc.log_remove("gone", "#c", "", false) == 1 && lc.log_files().size() == 1 && lc.log_files()[0].name == "#d");
+        put("#e.log", "x\n");
+        assert(lc.log_remove("", "", "", false) == 2 && lc.log_files().empty() && access(net.c_str(), F_OK) == 0);  // notes.txt keeps the folder
         unlink((net + "/notes.txt").c_str()), rmdir(net.c_str()), rmdir((dir + "/logs").c_str()), rmdir(d);
     }
 

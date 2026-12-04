@@ -1365,8 +1365,10 @@ void Tui::draw() {
         present();
         return;
     }
-    if (lw.open) {  // /logs: the log browser
+    if (lw.open) {  // /logs: the log browser (the lock password a bulk delete asks for, over it)
         draw_logs(W, H);
+        if (c.asking(c.active))
+            draw_dialog(W, H, c.pass_title.empty() ? "Password" : c.pass_title, c.pass_info, c.pass_label, c.pass_hidden, input, cur, "Enter: OK · Esc: cancel", 0, 0, 'a');
         present();
         return;
     }
@@ -3677,7 +3679,7 @@ void Tui::key(int mod, int k, uint32_t ch) {
     if (kw.open) { keys_key(mod, k, ch); return; }
     if (pw.open) { if (!(mod & (TB_MOD_ALT | TB_MOD_SUPER))) plugin_key(k, ch); return; }
     if (c.pwin.open) { if (!(mod & (TB_MOD_ALT | TB_MOD_SUPER))) pwin_key(k, ch); return; }
-    if (lw.open) { if (!(mod & (TB_MOD_ALT | TB_MOD_SUPER))) logs_key(k, ch); return; }
+    if (lw.open && !c.asking(c.active)) { if (!(mod & (TB_MOD_ALT | TB_MOD_SUPER))) logs_key(k, ch); return; }
     if (bw.open) { if (!(mod & (TB_MOD_ALT | TB_MOD_SUPER))) bans_key(k, ch); return; }
     if (!menu.items.empty()) {  // the nick menu has the keys until it closes
         int n = (int)menu.items.size(), d = k == TB_KEY_ARROW_DOWN ? 1 : k == TB_KEY_ARROW_UP ? -1 : 0;
@@ -4010,6 +4012,7 @@ void Tui::close_box() {
     case 'u': bw.ask.clear(); break;
     case 'm': bw.adding = false; break;
     case 'C': lw.focus = lw.back; break;
+    case 'D': lw.ask.clear(); break;
     case 'P': pw.ask.clear(); break;
     case 'A': pw.about.clear(); break;
     case 'a': input.clear(), cur = 0, c.exec(c.active, ""); break;  // a question: cancelled
@@ -4813,11 +4816,11 @@ void Tui::draw_logs(int W, int H) {
     }
 
     // the hint, or what just went wrong
-    std::string hint = lw.focus == 0 ? "↑↓ move · → ← unfold, fold · Enter opens · / find · c calendar · e events · Tab the log · Esc closes"
-                     : lw.focus == 1 ? "↑↓ PgUp PgDn Home End · [ ] older, newer day · Enter: a found line in its day · / find · c calendar · Tab the tree"
+    std::string hint = lw.focus == 0 ? "↑↓ move · → ← unfold, fold · Enter opens · / find · c calendar · e events · x export · d delete, D all · Tab the log · Esc closes"
+                     : lw.focus == 1 ? "↑↓ PgUp PgDn Home End · [ ] older, newer day · Enter: a found line in its day · / find · c calendar · x export · d delete · Tab the tree"
                      : lw.focus == 2 ? "Enter searches the tree's network or channel (a day: filters it) · nick:alice · \"a phrase\" · Ctrl+U clears · Esc leaves"
                                      : "←→↑↓ a day · PgUp PgDn a month · [ ] the last, next day with a log · Enter opens it · Esc back";
-    if (!lw.msg.empty()) text(lw.x0 + 2, hint_y, x1 - 2, lw.msg, es, false);
+    if (!lw.msg.empty()) text(lw.x0 + 2, hint_y, x1 - 2, lw.msg, lw.ok ? ok : es, false);
     else text(lw.x0 + 2, hint_y, x1 - 2, hint, dim, false);
 
     // the calendar, over the log
@@ -4856,11 +4859,33 @@ void Tui::draw_logs(int W, int H) {
         std::string n = std::to_string(have.size()) + (have.size() == 1 ? " day" : " days") + " with a log";
         text(cx + 2, cy + ch - 2, cx + cw - 1, n, have.empty() ? dim : ok, false);
     }
+    if (!lw.ask.empty()) draw_dialog(W, H, "Delete logs", wrap_words(lw.ask, 44), "", false, U"", 0, "y: yes · n or Esc: no", 0, 0, 'D');
+}
+
+void Tui::logs_delete() {
+    const LogNode& d = lw.del;
+    const LogFile* f = d.lvl == 2 ? &lw.files[(size_t)d.file] : nullptr;
+    int n = c.log_remove(d.lvl < 0 ? "" : d.net, d.lvl < 1 ? "" : d.name, f ? f->day : "", f && f->current);
+    // the day shown may be among them: back to the tree
+    lw.files = c.log_files(), lw.file = -1, lw.lines.clear(), lw.searched = false, lw.hits.clear(), logs_view();
+    lw.focus = 0, lw.sel = std::min(lw.sel, std::max(0, (int)log_tree().size() - 1));
+    lw.msg = n ? "Deleted " + thousands((size_t)n) + (n == 1 ? " log file" : " log files") : "Nothing was deleted", lw.ok = n > 0;
 }
 
 void Tui::logs_key(int k, uint32_t ch) {
     if (ch == ' ') k = TB_KEY_SPACE, ch = 0;
-    lw.msg.clear();
+    lw.msg.clear(), lw.ok = false;
+    if (!lw.ask.empty()) {  // delete them? y, then the lock password when locking is on
+        lw.ask.clear();
+        if (ch != 'y' && ch != 'Y') return;
+        if (!c.lock_on()) { logs_delete(); return; }
+        c.ask_pass(c.active, "lock password", [this](const std::string& p) {
+            if (p.empty()) return;
+            if (auto e = c.lock_try(p, "nothing was deleted"); !e.empty()) lw.msg = e;
+            else logs_delete();
+        }, true, "Delete logs", {"Locking is on: the lock password deletes logs"});
+        return;
+    }
     bool bs = k == TB_KEY_BACKSPACE || k == TB_KEY_BACKSPACE2;
     auto t = log_tree();
     int nt = (int)t.size(), nv = (int)lw.view.size(), page = std::max(1, lw.rows - 2);
@@ -4916,6 +4941,30 @@ void Tui::logs_key(int k, uint32_t ch) {
         return;
     }
     if (k == TB_KEY_ESC || ch == 'q') { lw.open = false; return; }
+    if (ch == 'x' || ch == 'd' || ch == 'D' || k == TB_KEY_DELETE) {  // export or delete what the tree picks, or the day shown
+        LogNode n{-1, "", "", -1, 0};
+        if (ch != 'D' && lw.focus == 0 && nt) n = t[(size_t)lw.sel];
+        else if (ch != 'D' && lw.focus == 1) {
+            int f = lw.cur < nv ? lw.view[(size_t)lw.cur].file : lw.file;
+            if (f >= 0) n = {2, lw.files[(size_t)f].net, lw.files[(size_t)f].name, f, 0};
+        }
+        if (ch == 'x') {
+            if (n.lvl != 2) { lw.msg = "Pick a day to export: its file is copied to dcc_dir"; return; }
+            std::string to = log_export(lw.files[(size_t)n.file], c.dcc_dir());
+            lw.ok = !to.empty(), lw.msg = to.empty() ? "Couldn't copy it to " + c.dcc_dir() + ": " + strerror(errno) : "Copied to " + to;
+            return;
+        }
+        if (n.lvl < 0 && ch != 'D') return;
+        if (lw.files.empty()) { lw.msg = "No logs to delete"; return; }
+        size_t cnt = 0;
+        for (auto& f : lw.files) cnt += n.lvl < 0 || (f.net == n.net && (n.lvl == 0 || f.name == n.name));
+        std::string what = n.lvl < 0 ? "every log (" + thousands(lw.files.size()) + " files)"
+                         : n.lvl == 0 ? "all the logs of " + n.net + " (" + thousands(cnt) + " files)"
+                         : n.lvl == 1 ? "all the logs of " + n.name + " on " + n.net + " (" + thousands(cnt) + " files)"
+                                      : n.name + "'s log of " + day_label(lw.files[(size_t)n.file].day);
+        lw.del = n, lw.ask = "Delete " + what + "? They can't be brought back.";
+        return;
+    }
     if (k == TB_KEY_TAB) { lw.focus = lw.focus == 0 && (nv || lw.file >= 0 || lw.searched) ? 1 : 0; return; }
     if (ch == '/' || k == TB_KEY_CTRL_F) { lw.back = lw.focus, lw.focus = 2; return; }
     if (ch == 'c') { logs_cal(); return; }

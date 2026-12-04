@@ -352,7 +352,9 @@ static const std::vector<CmdInfo> CMDS = {
      "(all of them, any case), \"a phrase\" and nick:alice (only her lines, joins and quits too). Enter (or a double "
      "click) on a found line opens its day there. c opens a calendar of the channel's month with its logged days in "
      "color; pick one to read it. [ and ] go to the day before or after, e shows or hides joins, parts, quits and nick "
-     "changes, Tab moves between the tree and the log, / goes to the find line, Esc closes. With text, it opens "
+     "changes, Tab moves between the tree and the log, / goes to the find line, Esc closes. x copies the picked day's "
+     "file to dcc_dir (the webchat downloads it to your computer); d deletes the picked day, channel or network, D "
+     "every log; with locking on, a delete asks for the lock password. With text, it opens "
      "searching every day of this tab for it. Needs log = on (/set log on, /save); logs of networks no longer in the "
      "config are listed too. log_keep deletes old days: /set log_keep 30 keeps 30 days, also 2w, 6m (months), 1y; "
      "0 keeps all.",

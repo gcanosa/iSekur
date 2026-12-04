@@ -451,6 +451,7 @@ static void respond(Conn& conn, int code, const std::string& status, const std::
 }
 
 static std::string pct_decode(const std::string& s);
+static std::string pct_encode(const std::string& s);
 static Buffer* by_id(Core& c, int id);
 
 void Web::http(Client& cl) {
@@ -609,6 +610,25 @@ void Web::http(Client& cl) {
         if (!authed || c.locked || c.radio.st != Core::Radio::PLAYING || c.radio.direct) { respond(cl.conn, authed && !c.locked ? 404 : 403, "Not Found", "text/plain", "no radio"); return; }
         cl.radio = true, cl.since = now;
         cl.conn.out += "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+    } else if (method == "GET" && path == "/logfile") {  // /logs: one day's file, to keep. Named as the browser lists it, never by a path
+        if (!authed || c.locked) { respond(cl.conn, 403, "Forbidden", "text/plain", "forbidden"); return; }
+        auto q = [&](const std::string& k) {
+            for (auto& kv : split(rl[1].substr(rl[1].find('?') == std::string::npos ? rl[1].size() : rl[1].find('?') + 1), '&'))
+                if (kv.compare(0, k.size() + 1, k + "=") == 0) return pct_decode(kv.substr(k.size() + 1));
+            return std::string();
+        };
+        for (auto& f : c.log_files()) {
+            struct stat st;
+            if (f.net != q("net") || f.name != q("name") || f.day != q("day") || f.current != (q("cur") == "1") || stat(f.path.c_str(), &st)) continue;
+            if (!(cl.file = fopen(f.path.c_str(), "rb"))) break;
+            cl.left = (unsigned long long)st.st_size;
+            cl.conn.out += "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + std::to_string(cl.left) +
+                           "\r\nContent-Disposition: attachment; filename*=UTF-8''" + pct_encode(f.net + "-" + f.name + "." + f.day + ".log") +
+                           "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+            feed(cl);
+            return;
+        }
+        respond(cl.conn, 404, "Not Found", "text/plain", "not found");
     } else if (method == "GET" && (path == "/files" || path.rfind("/files/", 0) == 0)) {
         if (!authed || c.locked) { respond(cl.conn, 403, "Forbidden", "text/plain", "forbidden"); return; }  // locked: not the files either
         files(cl, path, h);
@@ -940,6 +960,15 @@ void Web::ws_frames(Client& cl) {
                      ",\"author\":" + json_str(r.author) + ",\"contact\":" + json_str(r.contact) + ",\"official\":" + (r.official ? "1" : "0") + "}",
                 first = false;
             cl.conn.out += ws_frame(o + "]}");
+        } else if (m["t"] == "logrm") {  // /logs: delete one day, a channel's, a network's or (net "") every log
+            // with a lock password: that password first, sent along (the page asks for it)
+            if (c.lock_on())
+                if (auto e = c.lock_try(m["pass"], "nothing was deleted"); !e.empty()) {
+                    cl.conn.out += ws_frame("{\"t\":\"logrm\",\"err\":" + json_str(e) + "}");
+                    continue;
+                }
+            int n = c.log_remove(m["net"], m["name"], m["day"], m["cur"] == "1");
+            cl.conn.out += ws_frame("{\"t\":\"logrm\",\"n\":" + std::to_string(n) + "}");
         } else if (m["t"] == "logs" || m["t"] == "logread" || m["t"] == "logfind") {  // /logs: the log browser
             // only what log_files() lists is read: the browser names a file by network, name and day, never by a path
             auto files = c.log_files();
@@ -953,7 +982,7 @@ void Web::ws_frames(Client& cl) {
                 for (auto& s : c.servers) on |= c.opt_on(s.get(), "log", false);
                 // at: the tab it was opened from, as the files name it ("net" or "net\tname")
                 std::string at = b->srv ? b->srv->cfg.name + (b->type == BT::STATUS ? "" : "\t" + safe_name(b->name)) : "";
-                std::string o = "{\"t\":\"logs\",\"on\":" + std::string(on ? "1" : "0") + ",\"at\":" + json_str(at) + ",\"files\":[";
+                std::string o = "{\"t\":\"logs\",\"on\":" + std::string(on ? "1" : "0") + ",\"lock\":" + (c.lock_on() ? "1" : "0") + ",\"at\":" + json_str(at) + ",\"files\":[";
                 for (size_t i = 0; i < files.size(); i++)
                     o += (i ? ",[" : "[") + json_str(files[i].net) + "," + json_str(files[i].name) + "," + json_str(files[i].day) + "," +
                          std::to_string(files[i].size) + "," + (files[i].current ? "1" : "0") + "]";

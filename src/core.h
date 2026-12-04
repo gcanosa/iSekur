@@ -511,6 +511,9 @@ struct Core {
     bool logs_win = false;      // /logs in the terminal: the TUI opens its log browser
     std::string logs_at, logs_q;  // ...at this tab's logs ("net" or "net\tname" as on disk), searching logs_q
     std::vector<LogFile> log_files() const;  // every log on disk (logs.cpp), by network, name, newest day first
+    // /logs: deletes the logs of a network (name ""), a channel or query (day ""), one day, or all (net ""); a buffer
+    // still writing one closes it first. How many files went
+    int log_remove(const std::string& net, const std::string& name, const std::string& day, bool current);
     bool theme_win = false;     // /theme alone in the terminal: the TUI opens its theme picker
     ThemeCatalog tcat;
     std::pair<std::string, std::string> theme_alert;  // title, text: why a theme wasn't installed, for the terminal's dialog
@@ -981,6 +984,7 @@ struct KeyInfo { const char* key; const char* grp; char scope; };
 const std::vector<KeyInfo>& setting_keys();
 const KeyInfo* key_info(const std::string& key);                 // nullptr: not one iSekur knows
 void log_prune(const std::string& dir, int keep);                // log_keep: delete rotated logs older than keep days
+std::string log_export(const LogFile& f, const std::string& dir);  // a copy in dir, never over a file: its path, "" = failed (logs.cpp)
 std::vector<LogFile> log_days(const std::string& dir);          // a folder's rotated <name>.YYYY-MM-DD.log (logs.cpp)
 // [keys]: a spec is one key ("M-Right") or two in a row, as tmux's prefix ("C-b>d")
 std::pair<std::string, std::string> chord_split(const std::string& spec);  // {"C-b", "d"}; a single key: {spec, ""}
