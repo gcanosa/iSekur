@@ -1335,8 +1335,8 @@ function lineEl(b, l) {
 // eventshidemgr (isekur.fold): a run of joins, parts, quits, nick changes and (when asked) host changes, mode changes, kicks and topic changes folds into one row, "⇄ 3 joined, 2 left ▸" (▾ when open); a click opens it, and
 // the tab drawn again folds them all up. b.ef: 1 on, 2 names, 4 nick changes too, 8 kept in a /quiet tab, 16 << kind for each kind that folds (foldKind's numbers). ponytail: a run whose top lines
 // scroll off the 2000 kept loses them from its count, and a run cut where older lines are loaded is two rows
-// eventshidemgr's kinds, as iSekur's fold_kind: 0 joined, 1 left (part or quit), 2 renamed, 3 host changed, 4 mode set, 5 kicked, 6 topic changed; -1: not one
-const FOLD_W = [["joined"], ["left"], ["renamed"], ["host changed", "hosts changed"], ["mode set", "modes set"], ["kicked"], ["topic changed", "topics changed"]];
+// eventshidemgr's kinds, as iSekur's fold_kind: 0 joined, 1 left (part or quit), 2 renamed, 3 host or real name changed, 4 mode set, 5 kicked, 6 topic changed; -1: not one
+const FOLD_W = [["joined"], ["left"], ["renamed"], ["host/name changed", "hosts/names changed"], ["mode set", "modes set"], ["kicked"], ["topic changed", "topics changed"]];
 const fw = (k, n) => FOLD_W[k][n === 1 ? 0 : FOLD_W[k].length - 1];
 const foldKind = l => l.s ? -1 : l.k === "join" ? 0 : l.k === "quit" ? 1 : l.k === "part" ? (l.x.includes(" was kicked by ") ? 5 : 1) : l.k === "nick" ? 2 : l.k === "host" ? 3
   : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!l.x.startsWith("Topic: ") && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;

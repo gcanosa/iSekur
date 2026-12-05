@@ -1283,11 +1283,11 @@ void Core::handle(Server* s, const Msg& m) {
     }
     if (cmd == "CHGHOST") {
         if (m.p(0).empty() || m.p(1).empty()) return;  // no user or host: nothing to show or keep
-        // someone else's: a line in the channels where eventshidemgr asks for host changes (hosts on), folded with the rest.
-        // Yours (+x, a vhost): a line in every channel you're in, like any client shows it; self, so never folded or hidden
+        // a line in every channel you share. Someone else's is noise (/quiet hides it, eventshidemgr's hosts folds it);
+        // yours (+x, a vhost) is self, so never folded or hidden
         bool me = is_me(m.nick);
         for (auto& b : bufs)
-            if (b->srv == s && b->type == BT::CHANNEL && b->nicks.count(s->lower(m.nick)) && (me || fold_cfg(b.get()).hosts))
+            if (b->srv == s && b->type == BT::CHANNEL && b->nicks.count(s->lower(m.nick)))
                 line(b.get(), LK::HOST, m.nick, (me ? std::string("You") : m.nick) + " changed host to " + m.p(0) + "@" + m.p(1), me);
         set_host(*this, s, m.nick, m.p(0) + "@" + m.p(1));
         return;
@@ -1299,6 +1299,10 @@ void Core::handle(Server* s, const Msg& m) {
     }
     if (cmd == "SETNAME") {
         if (m.p(0).empty()) return;  // no name: nothing to show or keep
+        if (!is_me(m.nick))  // someone else's: a line in every channel you share, folded and hidden as a host change is
+            for (auto& b : bufs)
+                if (b->srv == s && b->type == BT::CHANNEL && b->nicks.count(s->lower(m.nick)))
+                    line(b.get(), LK::HOST, m.nick, m.nick + " changed real name to " + m.p(0));
         each_entry(m.nick, [&](NickEntry& e) { bool ch = e.realname != m.p(0); e.realname = m.p(0); return ch; });
         if (is_me(m.nick)) print(reply_buf(), LK::INFO, "Your real name is now: " + m.p(0));
         return;

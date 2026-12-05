@@ -4481,7 +4481,7 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 sy.exec(ph, "/plugin set fo@y/#y hosts on");
                 fc = sy.fold_cfg(yb);
                 assert(fc.modes && fc.hosts && !fc.kicks && !fc.topics && fc.has(3) && fc.has(4) && !fc.has(5));
-                // a host change was never a line: it is one now, only where `hosts` is on; yours always, never folded
+                // a host change is a line in every channel you share (noise, folded where `hosts` is on); yours never folded
                 Msg hm;
                 yb->nicks[ys->lower("alice")] = {};
                 size_t before = yb->lines.size();
@@ -4509,7 +4509,17 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 before = yb->lines.size();
                 assert(irc_parse(":alice!a@h CHGHOST newu again.host", hm));
                 sy.handle(ys, hm);
-                assert(yb->lines.size() == before);  // off here: no line
+                assert(yb->lines.size() == before + 1 && yb->lines.back().text == "alice changed host to newu@again.host" && noise(yb->lines.back()));  // hosts off: a line all the same, unfolded
+                // someone's real name change (SETNAME): a line too, folded and hidden as a host change
+                before = yb->lines.size();
+                assert(irc_parse(":alice!a@h SETNAME :Alice Liddell", hm));
+                sy.handle(ys, hm);
+                assert(yb->lines.size() == before + 1 && yb->lines.back().kind == LK::HOST && yb->lines.back().text == "alice changed real name to Alice Liddell" &&
+                       fold_kind(yb->lines.back()) == 3 && noise(yb->lines.back()) && yb->nicks[ys->lower("alice")].realname == "Alice Liddell");
+                before = yb->lines.size();
+                assert(irc_parse(":" + ys->nick + "!me@h SETNAME :My Name", hm));
+                sy.handle(ys, hm);
+                for (size_t i = before; i < yb->lines.size(); i++) assert(yb->lines[i].text.find("changed real name") == std::string::npos);  // yours: "Your real name is now", not a channel line
                 sy.exec(ph, "/plugin set fo@y/#y nicks off");
             }
             {  // fold_kind and noise: what is which kind of event; /quiet hides mode and host lines and leaves kicks and topic changes

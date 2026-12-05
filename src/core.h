@@ -147,7 +147,7 @@ time_t parse_server_time(const std::string& iso);
 std::string iso_utc(time_t t, const char* frac);  // "2024-01-02T03:04:05" + frac (".000Z")
 
 // ---- buffers ---------------------------------------------------------------
-enum class LK { MSG, ACTION, NOTICE, JOIN, PART, QUIT, NICK, MODE, TOPIC, INFO, ERROR, HOST };  // HOST (last, the numbers are kept in files): someone's host changed (CHGHOST), only where eventshidemgr asks
+enum class LK { MSG, ACTION, NOTICE, JOIN, PART, QUIT, NICK, MODE, TOPIC, INFO, ERROR, HOST };  // HOST (last, the numbers are kept in files): someone's host (CHGHOST) or real name (SETNAME) changed
 struct Line {
     time_t ts;
     LK kind;
@@ -189,7 +189,7 @@ inline size_t typed_chars(const Line& l, size_t len, long long now) {
     long long per = len ? std::min<long long>(33, 2000 / (long long)len) : 33;
     return now <= l.typed_at ? 0 : (size_t)((now - l.typed_at) / std::max<long long>(per, 1));
 }
-// which kind of event a line is, for eventshidemgr's folded rows: 0 joined, 1 left (part or quit), 2 renamed, 3 host changed, 4 mode set,
+// which kind of event a line is, for eventshidemgr's folded rows: 0 joined, 1 left (part or quit), 2 renamed, 3 host or real name changed, 4 mode set,
 // 5 kicked, 6 topic changed; -1: not one (yours, a message, a topic shown on joining, Twitch's moderation notices). The webchat's foldKind says the same
 inline int fold_kind(const Line& l) {
     if (l.self) return -1;
@@ -204,7 +204,7 @@ inline int fold_kind(const Line& l) {
         default: return -1;
     }
 }
-// what /quiet hides: other people coming, going and renaming, their host changes and the channel's mode changes. A kick and a topic change
+// what /quiet hides: other people coming, going and renaming, their host and real name changes and the channel's mode changes. A kick and a topic change
 // are folded by the plugin when it is asked to, but they aren't noise: /quiet leaves them (the webchat's lineEl says the same)
 inline bool noise(const Line& l) { int k = fold_kind(l); return k >= 0 && k <= 4; }
 

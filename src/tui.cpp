@@ -728,12 +728,12 @@ static Line fold_line(const std::vector<const Line*>& run, bool open, bool names
     std::vector<std::string> who[7];
     for (auto it = run.rbegin(); it != run.rend(); ++it) {
         const Line& l = **it;
-        int k = fold_kind(l);  // joined, left (parts and quits), renamed, host changed, mode set, kicked, topic changed
+        int k = fold_kind(l);  // joined, left (parts and quits), renamed, host/name changed, mode set, kicked, topic changed
         if (k < 0) continue;
         n[k]++;
         if (std::find(who[k].begin(), who[k].end(), l.nick) == who[k].end()) who[k].push_back(l.nick);
     }
-    static const char* W[7][2] = {{"joined", "joined"}, {"left", "left"}, {"renamed", "renamed"}, {"host changed", "hosts changed"},
+    static const char* W[7][2] = {{"joined", "joined"}, {"left", "left"}, {"renamed", "renamed"}, {"host/name changed", "hosts/names changed"},
                                   {"mode set", "modes set"}, {"kicked", "kicked"}, {"topic changed", "topics changed"}};
     std::string t = open ? "v " : "\u203A ";
     bool first = true;
