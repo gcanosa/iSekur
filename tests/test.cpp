@@ -4468,6 +4468,16 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 assert(irc_parse(":" + ys->nick + "!me@h CHGHOST mine my.host", hm));
                 sy.exec(ph, "/plugin set fo@y/#y hosts off");
                 before = yb->lines.size();
+                Msg em;
+                assert(irc_parse(":" + ys->nick + "!me@h CHGHOST mine :", em));
+                sy.handle(ys, em);
+                assert(yb->lines.size() == before);  // an empty host: ignored
+                ys->conn.out.clear();
+                sy.exec(yb, "/sethost  "), sy.exec(yb, "/chghost alice"), sy.exec(yb, "/chgident");
+                assert(ys->conn.out.empty() && yb->lines.back().text == "Usage: /chgident nick ident");  // a host left out: nothing sent
+                sy.exec(yb, "/sethost my.host");
+                assert(ys->conn.out == "SETHOST my.host\r\n");
+                before = yb->lines.size();
                 sy.handle(ys, hm);
                 assert(yb->lines.size() == before + 1 && yb->lines.back().text == "You changed host to mine@my.host" && yb->lines.back().self &&
                        fold_kind(yb->lines.back()) == -1 && !noise(yb->lines.back()));  // yours: shown even with hosts off, never folded

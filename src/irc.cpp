@@ -1282,6 +1282,7 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "CHGHOST") {
+        if (m.p(0).empty() || m.p(1).empty()) return;  // no user or host: nothing to show or keep
         // someone else's: a line in the channels where eventshidemgr asks for host changes (hosts on), folded with the rest.
         // Yours (+x, a vhost): a line in every channel you're in, like any client shows it; self, so never folded or hidden
         bool me = is_me(m.nick);

@@ -3371,6 +3371,13 @@ void Core::exec(Buffer* b, const std::string& input) {
     }
     // anything else goes to the server verbatim: /whois, /mode, /away, /kick...
     to_upper(cmd);
+    // a host change with the host left out: nothing sent, the server could take it as an empty host
+    size_t words = 0;
+    for (auto& w : argv) words += !w.empty();
+    if ((cmd == "SETHOST" && !words) || ((cmd == "CHGHOST" || cmd == "CHGIDENT") && words < 2)) {
+        print(b, LK::ERROR, cmd == "SETHOST" ? "Usage: /sethost host" : cmd == "CHGHOST" ? "Usage: /chghost nick host" : "Usage: /chgident nick ident");
+        return;
+    }
     // ...but the free text at the end needs a ':', or the server keeps only its first word
     static const std::map<std::string, int> trail = {
         {"AWAY", 0}, {"WALLOPS", 0}, {"GLOBOPS", 0}, {"LOCOPS", 0}, {"OPERWALL", 0},
