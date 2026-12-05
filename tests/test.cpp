@@ -4456,7 +4456,7 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 sy.exec(ph, "/plugin set fo@y/#y hosts on");
                 fc = sy.fold_cfg(yb);
                 assert(fc.modes && fc.hosts && !fc.kicks && !fc.topics && fc.has(3) && fc.has(4) && !fc.has(5));
-                // a host change was never a line: it is one now, only where `hosts` is on, and not for you
+                // a host change was never a line: it is one now, only where `hosts` is on; yours always, never folded
                 Msg hm;
                 yb->nicks[ys->lower("alice")] = {};
                 size_t before = yb->lines.size();
@@ -4464,11 +4464,14 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 sy.handle(ys, hm);
                 assert(yb->lines.size() == before + 1 && yb->lines.back().kind == LK::HOST && yb->lines.back().text == "alice changed host to newu@new.host" &&
                        noise(yb->lines.back()) && fold_kind(yb->lines.back()) == 3);
+                yb->nicks[ys->lower(ys->nick)] = {};
                 assert(irc_parse(":" + ys->nick + "!me@h CHGHOST mine my.host", hm));
+                sy.exec(ph, "/plugin set fo@y/#y hosts off");
                 before = yb->lines.size();
                 sy.handle(ys, hm);
-                assert(yb->lines.size() == before);  // yours: just the nicklist's host
-                sy.exec(ph, "/plugin set fo@y/#y hosts off");
+                assert(yb->lines.size() == before + 1 && yb->lines.back().text == "You changed host to mine@my.host" && yb->lines.back().self &&
+                       fold_kind(yb->lines.back()) == -1 && !noise(yb->lines.back()));  // yours: shown even with hosts off, never folded
+                before = yb->lines.size();
                 assert(irc_parse(":alice!a@h CHGHOST newu again.host", hm));
                 sy.handle(ys, hm);
                 assert(yb->lines.size() == before);  // off here: no line

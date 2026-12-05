@@ -1282,10 +1282,12 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "CHGHOST") {
-        if (!is_me(m.nick))  // nothing showed these: now a line in the channels where eventshidemgr asks for host changes (hosts on), folded with the rest
-            for (auto& b : bufs)
-                if (b->srv == s && b->type == BT::CHANNEL && b->nicks.count(s->lower(m.nick)) && fold_cfg(b.get()).hosts)
-                    line(b.get(), LK::HOST, m.nick, m.nick + " changed host to " + m.p(0) + "@" + m.p(1));
+        // someone else's: a line in the channels where eventshidemgr asks for host changes (hosts on), folded with the rest.
+        // Yours (+x, a vhost): a line in every channel you're in, like any client shows it; self, so never folded or hidden
+        bool me = is_me(m.nick);
+        for (auto& b : bufs)
+            if (b->srv == s && b->type == BT::CHANNEL && b->nicks.count(s->lower(m.nick)) && (me || fold_cfg(b.get()).hosts))
+                line(b.get(), LK::HOST, m.nick, (me ? std::string("You") : m.nick) + " changed host to " + m.p(0) + "@" + m.p(1), me);
         set_host(*this, s, m.nick, m.p(0) + "@" + m.p(1));
         return;
     }
