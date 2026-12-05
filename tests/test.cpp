@@ -99,6 +99,29 @@ struct TuiTest {
         assert(tui.kw.act.empty() && tui.kw.open && disk("detach") == "C-b>d");
         unlink(path.c_str());
         core.cfg_path = was, core.cfg.erase("keys"), core.unsaved.erase("keys");
+        // "/set key value": the key's value and hint stay up while the value is typed, its choices under them,
+        // and only the choices can be taken
+        tui.kw = Tui::KeysWin{}, core.active = b;
+        std::vector<Tui::Sugg> sg;
+        tui.input = U"/set cursor b", tui.cur = tui.input.size();
+        int from = tui.suggest(sg);
+        assert(from == 12 && sg.size() == 4 && sg[0].info && sg[0].word == "cursor" && sg[1].info && !sg[1].val.empty());
+        assert(sg[2].word == "blink" && !sg[2].info && sg[3].word == "block");
+        tui.key(0, TB_KEY_ARROW_DOWN, 0);
+        assert(tui.sugg_sel == 2);
+        tui.key(0, TB_KEY_ARROW_UP, 0);
+        assert(tui.sugg_sel == -1);
+        tui.key(0, TB_KEY_ARROW_UP, 0), tui.key(0, TB_KEY_ENTER, 0);
+        assert(tui.input == U"/set cursor block");
+        sg.clear(), tui.input = U"/set cursor blink now", tui.cur = tui.input.size();  // past one word: still the info, nothing to take
+        assert(tui.suggest(sg) == -2 && sg.size() == 2 && sg[0].info && sg[1].info);
+        // "/setname a name": its usage and the real name now stay up while the name is typed, spaces and all
+        if (b->srv) {
+            b->nicks[b->srv->lower(b->srv->nick)].realname = "Old Name";
+            sg.clear(), tui.input = U"/setname New Na", tui.cur = tui.input.size();
+            assert(tui.suggest(sg) == -2 && sg.size() == 2 && sg[0].word == "/setname" && sg[1].val == "Old Name" && sg[1].info);
+        }
+        tui.input.clear(), tui.cur = 0;
     }
 };
 
@@ -4110,6 +4133,8 @@ int main() {
         vf("@account=acct2 :Bob[x]!b@h PRIVMSG #v3 :hi");
         assert(bob.account == "acct2");
         vf(":Bob[x]!b@h SETNAME :New Name");
+        assert(bob.realname == "New Name");
+        vf(":Bob[x]!b@h SETNAME :");  // no name: ignored, the one known stays
         assert(bob.realname == "New Name");
         vf(":carol!c@h JOIN #v3 cacct :Carol C");
         assert(vb->nicks["carol"].account == "cacct" && vb->nicks["carol"].realname == "Carol C");

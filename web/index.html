@@ -739,6 +739,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #sugg:empty, #input:not(:focus-within) #sugg { display: none; }
 #sugg div { padding: 2px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 #sugg div.on { background: var(--tab_active-bg, var(--line)); }
+#sugg div.info { cursor: default; white-space: normal; }  /* a /set key's value and what it is: read, not picked */
 @media (pointer: coarse) { #sugg div { padding: 9px 14px; } }  /* finger-sized rows on phones */
 #sugg .w { color: var(--set_key-fg, var(--info-fg, var(--accent))); }
 #sugg .s { color: var(--separator-fg, var(--muted)); }
@@ -3962,6 +3963,24 @@ function suggest(s) {
     const nr = nickRows(nb, word, true);
     if (nr.length) return [at, nr];
   }
+  if (cmd === "set" && wi) {  // "/set cursor b": what it is now and what it is, for as long as the value is typed; under them the values it takes (like the terminal)
+    if (!setAsked) setAsked = true, send({t: "settings", buf: active});
+    const r = setCache.find(([sec, k]) => (sec === "general" ? "" : sec + ".") + k === first.toLowerCase());
+    if (!r) return [-1, []];
+    const [, , v, def, , secret, choices, , , , , , hint] = r;
+    out.push([first, " = ", +secret ? (v ? "********" : "(not set)") : v || (def ? def + "  (default)" : "(not set)"), null, 1]);
+    if (hint) out.push(["", "  ", hint, null, 1]);
+    const n = out.length;
+    if (wi === 1 && !+secret) for (const o of choices || []) if (o.toLowerCase().startsWith(word.toLowerCase())) out.push([o, "  ", o === v ? "(current)" : ""]);
+    return [out.length > n ? at : -2, out];
+  }
+  if (name === "setname") {  // like a /set value: the usage and the real name now (a channel's nicklist knows it), for as long as the name is typed
+    let now = "";
+    if (b && b.net) for (const x of bufs.values()) if (x.net === b.net && x.nickmap) { const e = x.nickmap.get(ircLower(x.me || "")); if (e && e[5]) now = e[5]; }
+    out.push(["/setname", " " + nk[1] + "  ", nk[2], null, 1]);
+    if (now) out.push(["real name", " = ", now, null, 1]);
+    return [-2, out];
+  }
   if (arg.includes(" ")) return [-1, []];
   if (cmd === "set") {  // config keys containing what's typed
     if (!setAsked) setAsked = true, send({t: "settings", buf: active});
@@ -4121,15 +4140,15 @@ function renderSugg() {
   // nicks: in their colors with @/+, away ones dimmed; on a phone a row of chips that scrolls sideways
   const nicks = sg.length && sg[0][3];
   box.className = nicks ? "nk" + (touch ? " chips" : "") : "";
-  sg.forEach(([w, sp, val, e], i) => {
-    const d = el("div", (i === suggSel ? "on" : "") + (e ? " n" + (e[2] ? " away" : "") : sp !== " = " ? " cmd" : ""));
+  sg.forEach(([w, sp, val, e, info], i) => {
+    const d = el("div", (i === suggSel ? "on" : "") + (e ? " n" + (e[2] ? " away" : "") : sp !== " = " ? " cmd" : "") + (info ? " info" : ""));
     if (e) {
       const nm = el("span", "w", (e[0] ? e[0][0] : "") + w);
       nm.style.color = nickColor(e[1]);
       d.append(nm);
       if (val) d.append(el("span", "t", val));
     } else d.append(el("span", "w", w), el("span", "s", sp), el("span", "v", val));
-    d.onmousedown = ev => { ev.preventDefault(); suggSel = i; take(); };
+    d.onmousedown = ev => { ev.preventDefault(); if (!info) suggSel = i, take(); };
     box.append(d);
   });
   const on = box.querySelector(".on");
@@ -4138,7 +4157,7 @@ function renderSugg() {
 // the highlighted suggestion into the input line, not sent
 function take() {
   const [from, sg] = suggest(dec(line.value.slice(0, line.selectionStart)));
-  if (from < 0 || !sg[suggSel]) return false;
+  if (from < 0 || !sg[suggSel] || sg[suggSel][4]) return false;
   line.setRangeText(sg[suggSel][0] + " ", from, line.selectionStart, "end");
   suggSel = -1, comp = null; renderSugg();
   return true;
@@ -4188,8 +4207,9 @@ line.addEventListener("keydown", e => {
     const [from, sg] = suggest(dec(inp.value.slice(0, inp.selectionStart))), n = sg.length;
     if (from >= 0 && n) {
       e.preventDefault();
-      if (e.key === "ArrowDown") suggSel = Math.min(suggSel + 1, n - 1);
-      else if (e.key === "ArrowUp") suggSel = suggSel < 0 ? n - 1 : suggSel - 1;  // above the first: none
+      const pick = (i, d) => { for (i += d; i >= 0 && i < n; i += d) if (!sg[i][4]) return i; return -1; };  // a /set key's info rows can't be taken
+      if (e.key === "ArrowDown") { const i = pick(suggSel, 1); if (i >= 0) suggSel = i; }
+      else if (e.key === "ArrowUp") suggSel = pick(suggSel < 0 ? n : suggSel, -1);  // above the first: none
       else take();
       renderSugg();
       return;
@@ -4202,7 +4222,7 @@ line.addEventListener("keydown", e => {
     if (!comp) {
       const v = inp.value, end = inp.selectionStart, [from, sg] = suggest(dec(v.slice(0, end)));
       let start = v.lastIndexOf(" ", end - 1) + 1, list;
-      if (from >= 0) start = from, list = sg.map(g => g[0] + " ");  // a command, a config key
+      if (from >= 0) start = from, list = sg.filter(g => !g[4]).map(g => g[0] + " ");  // a command, a config key
       else {
         const pfx = ircLower(v.slice(start, end));
         if (!pfx) return;

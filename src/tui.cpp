@@ -3744,8 +3744,13 @@ void Tui::key(int mod, int k, uint32_t ch) {
         std::vector<Sugg> sg;
         int from = suggest(sg), n = (int)sg.size();
         if (from >= 0 && n > 0) {
-            if (k == TB_KEY_ARROW_DOWN) sugg_sel = std::min(sugg_sel + 1, n - 1);
-            else if (k == TB_KEY_ARROW_UP) sugg_sel = sugg_sel < 0 ? n - 1 : sugg_sel - 1;  // above the first: none
+            auto pick = [&](int i, int d) {  // the next row that can be taken (a /set key's info rows can't)
+                for (i += d; i >= 0 && i < n; i += d)
+                    if (!sg[(size_t)i].info) return i;
+                return -1;
+            };
+            if (k == TB_KEY_ARROW_DOWN) { if (int i = pick(sugg_sel, 1); i >= 0) sugg_sel = i; }
+            else if (k == TB_KEY_ARROW_UP) sugg_sel = pick(sugg_sel < 0 ? n : sugg_sel, -1);  // above the first: none
             else if (sugg_sel < n) {
                 std::u32string w = from_utf8(sg[(size_t)sugg_sel].word + (sg[(size_t)sugg_sel].last ? "" : " "));
                 input.replace((size_t)from, cur - (size_t)from, w);
@@ -4423,22 +4428,32 @@ int Tui::suggest(std::vector<Sugg>& out) const {
                 if (x->srv == b->srv && x.get() != b) scan(x.get());
         if (!out.empty()) return (int)from_utf8(s.substr(0, ws)).size();  // Tab and the list count in characters
     }
-    if (cmd == "set" && arg.find(' ') != std::string::npos && arg.find(' ') == arg.rfind(' ')) {  // "/set cursor b": the values it takes, else what it is
-        std::string key = arg.substr(0, arg.find(' ')), sec = "general";
+    if (cmd == "set" && wi) {  // "/set cursor b": what it is now and what it is, for as long as the value is typed; under them the values it takes
+        std::string key = first, sec = "general";
         if (size_t dot = key.rfind('.'); dot != std::string::npos) sec = key.substr(0, dot), key = key.substr(dot + 1);
-        if (!secret_key(key)) {
-            std::string pfx = irc_lower(word), cur_v = ini_get(c.cfg, sec, key);
-            for (auto& o : c.setting_choices(sec, key))
-                if (irc_lower(o).rfind(pfx, 0) == 0) out.push_back({o, "  ", o == cur_v ? "(current)" : "", true});
-            if (!out.empty()) return (int)from_utf8(s.substr(0, ws)).size();
-            // no value matches (or none typed yet): what it is now and what it is, for as long as the value is typed
-            std::string h = c.setting_hint(sec, key), now = ini_get(c.cfg, sec, key), def = ini_get(c.defaults, sec, key);
-            if (!h.empty() || !now.empty() || !def.empty() || key_info(key)) {
-                out.push_back({key, " = ", !now.empty() ? now : def.empty() ? "(not set)" : def + "  (default)"});
-                if (!h.empty()) out.push_back({"", "  ", h});
-                return -2;
-            }
+        std::string h = c.setting_hint(sec, key), now = ini_get(c.cfg, sec, key), def = ini_get(c.defaults, sec, key);
+        bool hide = secret_key(key);
+        if (!h.empty() || !now.empty() || !def.empty() || key_info(key)) {
+            out.push_back({first, " = ", hide ? (now.empty() ? "(not set)" : "********") : !now.empty() ? now : def.empty() ? "(not set)" : def + "  (default)", false, true});
+            if (!h.empty()) out.push_back({"", "  ", h, false, true});
         }
+        size_t info = out.size();
+        if (wi == 1 && !hide)  // a one-word value
+            for (auto& o : c.setting_choices(sec, key))
+                if (irc_lower(o).rfind(irc_lower(word), 0) == 0) out.push_back({o, "  ", o == now ? "(current)" : "", true});
+        return out.size() > info ? (int)from_utf8(s.substr(0, ws)).size() : out.empty() ? -1 : -2;
+    }
+    if (name == "setname") {  // like a /set value: the usage and the real name now, for as long as the name is typed
+        std::string now;  // what the server got at connect, unless a channel's nicklist knows newer
+        if (Server* sv = b ? b->srv : nullptr) {
+            now = sv->cfg.realname;
+            for (auto& x : c.bufs)
+                if (auto e = x->srv == sv ? x->nicks.find(sv->lower(sv->nick)) : x->nicks.end(); e != x->nicks.end() && !e->second.realname.empty())
+                    now = e->second.realname;
+        }
+        out.push_back({"/setname", " " + usage + "  ", nk->summary, false, true});
+        if (!now.empty()) out.push_back({"real name", " = ", now, false, true});
+        return -2;
     }
     if (arg.find(' ') == std::string::npos) {
         if (cmd == "set") {  // config keys containing what's typed
@@ -4472,7 +4487,8 @@ void Tui::complete() {
         int from = suggest(sg);
         if (from >= 0) {  // a command, config key or nick
             st = (size_t)from;
-            for (auto& g : sg) comp.push_back(g.word + (g.last ? "" : " "));
+            for (auto& g : sg)
+                if (!g.info) comp.push_back(g.word + (g.last ? "" : " "));
         } else {
             std::string pfx = irc_lower(to_utf8(input.substr(st, cur - st)));
             if (pfx.empty()) return;

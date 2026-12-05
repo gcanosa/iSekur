@@ -1298,6 +1298,7 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "SETNAME") {
+        if (m.p(0).empty()) return;  // no name: nothing to show or keep
         each_entry(m.nick, [&](NickEntry& e) { bool ch = e.realname != m.p(0); e.realname = m.p(0); return ch; });
         if (is_me(m.nick)) print(reply_buf(), LK::INFO, "Your real name is now: " + m.p(0));
         return;
