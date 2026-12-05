@@ -600,6 +600,7 @@ void Web::http(Client& cl) {
         // a browser coming back (not a reload or a dropped connection) is an attach: lock, like the terminal
         if (!attached() && now - ws_seen > 30 && c.lock_on() && !c.locked) c.set_lock(true, false);
         cl.ws = true, cl.ip = ip, cl.origin = origin, cl.ua = ua;
+        if (!origin.empty()) c.web_origin = origin;  // where the link to a shared file points, unless the plugin is told
         if (!ws_ips.count(ip)) c.print(c.bufs.front().get(), LK::INFO, "\u25b6 Webchat attached: " + from);
         ws_ips[ip] = {ws_ips.count(ip) ? ws_ips[ip].first : now, now};
         snapshot(cl);
@@ -629,6 +630,8 @@ void Web::http(Client& cl) {
             return;
         }
         respond(cl.conn, 404, "Not Found", "text/plain", "not found");
+    } else if (method == "GET" && path.rfind("/f/", 0) == 0) {
+        shared(cl, path, h);
     } else if (method == "GET" && (path == "/files" || path.rfind("/files/", 0) == 0)) {
         if (!authed || c.locked) { respond(cl.conn, 403, "Forbidden", "text/plain", "forbidden"); return; }  // locked: not the files either
         files(cl, path, h);
@@ -693,6 +696,14 @@ void Web::files(Client& cl, const std::string& path, const std::map<std::string,
         respond(cl.conn, 404, "Not Found", "text/plain", "not found");
         return;
     }
+    send_file(cl, fp, h, "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=UTF-8''" + pct_encode(name) +
+                             "\r\nCache-Control: no-store\r\n");
+}
+
+// a file streamed to the browser, from where its Range says (a broken download or a video's seek goes on), with these headers
+void Web::send_file(Client& cl, const std::string& fp, const std::map<std::string, std::string>& h, const std::string& head) {
+    struct stat st;
+    if (stat(fp.c_str(), &st)) { respond(cl.conn, 404, "Not Found", "text/plain", "not found"); return; }
     unsigned long long size = (unsigned long long)st.st_size, from = 0;
     auto r = h.find("range");  // "bytes=N-" (and N-M: taken as N-, the rest comes anyway)
     bool ranged = r != h.end() && r->second.rfind("bytes=", 0) == 0 && isdigit((unsigned char)r->second[6]);
@@ -707,12 +718,27 @@ void Web::files(Client& cl, const std::string& path, const std::map<std::string,
         return;
     }
     cl.left = size - from;
-    cl.conn.out += std::string("HTTP/1.1 ") + (ranged ? "206 Partial Content" : "200 OK") +
-                   "\r\nContent-Type: application/octet-stream\r\nContent-Length: " + std::to_string(cl.left) +
+    cl.conn.out += std::string("HTTP/1.1 ") + (ranged ? "206 Partial Content" : "200 OK") + "\r\n" + head + "Content-Length: " + std::to_string(cl.left) +
                    (ranged ? "\r\nContent-Range: bytes " + std::to_string(from) + "-" + std::to_string(size - 1) + "/" + std::to_string(size) : "") +
-                   "\r\nContent-Disposition: attachment; filename*=UTF-8''" + pct_encode(name) +
-                   "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+                   "\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
     feed(cl);
+}
+
+// GET /f/<token>/<name>: a file shared with isekur.share, to anyone with the link (no login, locked or not: the link is the key), until it
+// expires. Never as a page of this site: pictures, video, sound and plain text show in the browser, the rest downloads, and the sandbox
+// keeps whatever it is away from the webchat's cookie and its scripts
+void Web::shared(Client& cl, const std::string& path, const std::map<std::string, std::string>& h) {
+    std::string token = path.substr(3, path.find('/', 3) == std::string::npos ? std::string::npos : path.find('/', 3) - 3);
+    const Core::Share* sh = c.share_find(token);
+    if (!sh) { respond(cl.conn, 404, "Not Found", "text/plain", "this link has expired, or never was"); return; }
+    const std::string& m = sh->mime;
+    bool show = (m.rfind("image/", 0) == 0 && m != "image/svg+xml") || m.rfind("video/", 0) == 0 || m.rfind("audio/", 0) == 0 || m == "text/plain";
+    send_file(cl, c.share_dir() + "/" + sh->token, h,
+              "Content-Type: " + (show ? m + (m == "text/plain" ? "; charset=utf-8" : "") : std::string("application/octet-stream")) +
+                  "\r\nContent-Disposition: " + (show ? "inline" : "attachment") + "; filename*=UTF-8''" + pct_encode(sh->name) +
+                  "\r\nContent-Security-Policy: sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
+                  "\r\nCache-Control: private, max-age=" + std::to_string(std::max<long>(0, (long)(sh->until - time(nullptr)))) +
+                  "\r\nReferrer-Policy: no-referrer\r\nX-Robots-Tag: noindex\r\n");
 }
 
 // keep ~256K of the file in the connection's buffer; done: close once it's out

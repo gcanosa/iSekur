@@ -42,7 +42,8 @@ your browser or phone shows the same live session.
   [plugin guide](https://github.com/gcanosa/isekur-plugins/blob/main/WRITING.md).
 - **Drag a file in, get a link.** With the `dropzone` plugin, a file dropped on the webchat (it shows what letting go
   does first), a pasted screenshot, the paperclip on a phone, a file dropped on the terminal or `/upload file` goes to a
-  file host (litterbox by default, no account) and a box asks whether to send the link to the tab, copy it, or send it elsewhere.
+  file host (litterbox by default, no account) or stays on your machine, served by the webchat until the link expires
+  (`service = self`), and a box asks whether to send the link to the tab, copy it, or send it elsewhere.
 - **Backup and move.** `/backup` puts your settings, servers, passwords, plugins and themes in one small
   file locked with a passphrase; `/restore` on another computer gives the same iSekur.
 - **And more:** Twitch chat, DCC with resume, a log browser, a master lock password, channel op tools.

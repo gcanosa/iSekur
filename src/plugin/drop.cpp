@@ -2,6 +2,7 @@
 // The Lua side is in api_core.cpp (isekur.upload) and api_ui.cpp (isekur.choose, isekur.copy).
 #include "internal.h"
 #include <openssl/rand.h>
+#include <arpa/inet.h>
 
 using namespace plug;
 
@@ -39,9 +40,101 @@ void Core::drop_forget(const std::string& id) {
         }
 }
 
-// every tick: the forgotten ones; the first time, what an iSekur that crashed left in the folder
+static std::string hex_of(const unsigned char* r, size_t n) {
+    std::string o;
+    char hx[3];
+    for (size_t i = 0; i < n; i++) snprintf(hx, sizeof hx, "%02x", r[i]), o += hx;
+    return o;
+}
+
+// a file name in a link: the unreserved characters as they are, the rest %XX (spaces, ?, #, non-ASCII)
+static std::string url_part(const std::string& n) {
+    std::string o;
+    char hx[4];
+    for (unsigned char ch : n)
+        if (isalnum(ch) || strchr("-._~", ch)) o += (char)ch;
+        else snprintf(hx, sizeof hx, "%%%02X", ch), o += hx;
+    return o;
+}
+
+std::string Core::share_dir() const { return cfg_path.substr(0, cfg_path.rfind('/') + 1) + "shared"; }
+
+const Core::Share* Core::share_find(const std::string& token) const {
+    for (auto& s : shares)
+        if (s.token == token && s.until > time(nullptr)) return &s;
+    return nullptr;
+}
+
+// shared/list: "token until size mime name", one share a line (the name last: it may have spaces)
+void Core::shares_save() {
+    std::string o;
+    for (auto& s : shares) o += s.token + " " + std::to_string((long long)s.until) + " " + std::to_string(s.size) + " " + s.mime + " " + s.name + "\n";
+    mkdir_p(share_dir());
+    std::string tmp = share_dir() + "/list.new";
+    int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    bool ok = fd >= 0 && write(fd, o.data(), o.size()) == (ssize_t)o.size();
+    if (fd >= 0) ok = ::close(fd) == 0 && ok;
+    if (ok) rename(tmp.c_str(), (share_dir() + "/list").c_str());  // never half a list
+    else unlink(tmp.c_str());
+}
+
+// a share's link: the address the user gave (self_url), else the webchat's as the browser last opened it, when that one is public
+static std::string share_base(const Core& c, const std::string& given, std::string& why) {
+    std::string b = given.empty() ? c.web_origin : given;
+    while (!b.empty() && b.back() == '/') b.pop_back();
+    if (b.rfind("https://", 0) && b.rfind("http://", 0)) {
+        why = given.empty() ? "open the webchat once at its public address, or give the address: /plugin set dropzone self_url https://..."
+                            : "self_url must be http(s)://..., not " + given.substr(0, 60);
+        return "";
+    }
+    if (!given.empty()) return b;  // the user's word: a LAN address may well be what they mean
+    std::string host = b.substr(b.find("//") + 2);
+    host = host[0] == '[' ? host.substr(1, host.find(']') - 1) : host.substr(0, host.find(':'));
+    sockaddr_storage ss{};
+    auto* v4 = (sockaddr_in*)&ss;
+    auto* v6 = (sockaddr_in6*)&ss;
+    bool ip = inet_pton(AF_INET, host.c_str(), &v4->sin_addr) == 1 ? (ss.ss_family = AF_INET, true)
+            : inet_pton(AF_INET6, host.c_str(), &v6->sin6_addr) == 1 ? (ss.ss_family = AF_INET6, true) : false;
+    bool priv = ip ? !public_addr((sockaddr*)&ss) : host.find('.') == std::string::npos || (host.size() > 6 && host.compare(host.size() - 6, 6, ".local") == 0);
+    if (priv) {
+        why = "the webchat was opened at " + b + ", which only this network reaches: give the public address: /plugin set dropzone self_url https://...";
+        return "";
+    }
+    return b;
+}
+
+// isekur.share: the dropped file goes to shared/ (a webchat's copy moved, the user's own file copied: it may change or go) and the webchat
+// serves it until now + life. ponytail: the copy runs on the main thread (a 1 GB file stalls iSekur a second or two); a thread if it shows
+std::string Core::share(const std::string& id, time_t life, const std::string& base, std::string& url) {
+    Drop* d = drop_find(id);
+    if (!d) return "that file is gone";
+    if (web_url.empty()) return "the webchat is off, and it is what serves the file: /web start";
+    std::string why, b = share_base(*this, base, why);
+    if (b.empty()) return why;
+    unsigned char r[16];
+    RAND_bytes(r, sizeof r);
+    Share s{hex_of(r, sizeof r), d->name, d->mime, time(nullptr) + life, d->size};
+    mkdir_p(share_dir());
+    std::string to = share_dir() + "/" + s.token;
+    if (!d->own || rename(d->path.c_str(), to.c_str())) {
+        FILE* in = fopen(d->path.c_str(), "rb");
+        int fd = in ? ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600) : -1;
+        bool ok = fd >= 0;
+        char buf[65536];
+        for (size_t n; ok && (n = fread(buf, 1, sizeof buf, in)) > 0;) ok = write(fd, buf, n) == (ssize_t)n;
+        if (in) ok = ok && !ferror(in), fclose(in);
+        if (fd >= 0) ok = ::close(fd) == 0 && ok;
+        if (!ok) return unlink(to.c_str()), std::string("can't keep a copy: ") + strerror(errno);
+    }
+    drop_forget(id);  // a moved file is no longer at d->path: nothing to delete
+    shares.push_back(s);
+    shares_save();
+    url = b + "/f/" + s.token + "/" + url_part(s.name);
+    return "";
+}
+
+// every tick: the forgotten ones; the first time, what an iSekur that crashed left in the folder, and the shares a restart left
 void Core::drops_gc(time_t now) {
-    static bool swept = false;
     if (!swept && !cfg_path.empty()) {
         swept = true;
         if (DIR* d = opendir(upload_dir().c_str())) {
@@ -49,10 +142,33 @@ void Core::drops_gc(time_t now) {
                 if (e->d_name[0] != '.') unlink((upload_dir() + "/" + e->d_name).c_str());
             closedir(d);
         }
+        std::ifstream in(share_dir() + "/list");
+        for (std::string l; std::getline(in, l);) {
+            std::istringstream ls(l);
+            Share s;
+            long long until = 0;
+            if (!(ls >> s.token >> until >> s.size >> s.mime) || s.token.size() != 32) continue;
+            std::getline(ls >> std::ws, s.name);
+            s.until = (time_t)until;
+            shares.push_back(s);
+        }
+        if (DIR* d = opendir(share_dir().c_str())) {  // a file the list doesn't name: a crash between the copy and the list
+            while (dirent* e = readdir(d)) {
+                std::string n = e->d_name;
+                if (n[0] != '.' && n != "list" && std::none_of(shares.begin(), shares.end(), [&](const Share& s) { return s.token == n; }))
+                    unlink((share_dir() + "/" + n).c_str());
+            }
+            closedir(d);
+        }
     }
     for (size_t i = 0; i < drops.size();)
         if (now - drops[i].at > DROP_KEEP) drop_forget(drops[i].id);
         else i++;
+    size_t n = shares.size();
+    for (size_t i = 0; i < shares.size();)
+        if (shares[i].until <= now) unlink((share_dir() + "/" + shares[i].token).c_str()), shares.erase(shares.begin() + i);
+        else i++;
+    if (shares.size() != n) shares_save();
 }
 
 // a file the user gave: from the webchat (path: its copy in uploads/, own: deleted when done), /upload or a path pasted in the terminal

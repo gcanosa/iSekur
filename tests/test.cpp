@@ -3780,6 +3780,34 @@ int main() {
             unlink((pdir2 + "/dz.lua").c_str());
             assert(post(q, cookie, data).rfind("HTTP/1.1 422", 0) == 0);  // the plugin is off again
         }
+        {  // GET /f/<token>/<name>: a shared file, to anyone with the link (no login, locked or not), never as a page of the webchat
+            mkdir_p(core.share_dir());
+            std::string tok(32, 'a'), tok2(32, 'b'), tok3(32, 'c');
+            std::ofstream(core.share_dir() + "/" + tok, std::ios::binary) << "0123456789";
+            std::ofstream(core.share_dir() + "/" + tok2, std::ios::binary) << "<script>alert(1)</script>";
+            std::ofstream(core.share_dir() + "/" + tok3, std::ios::binary) << "old";
+            time_t now = time(nullptr);
+            core.shares = {{tok, "a b.png", "image/png", now + 3600, 10}, {tok2, "x.html", "application/octet-stream", now + 3600, 25}, {tok3, "o.txt", "text/plain", now - 1, 3}};
+            auto get = [&](const std::string& path, const std::string& more = "") {
+                auto [fd, r] = talk("GET " + path + " HTTP/1.1\r\nHost: x\r\n" + more + "\r\n", 1 << 20);
+                close(fd);
+                return r;
+            };
+            core.locked = true;
+            std::string r = get("/f/" + tok + "/a%20b.png");
+            assert(r.rfind("HTTP/1.1 200", 0) == 0 && r.substr(r.find("\r\n\r\n") + 4) == "0123456789");
+            assert(r.find("Content-Type: image/png\r\n") != std::string::npos && r.find("Content-Disposition: inline") != std::string::npos);
+            assert(r.find("Content-Security-Policy: sandbox;") != std::string::npos && r.find("nosniff") != std::string::npos);
+            core.locked = false;
+            r = get("/f/" + tok, "Range: bytes=4-\r\n");  // a video's seek; the name in the link is only for show
+            assert(r.rfind("HTTP/1.1 206", 0) == 0 && r.find("Content-Range: bytes 4-9/10") != std::string::npos && r.substr(r.find("\r\n\r\n") + 4) == "456789");
+            r = get("/f/" + tok2 + "/x.html");  // a page someone dropped: downloaded, not opened here
+            assert(r.find("Content-Type: application/octet-stream") != std::string::npos && r.find("Content-Disposition: attachment") != std::string::npos);
+            assert(get("/f/" + tok3 + "/o.txt").rfind("HTTP/1.1 404", 0) == 0);  // expired
+            assert(get("/f/" + std::string(32, 'd') + "/a.png").rfind("HTTP/1.1 404", 0) == 0 && get("/f/").rfind("HTTP/1.1 404", 0) == 0);
+            core.shares.clear();
+            for (auto& t : {tok, tok2, tok3}) unlink((core.share_dir() + "/" + t).c_str());
+        }
         {  // a new X-Forwarded-For each try (an ssh tunnel passes the browser's as is): the 127.0.0.1 peer still locks, after 20
             auto bad = [&](int i) {
                 std::string body = "{\"user\":\"u\",\"pass\":\"no\"}";
@@ -5596,6 +5624,7 @@ isekur.command("dzt", "", function(args)
   if args == "copy" then isekur.print(nil, nil, "copy " .. tostring(isekur.copy("https://litter.test/x.png"))) end
   if args == "upload" then isekur.exec(nil, nil, "/upload /etc/hosts") end
   if args == "empty" then isekur.print(nil, nil, tostring(select(2, isekur.choose{items = {}}))) end
+  if args:match("^share") then local u, why = isekur.share(rec, {expire = 10, url = args:match("^share (.+)")}) isekur.print(nil, nil, "share " .. tostring(u) .. " " .. tostring(why)) end
 end)
 )LUA");
         dc.exec(dh, "/plugin enable dz");
@@ -5681,6 +5710,44 @@ end)
         dc.exec(dh, "/dzt copy");
         assert(last() == "copy true" && copied == "https://litter.test/x.png" && dc.copy_out == copied);
         dc.listener = nullptr;
+        {  // API 18, isekur.share: iSekur keeps the file (a copy: this one is the user's) and the webchat serves it until it expires
+            dc.choices.clear(), dc.exec(dh, "/upload '" + pic + "'"), dc.choices.clear();
+            std::string sid = dc.drops.back().id;
+            dc.exec(dh, "/dzt share"), assert(last() == "share nil the webchat is off, and it is what serves the file: /web start" && dc.drop_find(sid));
+            dc.web_url = "https://127.0.0.1:8080";
+            dc.exec(dh, "/dzt share"), assert(last().find("share nil open the webchat once at its public address") == 0);
+            dc.web_origin = "https://192.168.1.5:8080";  // opened at a LAN address: nobody on IRC reaches it
+            dc.exec(dh, "/dzt share"), assert(last().find("share nil the webchat was opened at https://192.168.1.5:8080, which only this network reaches") == 0);
+            dc.web_origin = "https://localhost:8080";
+            dc.exec(dh, "/dzt share"), assert(last().find("share nil the webchat was opened at https://localhost:8080") == 0);
+            dc.exec(dh, "/dzt share ftp://x"), assert(last().find("share nil self_url must be http(s)://") == 0 && dc.drop_find(sid));
+            dc.web_origin = "https://chat.example.org";
+            time_t t0 = time(nullptr);
+            dc.exec(dh, "/dzt share");
+            std::smatch m;
+            std::string l = last();
+            assert(std::regex_match(l, m, std::regex("share https://chat\\.example\\.org/f/([0-9a-f]{32})/a%20b\\.png nil")));
+            assert(!dc.drop_find(sid) && access(pic.c_str(), F_OK) == 0 && dc.shares.size() == 1);  // the user's file stays where it was
+            const Core::Share sh = dc.shares[0];  // a copy: the next share moves the vector
+            assert(sh.token == m[1] && sh.name == "a b.png" && sh.mime == "image/png" && sh.size == 10 && sh.until >= t0 + 60 && sh.until <= t0 + 61);  // 10 s: a minute
+            std::string sf = dir + "/shared/" + sh.token;
+            struct stat sst;
+            assert(stat(sf.c_str(), &sst) == 0 && (sst.st_mode & 0777) == 0600 && sst.st_size == 10 && dc.share_find(sh.token));
+            dc.exec(dh, "/upload " + dir + "/two.txt"), dc.choices.clear();
+            dc.exec(dh, "/dzt share https://irc.example.net/"), assert(last().find("share https://irc.example.net/f/") == 0 && dc.shares.size() == 2);  // the address given
+            {  // a restart: the list brings them back; a file the list doesn't name goes
+                wr(dir + "/shared/stray", "x");
+                Core dc2;
+                dc2.cfg_path = dc.cfg_path;
+                dc2.drops_gc(time(nullptr));
+                assert(dc2.shares.size() == 2 && dc2.shares[0].token == sh.token && dc2.shares[0].name == "a b.png" && dc2.shares[0].until == sh.until);
+                assert(access((dir + "/shared/stray").c_str(), F_OK) != 0);
+            }
+            dc.drops_gc(t0 + 62);  // expired: no link, no file
+            assert(dc.shares.empty() && access(sf.c_str(), F_OK) != 0 && !dc.share_find(m[1]));
+            { std::ifstream in(dir + "/shared/list"); std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()); assert(all.empty()); }
+            dc.web_url.clear(), dc.web_origin.clear();
+        }
         // a plugin that goes takes its questions with it
         dc.exec(dh, "/upload '" + pic + "'");
         assert(dc.choices.size() == 1);

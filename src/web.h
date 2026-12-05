@@ -71,6 +71,8 @@ private:
 
     bool start_(std::string& err);
     void http(Client& cl);
+    void send_file(Client& cl, const std::string& fp, const std::map<std::string, std::string>& h, const std::string& head);
+    void shared(Client& cl, const std::string& path, const std::map<std::string, std::string>& h);
     void ws_frames(Client& cl);
     void broadcast(const std::string& json);
     void snapshot(Client& cl);

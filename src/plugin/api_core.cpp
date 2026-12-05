@@ -384,6 +384,26 @@ static int l_upload(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
+// isekur.share(id, {expire = seconds, url = "https://..."}) (API 18): iSekur keeps the dropped file and the webchat serves it to anyone with
+// the link until it expires (1 minute to 30 days). url: the public address of the webchat ("": as the browser last opened it, if that one
+// is public). The link, or nil and why. The plugin decides what may be shared (size, kinds): this only keeps and serves
+static int l_share(lua_State* L) {
+    Core& c = *self(L)->c;
+    std::string id = str_arg(L, 1), base;
+    luaL_checktype(L, 2, LUA_TTABLE);
+    lua_getfield(L, 2, "expire");
+    lua_Integer life = lua_isnumber(L, -1) ? lua_tointeger(L, -1) : 86400;
+    lua_pop(L, 1);
+    lua_getfield(L, 2, "url");
+    if (lua_isstring(L, -1)) base = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    for (auto& j : up_jobs)
+        if (j->id == id) return lua_pushnil(L), lua_pushstring(L, "that file is being sent"), 2;
+    std::string url, why = c.share(id, (time_t)std::max<lua_Integer>(60, std::min<lua_Integer>(life, 30 * 86400)), base, url);
+    if (!why.empty()) return lua_pushnil(L), lua_pushstring(L, why.c_str()), 2;
+    lua_pushstring(L, url.c_str());
+    return 1;
+}
 static void upload_poll(Core& c) {
     auto jobs = up_jobs;
     for (auto& j : jobs) {
@@ -584,5 +604,5 @@ const luaL_Reg plug::api_core[] = {
     {"store_set", l_store_set}, {"store_keys", l_store_keys}, {"active", l_active}, {"date", l_date},
     {"is_chan", l_is_chan}, {"servers", l_servers}, {"channels", l_channels}, {"away", l_away},
     {"attached", l_attached}, {"idle", l_idle}, {"detached_for", l_detached_for}, {"time", l_time},
-    {"me", l_me}, {"nick", l_nick}, {"rank", l_rank}, {"http", l_http}, {"json_decode", l_json_decode}, {"upload", l_upload}, {"embed", l_embed}, {"proxy", l_proxy},
+    {"me", l_me}, {"nick", l_nick}, {"rank", l_rank}, {"http", l_http}, {"json_decode", l_json_decode}, {"upload", l_upload}, {"share", l_share}, {"embed", l_embed}, {"proxy", l_proxy},
     {nullptr, nullptr}};

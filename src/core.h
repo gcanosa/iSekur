@@ -359,7 +359,7 @@ std::string plugin_version(const std::string& lua);  // its "-- version: 1.2" li
 std::string plugin_header(const std::string& lua, const std::string& key);  // "-- key: value" near the top, "" if none
 std::string plugin_sec(const std::string& name, const std::string& scope);  // [plugin.name], [plugin.name@scope]  // auto_away & co. still in [general] or a [server.X]: auto-away is a plugin now
 inline constexpr unsigned long long UPLOAD_MAX = 1ULL << 30;  // a file given to iSekur (webchat upload, /upload): 1 GB
-#define PLUGIN_API 17 // isekur.api: the catalog hides plugins that need a newer one
+#define PLUGIN_API 18 // isekur.api: the catalog hides plugins that need a newer one
 bool plugin_name_ok(const std::string& n);  // letters, digits, _ -
 // what a terminal types when files are dropped on it ("a b" 'a b' a\ b file:///a%20b), as paths; empty unless every word is a regular file
 std::vector<std::string> dropped_paths(const std::string& text);
@@ -697,6 +697,16 @@ struct Core {
     void drops_gc(time_t now);
     std::string upload_dir() const;
     void upload_cmd(Buffer* b, const std::string& args);  // /upload <file>
+    // API 18, isekur.share: a dropped file iSekur serves itself, from the webchat at /f/<token>/<name>, to anyone with the link, until `until`.
+    // Kept in shared/ next to the config (shared/list says what each file is), so a restart doesn't break the links
+    struct Share { std::string token, name, mime; time_t until = 0; unsigned long long size = 0; };
+    std::vector<Share> shares;
+    bool swept = false;  // drops_gc has cleaned uploads/ and read shared/list (once)
+    std::string web_origin;  // the webchat's address as the browser last opened it (https://host[:port]): a share link's default base
+    std::string share(const std::string& id, time_t life, const std::string& base, std::string& url);  // "" and url, else why not
+    const Share* share_find(const std::string& token) const;
+    std::string share_dir() const;
+    void shares_save();
     // a plugin's question (API 16, isekur.choose): items to pick from in a box, in the terminal and the webchat; one at a time, the rest wait.
     // The answer is its `choice` event (index: 1-based, 0: cancelled; text: the field's)
     // input: the label of a one-line text field under the items ("" none), value: what it starts with; its text comes back with the answer
