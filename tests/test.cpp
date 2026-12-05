@@ -4502,6 +4502,14 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 assert(ys->conn.out.empty() && yb->lines.back().text == "Usage: /chgident nick ident");  // a host left out: nothing sent
                 sy.exec(yb, "/sethost my.host");
                 assert(ys->conn.out == "SETHOST my.host\r\n");
+                {  // its 396 answer, labeled for the channel it was typed in: the server tab all the same
+                    std::string lab = ys->labels.empty() ? "" : ys->labels.begin()->first;
+                    Msg rm;
+                    assert(irc_parse((lab.empty() ? "" : "@label=" + lab + " ") + ":srv 396 " + ys->nick + " my.host :is now your displayed host", rm));
+                    size_t st = ys->status->lines.size(), yl = yb->lines.size();
+                    sy.handle(ys, rm);
+                    assert(ys->status->lines.size() == st + 1 && yb->lines.size() == yl && ys->status->lines.back().text.find("is now your displayed host") != std::string::npos);
+                }
                 before = yb->lines.size();
                 sy.handle(ys, hm);
                 assert(yb->lines.size() == before + 1 && yb->lines.back().text == "You changed host to mine@my.host" && yb->lines.back().self &&

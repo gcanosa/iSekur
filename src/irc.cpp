@@ -1736,11 +1736,12 @@ void Core::handle(Server* s, const Msg& m) {
         if (m.params.size() > 2) b = find(s, m.p(1));
         if (cmd == "401" && b && b->type == BT::QUERY && !on_notify(s, b->name)) s->online[s->lower(b->name)] = false;  // not sent again until it's back
         bool motd = cmd == "372" || cmd == "375" || cmd == "376" || cmd == "422";
+        bool host = cmd == "396";  // your displayed host: the server tab, even answering a /sethost typed in a channel (that says "You changed host" itself)
         // status too: the connect burst (even after a /connect typed elsewhere), and away / back unless the
         // label says /away was typed (autoaway sends it, and its /me lines would count as typing)
         bool away = cmd == "305" || cmd == "306";
         bool burst = !s->motd_done && cmd < "300";
-        if (!b) b = motd || ((away || burst) && !label_id) ? s->status : reply_buf();
+        if (!b) b = motd || host || ((away || burst) && !label_id) ? s->status : reply_buf();
         std::string txt;
         size_t from = b->type == BT::CHANNEL && b->name == m.p(1) ? 2 : 1;  // channel is implied
         if ((cmd == "265" || cmd == "266") && m.params.size() > 1) from = m.params.size() - 1;  // the text says the numbers again
