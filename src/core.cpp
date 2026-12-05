@@ -2956,7 +2956,7 @@ void Core::exec(Buffer* b, const std::string& input) {
                 ask_pass(b, "again", [this, b, p1](const std::string& p2) {
                     if (p1 != p2) { print(b, LK::ERROR, "The passwords don't match: it stays as it was, /bnc password to try again"); return; }
                     cfg["bnc"]["password_hash"] = unsaved["bnc"]["password_hash"] = hash_password(p1);  // not /set: it says "/save writes it", saved just below
-                    if (save_section(*this, "bnc", b)) print(b, LK::INFO, "BNC password saved; /bnc restart uses it");
+                    if (save_section(*this, "bnc", b)) print(b, LK::INFO, "BNC password saved: other clients log in with it now");
                 }, true, "BNC password", {"Type it again"});
             }, true, "BNC password", {"The password your other IRC clients log in with"});
         } else print(b, LK::ERROR, "Usage: /bnc [start|stop|restart|status|password]");

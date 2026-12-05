@@ -3282,6 +3282,17 @@ int main() {
         int bad = dial();
         assert(io(bad, "PASS u/t:nope\r\nNICK x\r\nUSER u 0 * :r\r\n", "ERROR").find(" 464 x ") != std::string::npos);
         close(bad);
+        {  // a password changed while it runs (/bnc password, a pasted hash and /reload) counts at the next login, no restart
+            core.cfg["bnc"]["password_hash"] = hash_password("pw2");
+            int old = dial();
+            assert(io(old, "PASS u:pw\r\nNICK x\r\nUSER u 0 * :r\r\n", "ERROR").find(" 464 x ") != std::string::npos);
+            close(old);
+            int p2 = dial();
+            assert(io(p2, "PASS u/nope:pw2\r\nNICK x\r\nUSER u 0 * :r\r\n", " 001 ").find(":isekur 001 x :") != std::string::npos);
+            close(p2);
+            io(-1, "", "~");
+            core.cfg["bnc"]["password_hash"] = hash_password("pw");
+        }
         {  // no such network: logged in with none; *isekur says so and "use" goes to one
             std::string mf = core.cfg_path.substr(0, core.cfg_path.rfind('/') + 1) + "bnc.motd";
             FILE* mp = fopen(mf.c_str(), "w");

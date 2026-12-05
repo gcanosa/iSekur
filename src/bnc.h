@@ -41,7 +41,8 @@ private:
     };
     std::vector<int> lfds;  // one listener per address in [bnc] bind (comma-separated)
     SSL_CTX* ctx = nullptr;
-    std::string user, pass_hash;
+    // [bnc] user and password_hash as the config has them now: /bnc password, /set and /reload count at the next login
+    std::string user() const { return ini_get(c.cfg, "bnc", "user"); }
     std::set<std::string> certfps;  // [bnc] certfp: SHA-256 of the client certificates that log in with SASL EXTERNAL
     bool sasl_on() const { return !certfps.empty(); }  // needs TLS, which certfp requires
     std::vector<std::unique_ptr<Client>> clients;

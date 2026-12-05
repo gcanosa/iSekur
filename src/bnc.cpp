@@ -92,9 +92,7 @@ bool Bnc::start_(std::string& err) {
     if (binds.empty()) binds.push_back("127.0.0.1");
     int port = atoi(ini_get(cfg, "bnc", "port").c_str());
     if (port <= 0 || port > 65535) port = 6698;
-    user = ini_get(cfg, "bnc", "user");
-    pass_hash = ini_get(cfg, "bnc", "password_hash");
-    if (user.empty() || pass_hash.rfind("pbkdf2$", 0) != 0) {
+    if (user().empty() || ini_get(cfg, "bnc", "password_hash").rfind("pbkdf2$", 0) != 0) {
         err = "[bnc] needs user and password_hash: /set bnc.user name, then /bnc password";
         return false;
     }
@@ -162,7 +160,7 @@ bool Bnc::attached() const {
 
 std::vector<std::string> Bnc::status() {
     if (!running()) return {"BNC is stopped (/bnc start)"};
-    std::vector<std::string> out{"BNC on " + url + ", log in as " + user + "/<network>:<password>"};
+    std::vector<std::string> out{"BNC on " + url + ", log in as " + user() + "/<network>:<password>"};
     time_t now = time(nullptr);
     for (auto& cl : clients)
         if (cl->reg) out.push_back("  " + cl->ip + "  " + (cl->net.empty() ? "(no network)" : cl->net) + " as " + cl->nick + ", for " + fmt_dur((long)(now - cl->since)));
@@ -471,7 +469,7 @@ void Bnc::authenticate(Client& cl, const std::string& arg) {
     cl.sasl_wait = false;
     if (certfps.count(cert_fp(cl.conn.ssl))) {
         cl.sasl_ok = true;
-        send(cl, std::string(":") + SRV + " 900 " + me + " " + me + "!" + user + "@" + SRV + " " + user + " :You are now logged in as " + user);
+        send(cl, std::string(":") + SRV + " 900 " + me + " " + me + "!" + user() + "@" + SRV + " " + user() + " :You are now logged in as " + user());
         fail("903", "SASL authentication successful");
         c.print(c.bufs.front().get(), LK::INFO, "BNC SASL EXTERNAL accepted: " + cl.ip);
     } else {
@@ -495,8 +493,9 @@ void Bnc::login(Client& cl) {
     };
     if (f.second > now) { refuse("Too many failed logins, try again in " + fmt_dur((long)(f.second - now))); return; }
     // both checks every time, so the timing doesn't say which was wrong
-    bool user_ok = cl.sasl_ok || (u.size() == user.size() && CRYPTO_memcmp(u.data(), user.data(), u.size()) == 0);  // SASL: it is [bnc] user
-    bool pass_ok = cl.sasl_ok || check_password(pw, pass_hash);  // SASL: the certificate was the check
+    std::string want = user();  // empty (cleared while running): nobody gets in
+    bool user_ok = cl.sasl_ok || (!want.empty() && u.size() == want.size() && CRYPTO_memcmp(u.data(), want.data(), u.size()) == 0);  // SASL: it is [bnc] user
+    bool pass_ok = cl.sasl_ok || check_password(pw, ini_get(c.cfg, "bnc", "password_hash"));  // SASL: the certificate was the check
     if (!user_ok || !pass_ok) {
         if (++f.first >= 5) f.second = now + std::min<time_t>(3600, 60L << std::min(f.first - 5, 6));
         c.print(c.bufs.front().get(), LK::ERROR, "✕ BNC login failed: " + cl.ip + (f.second > now ? ", locked out " + fmt_dur((long)(f.second - now)) : ""));
@@ -543,7 +542,7 @@ void Bnc::control(Client& cl, const std::string& text) {
         Server* s = c.servers.size() > n ? c.servers.back().get() : c.active != was && c.active ? c.active->srv : nullptr;
         if (!s) { tell(cl, "Not added: iSekur's console says why"); return; }
         attach(cl, s, "");
-        tell(cl, s->cfg.name + " added (add -save to keep it), then log in as " + user + "/" + s->cfg.name + ":<password>");
+        tell(cl, s->cfg.name + " added (add -save to keep it), then log in as " + user() + "/" + s->cfg.name + ":<password>");
         c.print(c.bufs.front().get(), LK::INFO, "▶ BNC attached: " + cl.ip + " (" + cl.net + ")");
         return;
     }
@@ -596,7 +595,7 @@ void Bnc::attach(Client& cl, Server* s, const std::string& why) {
         num("005", "NETWORK=iSekur CHANTYPES=# PREFIX=(ov)@+ CASEMAPPING=rfc1459 :are supported by this server");
         if (!motd(cl, "")) num("422", ":No network: /msg *isekur help");
         tell(cl, why + ". Networks: " + nets_of(c));
-        if (!c.servers.empty()) tell(cl, "/msg *isekur use <network> goes to one; next time log in as " + user + "/<network>:<password>");
+        if (!c.servers.empty()) tell(cl, "/msg *isekur use <network> goes to one; next time log in as " + user() + "/<network>:<password>");
         tell(cl, "/msg *isekur server irc.sekurnet.org 6697 -tls -name sekurnet adds a network and connects (help: the rest)");
         return;
     }
