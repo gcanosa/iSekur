@@ -2450,6 +2450,16 @@ int main() {
 
     // /typing: other people's messages get a typed_at, our own and info lines don't
     chb->quiet = false;
+    {  // /statusbar off and on alone: every item (they only printed the usage)
+        core.exec(chb, "/statusbar off");
+        assert(ini_get(core.cfg, "general", "status_info").empty());
+        core.exec(chb, "/statusbar on");
+        assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem load bat");
+        core.exec(chb, "/statusbar cpu off");
+        assert(ini_get(core.cfg, "general", "status_info") == "up mem load bat");
+        core.exec(chb, "/statusbar off");  // back to the default: up only
+        core.exec(chb, "/statusbar up on");
+    }
     core.exec(chb, "/typing on");  // quiet comes on with it...
     assert(chb->quiet && chb->quiet_typing);
     feed(":bob!u@h PRIVMSG #c :hello there");

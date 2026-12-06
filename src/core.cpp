@@ -2907,23 +2907,30 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (argv.empty()) {
             std::string l;
             for (auto& it : items) l += " " + it + (std::find(on.begin(), on.end(), it) != on.end() ? ":on" : ":off");
-            print(b, LK::INFO, "Status bar:" + l + "  (/statusbar item [on|off])");
+            print(b, LK::INFO, "Status bar:" + l + "  (/statusbar item [on|off], /statusbar on|off for all)");
             return;
         }
-        if (std::find(items.begin(), items.end(), argv[0]) == items.end() || (argv.size() > 1 && argv[1] != "on" && argv[1] != "off")) {
-            print(b, LK::ERROR, "Usage: /statusbar [up|cpu|mem|load|bat] [on|off]");
+        bool all = argv.size() == 1 && (argv[0] == "on" || argv[0] == "off");  // /statusbar off: every item
+        if (!all && (std::find(items.begin(), items.end(), argv[0]) == items.end() || (argv.size() > 1 && argv[1] != "on" && argv[1] != "off"))) {
+            print(b, LK::ERROR, "Usage: /statusbar [up|cpu|mem|load|bat] [on|off]  or  /statusbar on|off");
             return;
         }
-        auto it = std::find(on.begin(), on.end(), argv[0]);
-        bool want = argv.size() > 1 ? argv[1] == "on" : it == on.end();
-        if (!want && it != on.end()) on.erase(it);
-        if (want && it == on.end()) on.push_back(argv[0]);
+        bool want = true;
+        if (all) {
+            want = argv[0] == "on";
+            on = want ? items : std::vector<std::string>{};
+        } else {
+            auto it = std::find(on.begin(), on.end(), argv[0]);
+            want = argv.size() > 1 ? argv[1] == "on" : it == on.end();
+            if (!want && it != on.end()) on.erase(it);
+            if (want && it == on.end()) on.push_back(argv[0]);
+        }
         std::string joined;
         for (auto& x : items)  // kept in the order they're drawn
             if (std::find(on.begin(), on.end(), x) != on.end()) joined += (joined.empty() ? "" : " ") + x;
         cfg["general"]["status_info"] = unsaved["general"]["status_info"] = joined;
         dirty = true;
-        print(b, LK::INFO, argv[0] + (want ? " on" : " off") + " in the status bar (/save to keep)");
+        print(b, LK::INFO, (all ? std::string("All items") : argv[0]) + (want ? " on" : " off") + " in the status bar (/save to keep)");
         return;
     }
     if (cmd == "detach") {
