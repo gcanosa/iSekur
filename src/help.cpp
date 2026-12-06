@@ -221,8 +221,9 @@ static const std::vector<CmdInfo> CMDS = {
      {"/reply alice yes, tonight", "/reply bob thanks!"}},
     {"react", "Chat", "emoji [nick]", "React to the last message here",
      "Sends an IRCv3 reaction to the newest message in this tab (or nick's newest). Reactions show as a "
-     "line: \"bob reacted 👍 to your message “…”\". Needs message tags on the server.",
-     {"/react 👍", "/react 😂 alice"}},
+     "line: \"bob reacted 👍 to your message “…”\". Needs message tags on the server. Type :thumbsup or :joy and Tab to get the emoji "
+     "(any message takes :name the same way).",
+     {"/react 👍", "/react 😂 alice", "/react :tada"}},
     {"redact", "Chat", "[reason]", "Delete your last message here",
      "On servers with IRCv3 message redaction, deletes your newest message in this tab for everyone: it "
      "shows as [message deleted]. Ops deleting others' messages show the same way. Your log keeps the message as it was said, "
@@ -866,12 +867,13 @@ static const std::vector<GuidePage> GUIDE = {
         G_HEAD("Talking"),
         "  Type and press " G_KEY("Enter") ". " G_CMD("/me waves") " is an action.",
         "  " G_CMD("/msg ") G_VAL("nick text") " a private message, " G_CMD("/query ") G_VAL("nick") " a private tab.",
-        "  " G_KEY("Tab") " completes nicks, commands and settings.",
+        "  " G_KEY("Tab") " completes nicks, commands and settings; " G_VAL(":smi") " and Tab gives an emoji.",
         "",
         G_HEAD("Answering"),
         "  " G_CMD("/reply ") G_VAL("nick text") "    answers their last message",
         "  " G_CMD("/react ") G_VAL("👍") "           reacts to the last message here",
         "  " G_CMD("/redact") "             takes your last one back (the server must allow it)",
+        "  " G_CMD("/spoiler ") G_VAL("text") "      sends it hidden; click it (webchat) or " G_CMD("/reveal") " it",
     }},
     {"People", {
         G_HEAD("In the nick list"),
