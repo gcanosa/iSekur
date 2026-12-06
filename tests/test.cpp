@@ -121,6 +121,19 @@ struct TuiTest {
             sg.clear(), tui.input = U"/setname New Na", tui.cur = tui.input.size();
             assert(tui.suggest(sg) == -2 && sg.size() == 2 && sg[0].word == "/setname" && sg[1].val == "Old Name" && sg[1].info);
         }
+        {  // ":smi": emoji shortcodes, in a message and in /me's text
+            sg.clear(), tui.input = U"hi :thumbsu", tui.cur = tui.input.size();
+            assert(tui.suggest(sg) == 3 && sg.size() == 1 && sg[0].word == "\xf0\x9f\x91\x8d" && sg[0].val == ":thumbsup:");
+            sg.clear(), tui.input = U":smile:", tui.cur = tui.input.size();
+            assert(tui.suggest(sg) == 0 && sg.size() == 1 && sg[0].val == ":smile:");
+            tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ENTER, 0);
+            assert(tui.input == U"\U0001F604 ");
+            sg.clear(), tui.input = U"/me is :tada", tui.cur = tui.input.size();
+            assert(tui.suggest(sg) == 7 && !sg.empty() && sg[0].val == ":tada:");
+            sg.clear(), tui.input = U"a :) :D :x", tui.cur = tui.input.size();  // smileys and one letter: nothing
+            assert(tui.suggest(sg) == -1);
+            assert(emoji_match(":zzzqqq").empty() && emoji_match(":smi").size() > 1 && emoji_match(":smile:").size() == 1 && emoji_match(":sm:x").empty());
+        }
         tui.input.clear(), tui.cur = 0;
     }
 };
@@ -4204,6 +4217,35 @@ int main() {
         assert(l2 && mirc_strip(l2->text) == "[message deleted: oops]" && !l2->hilight);
         core.exec(vb, "/redact");
         assert(vs().find(" REDACT #v3 m1\r\n") != std::string::npos);
+        {  // the log keeps what was said, and gains who deleted it: a deleted message can't hide abuse from the one who logs
+            std::filesystem::remove_all("build/redtest");
+            core.cfg["general"]["log"] = "on", core.cfg["general"]["log_dir"] = "build/redtest";
+            Line sp{time(nullptr), LK::MSG, "spammer", "buy my stuff"};
+            sp.msgid = "m9";
+            core.add(vb, sp);
+            vf(":carol!c@h REDACT #v3 m9 :spam");
+            assert(core.by_msgid(vb, "m9")->text.find("message deleted by carol: spam") != std::string::npos);
+            std::ifstream in(core.log_path(vb));
+            std::stringstream ss;
+            ss << in.rdbuf();
+            std::string lg = ss.str();
+            assert(lg.find("<spammer> buy my stuff") != std::string::npos && lg.find("-!- carol deleted spammer's message") != std::string::npos &&
+                   lg.find("(spam)") != std::string::npos && lg.find("[message deleted") == std::string::npos);
+            if (vb->log) fclose(vb->log), vb->log = nullptr;
+            core.cfg["general"].erase("log"), core.cfg["general"].erase("log_dir");
+            std::filesystem::remove_all("build/redtest");
+        }
+        {  // /spoiler hides text black on black; /reveal says it again, in a line only you see
+            assert(has_spoiler("\x03" "01,01secret\x03") && has_spoiler("a \x03" "04,4x") && !has_spoiler("\x03" "04,05x") && !has_spoiler("\x03" "04 no") && !has_spoiler("plain"));
+            vs();
+            core.exec(vb, "/spoiler the butler did it");
+            assert(vs().find("PRIVMSG #v3 :\x03" "01,01the butler did it\x03\r\n") != std::string::npos);
+            core.add(vb, Line{time(nullptr), LK::MSG, "carol", "\x03" "01,01it was me\x03 shh"});
+            core.exec(vb, "/reveal");
+            assert(vb->lines.back().kind == LK::INFO && vb->lines.back().nolog && vb->lines.back().text == "Spoiler from carol: it was me shh");
+            core.exec(vb, "/reveal nobody");
+            assert(vb->lines.back().kind == LK::ERROR);
+        }
         // read markers: another client read it all; we tell the server what's on screen, once
         vb->activity = 2, vb->unread = 3;
         vf(":srv MARKREAD #v3 timestamp=2099-01-01T00:00:00.000Z");

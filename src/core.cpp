@@ -1925,6 +1925,21 @@ static std::vector<std::string> chunk(const std::string& t, size_t max) {
     return out;
 }
 
+bool has_spoiler(const std::string& t) {
+    auto num = [&](size_t& j, int& v) {  // up to 2 digits
+        v = 0;
+        size_t n = 0;
+        while (j < t.size() && n < 2 && isdigit((unsigned char)t[j])) v = v * 10 + t[j++] - '0', n++;
+        return n > 0;
+    };
+    for (size_t i = t.find('\x03'); i != std::string::npos; i = t.find('\x03', i + 1)) {
+        size_t j = i + 1;
+        int a, b;
+        if (num(j, a) && j < t.size() && t[j++] == ',' && num(j, b) && a == b) return true;
+    }
+    return false;
+}
+
 void Core::say(Buffer* b, const std::string& text, bool action) {
     Server* s = b->srv;
     if (!s || b->type == BT::STATUS || b->name == "*channels" || b->name == "*snotices" || b->name == "*raw") {  // ours; *status (ZNC) is a real query
@@ -3028,6 +3043,23 @@ void Core::exec(Buffer* b, const std::string& input) {
         return;
     }
     if (cmd == "me") { if (!args.empty()) say(b, args, true); return; }
+    if (cmd == "spoiler") {  // black on black: iSekur's webchat shows it on a click, /reveal here; other clients mostly do the same
+        if (args.empty()) { print(b, LK::ERROR, "Usage: /spoiler text"); return; }
+        say(b, "\x03" "01,01" + args + "\x03");
+        return;
+    }
+    if (cmd == "reveal") {  // the newest spoiler in this tab (from nick), as a line only you see, not logged
+        for (auto it = b->lines.rbegin(); it != b->lines.rend(); ++it)
+            if ((it->kind == LK::MSG || it->kind == LK::ACTION || it->kind == LK::NOTICE) && has_spoiler(it->text) &&
+                (argv.empty() || (s && s->lower(it->nick) == s->lower(argv[0])))) {
+                Line l{time(nullptr), LK::INFO, "", "Spoiler from " + it->nick + ": " + mirc_strip(it->text)};
+                l.nolog = true;
+                add(b, l);
+                return;
+            }
+        print(b, LK::ERROR, argv.empty() ? "No spoiler in this tab" : "No spoiler from " + argv[0] + " in this tab");
+        return;
+    }
     if (cmd == "sv") { say(b, "is using " + ctcp_version(), true); return; }  // send version: the CTCP VERSION text, for all to see
     if (cmd == "autojoin" && !argv.empty() && argv[0] == "snap") {
         // autojoin = the open channel tabs (with their keys), every server or "here"; written now

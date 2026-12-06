@@ -4351,6 +4351,16 @@ void Tui::ask_exit(std::string msg, bool restart) {
 int Tui::suggest(std::vector<Sugg>& out) const {
     std::string s = to_utf8(input.substr(0, cur));
     if (c.asking(c.active)) return -1;  // a password is not a command
+    {  // ":smi": emoji shortcodes, in a message or in the text of /me, /msg, /topic...; Tab or Enter puts the emoji in
+        size_t ew = s.rfind(' ') + 1;
+        std::string w = s.substr(ew);
+        bool text = s.empty() || s[0] != '/' || s.rfind("//", 0) == 0 ||
+                    (ew && std::string(" me say msg notice topic reply react away quit part kick ").find(" " + irc_lower(s.substr(1, s.find(' ') - 1)) + " ") != std::string::npos);
+        if (text && w.size() > 1 && w[0] == ':') {
+            for (auto& [n, e] : emoji_match(w)) out.push_back({e, "  ", ":" + n + ":"});
+            if (!out.empty()) return (int)from_utf8(s.substr(0, ew)).size();
+        }
+    }
     if (s.empty() || s[0] != '/' || s.rfind("//", 0) == 0) return -1;
     size_t sp = s.find(' ');
     auto cmds = [&](const std::string& pfx, bool slash) {

@@ -179,6 +179,14 @@ static const std::vector<CmdInfo> CMDS = {
     {"me", "Chat", "action", "Send an action (/me waves)",
      "Shows as \"* yournick action\" in the channel or query.",
      {"/me waves", "/me is grabbing coffee"}},
+    {"spoiler", "Chat", "text", "Send text that stays hidden until someone clicks it",
+     "Sends text in black on black (mIRC color 01,01), the way most clients hide a spoiler. In iSekur's webchat click it to show it; "
+     "in the terminal it stays a dark block: /reveal prints it in the clear.",
+     {"/spoiler the butler did it"}},
+    {"reveal", "Chat", "[nick]", "Show the newest spoiler here in the clear",
+     "Prints the newest message in this tab that hides text black on black (a /spoiler), or nick's newest, as a line only you see. "
+     "It isn't written to the log.",
+     {"/reveal", "/reveal alice"}},
     {"sv", "Chat", "", "Show off your iSekur version",
      "Sends \"* yournick is using iSekur <version> :: <OS> :: ... :: <website>\" as an action in the channel "
      "or query, the same text a CTCP VERSION reply gives.",
@@ -217,7 +225,8 @@ static const std::vector<CmdInfo> CMDS = {
      {"/react 👍", "/react 😂 alice"}},
     {"redact", "Chat", "[reason]", "Delete your last message here",
      "On servers with IRCv3 message redaction, deletes your newest message in this tab for everyone: it "
-     "shows as [message deleted]. Ops deleting others' messages show the same way.",
+     "shows as [message deleted]. Ops deleting others' messages show the same way. Your log keeps the message as it was said, "
+     "and gets a line saying who deleted it.",
      {"/redact", "/redact wrong channel"}},
     {"notify", "Chat", "[add|del] nick [nick...]", "Be told when a nick comes online or goes",
      "Watches nicks on this tab's network: \"bob is online\" in the server tab (a hilight, so it rings and "

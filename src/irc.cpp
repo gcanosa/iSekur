@@ -1341,6 +1341,8 @@ void Core::handle(Server* s, const Msg& m) {
         Line* l = by_msgid(b, m.p(1));
         if (!l) return;
         bool own = s->lower(l->nick) == s->lower(m.nick);
+        // the log keeps the message as it was said, and now who took it back: a deleted message can't hide abuse from the one who logs it
+        log_line(b, Line{time(nullptr), LK::INFO, "", m.nick + " deleted " + (own ? "their" : l->nick + "'s") + " message " + reply_snippet(l->text) + (m.p(2).empty() ? "" : " (" + m.p(2) + ")")});
         l->text = "\x1d\x03" "14[message deleted" + (own ? std::string() : " by " + m.nick) + (m.p(2).empty() ? "" : ": " + m.p(2)) + "]\x0f";
         l->hilight = false;
         dirty = true, notify(Ev::CLEAR, b);  // the webchat draws the tab again

@@ -470,6 +470,9 @@ struct CmdInfo {
     const char* aliases = "";  // space separated, e.g. "j"
 };
 const std::vector<CmdInfo>& commands();
+// ":smi" completion: shortcode -> emoji, sorted by name (emoji.cpp); the matches for the word typed so far (":smi", or ":smile:" for that one)
+const std::vector<std::pair<const char*, const char*>>& emoji_table();
+std::vector<std::pair<std::string, std::string>> emoji_match(const std::string& word);
 const CmdInfo* find_command(const std::string& name);  // name or alias, no "/"
 bool nick_arg(std::string usage, size_t i, const std::string& first);  // a command's usage: word i takes a nick (first: the 1st word typed)
 
@@ -1026,4 +1029,5 @@ std::string perform_join(const std::vector<std::string>& v);
 bool perform_secret(const std::string& v);  // a line with a password in it (a login, ident, /oper)
 bool umode_adds(const std::string& modes, char m);  // "+i-w+x" adds x
 std::string perform_show(const std::string& v);  // the same with the passwords in it as ********
+bool has_spoiler(const std::string& text);  // some text in a mIRC color on the same color (what /spoiler sends)
 std::string raw_redact(const std::string& line);  // /rawlog: a line with its password or SASL payload blanked

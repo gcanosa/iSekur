@@ -741,6 +741,8 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #sugg div.on { background: var(--tab_active-bg, var(--line)); }
 #sugg div.info { cursor: default; white-space: normal; }  /* a /set key's value and what it is: read, not picked */
 @media (pointer: coarse) { #sugg div { padding: 9px 14px; } }  /* finger-sized rows on phones */
+.spoiler { cursor: pointer; }
+.spoiler.shown { color: var(--fg) !important; background: var(--line) !important; }
 #sugg .w { color: var(--set_key-fg, var(--info-fg, var(--accent))); }
 #sugg .s { color: var(--separator-fg, var(--muted)); }
 #sugg .v { color: var(--set_value-fg, var(--input-fg, var(--fg))); }
@@ -1193,6 +1195,10 @@ function addText(parent, text, st) {
   else if (fg && !bg && chatBg && rgb(fg) && !themeNick(fg)) fg = hexc(readOn([rgb(fg)], chatBg));  // yellow on a light theme: darkened until it reads
   if (fg) span.style.color = fg;
   if (bg) span.style.background = bg;
+  if (fg && fg === bg && !st.rev) {  // text on its own color: a spoiler (/spoiler), shown on a click
+    span.className = "spoiler"; span.title = "Spoiler: click to show";
+    span.onclick = () => span.classList.toggle("shown");
+  }
   if (st.b) span.style.fontWeight = "700";
   if (st.i) span.style.fontStyle = "italic";
   if (st.u) span.style.textDecoration = "underline";
@@ -2078,6 +2084,8 @@ function onMsg(ev) {
     $("#app").style.setProperty("--sa", f + "fr"); $("#app").style.setProperty("--sb", (1 - f) + "fr");
     setSplit(narrow.matches || m.buf < 0 ? null : m.buf);
     $("#app").classList.toggle("flip", split !== null && m.first);
+  } else if (m.t === "emoji") {
+    emojis = m.list; renderSugg();
   } else if (m.t === "cmds") {
     cmds = m.list;
   } else if (m.t === "keys") {
@@ -3933,8 +3941,27 @@ function nickRows(b, word, wide, suffix = "") {
   if (wide && b.type !== "channel") for (const x of bufs.values()) if (x !== b && x.net && x.net === b.net) scan(x);
   return out.slice(0, 40);
 }
+let emojis = null, emojiAsked = false;  // [name, emoji] rows from iSekur, asked for when the first ":xx" is typed
+// the rows [emoji, "  ", ":name:"] for the word typed (":smi", or ":smile:"): names starting with it, then those containing it; like emoji_match() in src/emoji.cpp
+function emojiRows(w) {
+  if (!/^:[a-z0-9_+-]{2,}:?$/.test(w)) return [];
+  if (!emojis) { if (!emojiAsked) emojiAsked = true, send({t: "emoji"}); return []; }
+  const done = w.endsWith(":"), n = w.slice(1, done ? -1 : undefined), a = [], b = [];
+  for (const [k, e] of emojis) {
+    if (done ? k === n : k.startsWith(n)) a.push([e, "  ", ":" + k + ":"]);
+    else if (!done && k.includes(n)) b.push([e, "  ", ":" + k + ":"]);
+  }
+  return a.concat(b).slice(0, 30);
+}
 function suggest(s) {
   if (asking()) return [-1, []];
+  {  // ":smi": emoji shortcodes, in a message or in the text of /me, /msg, /topic...; like the terminal's
+    const ew = s.lastIndexOf(" ") + 1, w = s.slice(ew);
+    if (w.length > 1 && w[0] === ":" && (s[0] !== "/" || s.startsWith("//") || (ew && /^(me|say|msg|notice|topic|reply|react|away|quit|part|kick)$/i.test(s.slice(1, s.indexOf(" ")))))) {
+      const r = emojiRows(w);
+      if (r.length) return [ew, r];
+    }
+  }
   // phones/tablets, a message: the nick being typed (no Tab key there), from 2 letters ("al" is enough for the
   // line's first word, tapped in as "alice: ")
   if (touch && s && s[0] !== "/") {
