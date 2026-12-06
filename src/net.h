@@ -86,6 +86,8 @@ private:
 };
 
 std::string ssl_errstr();
+// a server's certificate chain and private key into ctx: "~/" is the home folder, and a file that can't be read is named in err
+bool load_server_cert(SSL_CTX* ctx, std::string crt, std::string key, const std::string& what, std::string& err);
 // WebSocket framing (RFC 6455). mask: a client's frames are masked (4 random bytes).
 std::string ws_frame(const std::string& payload, int opcode = 1, bool mask = false);
 // decodes one frame from buf; returns bytes consumed, 0 = need more, -1 = bad. from_client: the frame must be masked (we are the

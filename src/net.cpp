@@ -31,6 +31,22 @@ std::string ssl_errstr() {
     return buf;
 }
 
+bool load_server_cert(SSL_CTX* ctx, std::string crt, std::string key, const std::string& what, std::string& err) {
+    if (key.empty()) key = crt;  // one file with both
+    for (std::string* f : {&crt, &key}) {
+        if ((*f)[0] == '~' && f->size() > 1 && (*f)[1] == '/')
+            if (const char* h = getenv("HOME")) *f = h + f->substr(1);
+        if (access(f->c_str(), R_OK)) { err = what + " TLS: " + *f + ": " + strerror(errno); return false; }
+    }
+    if (SSL_CTX_use_certificate_chain_file(ctx, crt.c_str()) != 1 ||
+        SSL_CTX_use_PrivateKey_file(ctx, key.c_str(), SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_check_private_key(ctx) != 1) {
+        err = what + " TLS: " + crt + (key == crt ? "" : " and " + key) + ": " + ssl_errstr();
+        return false;
+    }
+    return true;
+}
+
 static void nonblock(int fd) {
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     fcntl(fd, F_SETFD, FD_CLOEXEC);

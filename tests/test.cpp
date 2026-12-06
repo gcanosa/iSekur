@@ -3273,6 +3273,13 @@ int main() {
         close(rcv);
     }
 
+    {  // [bnc] tls with a cert that isn't there: the error names the file (it was a bare "No such file or directory")
+        core.cfg["bnc"] = {{"bind", "127.0.0.1"}, {"port", "18798"}, {"tls", "on"}, {"cert", "/nonexistent/fullchain.pem"}, {"key", "/nonexistent/privkey.pem"},
+                           {"user", "u"}, {"password_hash", hash_password("pw")}};
+        Bnc nb(core);
+        std::string e;
+        assert(!nb.start(e) && e.find("/nonexistent/fullchain.pem") != std::string::npos && e.find("No such file") != std::string::npos && !nb.running());
+    }
     {  // the BNC: user/network:password, a welcome made from iSekur's state, lines both ways, plain IRC out
         core.cfg["bnc"] = {{"bind", "127.0.0.1"}, {"port", "18797"}, {"tls", "off"}, {"user", "u"}, {"password_hash", hash_password("pw")}};
         std::string nick0 = ts->nick, berr;
