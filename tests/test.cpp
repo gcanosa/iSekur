@@ -133,6 +133,7 @@ struct TuiTest {
             sg.clear(), tui.input = U"a :) :D :x", tui.cur = tui.input.size();  // smileys and one letter: nothing
             assert(tui.suggest(sg) == -1);
             assert(emoji_match(":zzzqqq").empty() && emoji_match(":smi").size() > 1 && emoji_match(":smile:").size() == 1 && emoji_match(":sm:x").empty());
+            assert(emoji_match(":germany:").size() == 1 && emoji_match(":germany:")[0].second == "🇩🇪" && emoji_match(":flag_de:")[0].second == "🇩🇪");  // gemoji only has ":de:"
         }
         tui.input.clear(), tui.cur = 0;
     }
@@ -4785,6 +4786,30 @@ isekur.command("sp", "", function() print(isekur.run({"espeak", "-v", "x"}, "hel
         assert(text == "hello there");
         setenv("PATH", oldpath.c_str(), 1);
         sp.plugins.clear();
+        assert(system(("rm -rf '" + dir + "'").c_str()) == 0);
+    }
+    {  // isekur.sysinfo(): this machine as a table; what the system won't say is left out
+        char d[] = "/tmp/isekur-sysinfo-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = d;
+        Core sc;
+        sc.cfg_path = dir + "/isekur.conf";
+        mkdir_p(dir + "/plugins");
+        FILE* o = fopen((dir + "/plugins/si.lua").c_str(), "w");
+        fputs(R"LUA(
+isekur.command("si", "", function()
+  local s = isekur.sysinfo()
+  local t = s.load or {}
+  print(isekur.api >= 19, type(s.host), type(s.os), type(s.kernel), type(s.arch), s.cores >= 1, s.uptime > 0, #t, t[1] >= 0)
+  print(s.mem_total > 0, s.mem_free > 0 and s.mem_free <= s.mem_total, s.disk_total > 0, s.disk_free <= s.disk_total)
+end)
+)LUA", o), fclose(o);
+        Buffer* ph = sc.open(nullptr, BT::STATUS, "isekur");
+        sc.exec(ph, "/plugin enable si");
+        sc.exec(ph, "/si");
+        assert(ph->lines[ph->lines.size() - 2].text == "true string string string string true true 3 true");
+        assert(ph->lines[ph->lines.size() - 1].text == "true true true true");
+        sc.plugins.clear();
         assert(system(("rm -rf '" + dir + "'").c_str()) == 0);
     }
     {  // the plugin radio (API 12): what it refuses, ffmpeg's MP3 to the sink and a player, mute, direct, stop; isekur.window and its events

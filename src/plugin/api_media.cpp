@@ -1,5 +1,6 @@
-// isekur.* for this machine and sound: what system it is, which programs it has, the speech engines, the webchat's voice, the radio.
+// isekur.* for this machine and sound: what system it is, its facts (sysinfo), which programs it has, the speech engines, the webchat's voice, the radio.
 #include "plugin/internal.h"
+#include "sysinfo.h"
 
 using namespace plug;
 
@@ -8,6 +9,27 @@ static int l_platform(lua_State* L) {
     struct utsname u;
     std::string s = uname(&u) == 0 ? u.sysname : "";
     lua_pushstring(L, to_lower(s).c_str());
+    return 1;
+}
+
+// isekur.sysinfo(): this machine, as a table: host, os, kernel, arch, distro, cpu (model name), cores, uptime (seconds), load = {1, 5, 15 minutes},
+// mem_total and mem_free (bytes), disk_total and disk_free (bytes), battery (0-100). A fact the system won't say is left out
+static int l_sysinfo(lua_State* L) {
+    SysInfo s = sys_info();
+    lua_createtable(L, 0, 16);
+    auto str = [&](const char* k, const std::string& v) { if (!v.empty()) lua_pushstring(L, v.c_str()), lua_setfield(L, -2, k); };
+    auto num = [&](const char* k, long long v) { if (v > 0) lua_pushinteger(L, v), lua_setfield(L, -2, k); };
+    str("host", s.host), str("os", s.os), str("kernel", s.kernel), str("arch", s.arch), str("distro", s.distro), str("cpu", s.cpu);
+    num("cores", s.cores), num("uptime", s.uptime), num("disk_total", (long long)s.disk_total), num("disk_free", (long long)s.disk_free);
+    if (s.load[0] >= 0) {
+        lua_createtable(L, 3, 0);
+        for (int i = 0; i < 3; i++) lua_pushnumber(L, s.load[i]), lua_rawseti(L, -2, i + 1);
+        lua_setfield(L, -2, "load");
+    }
+    unsigned long long avail, total;
+    if (mem_free(avail, total)) num("mem_total", (long long)total), num("mem_free", (long long)avail);
+    int bat = battery_pct();
+    if (bat >= 0) lua_pushinteger(L, bat), lua_setfield(L, -2, "battery");
     return 1;
 }
 
@@ -156,5 +178,5 @@ static int l_radio_mute(lua_State* L) {
 // what the isekur table gets from this file (host.cpp's load registers it)
 const luaL_Reg plug::api_media[] = {
     {"radio", l_radio}, {"radio_mute", l_radio_mute}, {"radio_volume", l_radio_volume},
-    {"platform", l_platform}, {"which", l_which}, {"run", l_run}, {"speak_web", l_speak_web},
+    {"platform", l_platform}, {"sysinfo", l_sysinfo}, {"which", l_which}, {"run", l_run}, {"speak_web", l_speak_web},
     {nullptr, nullptr}};

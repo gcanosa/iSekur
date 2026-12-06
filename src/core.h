@@ -359,7 +359,7 @@ std::string plugin_version(const std::string& lua);  // its "-- version: 1.2" li
 std::string plugin_header(const std::string& lua, const std::string& key);  // "-- key: value" near the top, "" if none
 std::string plugin_sec(const std::string& name, const std::string& scope);  // [plugin.name], [plugin.name@scope]  // auto_away & co. still in [general] or a [server.X]: auto-away is a plugin now
 inline constexpr unsigned long long UPLOAD_MAX = 1ULL << 30;  // a file given to iSekur (webchat upload, /upload): 1 GB
-#define PLUGIN_API 18 // isekur.api: the catalog hides plugins that need a newer one
+#define PLUGIN_API 19// isekur.api: the catalog hides plugins that need a newer one
 bool plugin_name_ok(const std::string& n);  // letters, digits, _ -
 // what a terminal types when files are dropped on it ("a b" 'a b' a\ b file:///a%20b), as paths; empty unless every word is a regular file
 std::vector<std::string> dropped_paths(const std::string& text);

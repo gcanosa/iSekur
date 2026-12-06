@@ -3,7 +3,7 @@
 //   host.cpp       the engine: one sandboxed Lua state per plugin, loading, events, settings
 //   api_core.cpp   isekur.* for chat, settings, the plugin's store, the network (http, embed, proxy) and the state of the client
 //   api_ui.cpp     isekur.* for what is drawn: windows, screensaver, focus view, fold, nick colors, theme, tabs
-//   api_media.cpp  isekur.* for this machine and sound: platform, which, run, speak_web, radio
+//   api_media.cpp  isekur.* for this machine and sound: platform, sysinfo, which, run, speak_web, radio
 //   catalog.cpp    the catalog (install, update, remove), /plugin and what the plugin windows show
 //   radio.cpp      the radio's ffmpeg relay (Core::radio_*)
 //

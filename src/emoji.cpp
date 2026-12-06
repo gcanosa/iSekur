@@ -632,6 +632,7 @@ const std::vector<std::pair<const char*, const char*>>& emoji_table() {
         {"fist_raised", "✊"},
         {"fist_right", "🤜"},
         {"five", "5️⃣"},
+        {"flag_de", "🇩🇪"},  // by hand, the Discord/Slack name
         {"flags", "🎏"},
         {"flamingo", "🦩"},
         {"flashlight", "🔦"},
@@ -694,6 +695,7 @@ const std::vector<std::pair<const char*, const char*>>& emoji_table() {
         {"genie_man", "🧞‍♂️"},
         {"genie_woman", "🧞‍♀️"},
         {"georgia", "🇬🇪"},
+        {"germany", "🇩🇪"},  // not in gemoji (it names the flag "de"); added by hand
         {"ghana", "🇬🇭"},
         {"ghost", "👻"},
         {"gibraltar", "🇬🇮"},

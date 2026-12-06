@@ -1,12 +1,23 @@
-// What /statusbar shows about this machine: CPU, memory, battery. Kept out of
+// What /statusbar and isekur.sysinfo() show about this machine: CPU, memory, battery, uptime, disk. Kept out of
 // core.h's way: macOS's headers define their own Style.
+#include "sysinfo.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <fstream>
+#include <sys/param.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
+#include <sys/types.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+#ifndef __linux__
+#include <sys/sysctl.h>  // glibc 2.32+ and musl don't have it
+#endif
 #ifdef __APPLE__
 #include <mach/mach.h>
-#include <sys/sysctl.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/ps/IOPSKeys.h>
 #include <IOKit/ps/IOPowerSources.h>
@@ -131,4 +142,70 @@ static int battery_read() {
     }
     return -1;
 #endif
+}
+
+// ---- isekur.sysinfo(): the facts that don't move every second -------------------------
+
+#ifdef __linux__
+// the value of "key" in a "key : value" or KEY="value" file; empty when it isn't there
+static std::string file_value(const char* path, const std::string& key, char sep) {
+    std::ifstream f(path);
+    for (std::string l; std::getline(f, l);) {
+        size_t c = l.find(sep);
+        if (c == std::string::npos) continue;
+        std::string k = l.substr(0, c);
+        while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+        if (k != key) continue;
+        std::string v = l.substr(c + 1);
+        v.erase(0, v.find_first_not_of(" \t\""));
+        while (!v.empty() && (v.back() == '"' || v.back() == ' ')) v.pop_back();
+        return v;
+    }
+    return "";
+}
+#endif
+
+SysInfo sys_info() {
+    SysInfo s;
+    char h[256] = "";
+    if (gethostname(h, sizeof h - 1) == 0) s.host = std::string(h).substr(0, std::string(h).find('.'));
+    struct utsname u;
+    if (uname(&u) == 0) s.os = u.sysname, s.kernel = u.release, s.arch = u.machine;
+    s.cores = (int)sysconf(_SC_NPROCESSORS_ONLN);
+    getloadavg(s.load, 3);
+    struct statvfs sv;
+#ifdef __APPLE__
+    const char* disk = "/System/Volumes/Data";  // "/" is the sealed system volume: its size is not what you have to use
+    if (statvfs(disk, &sv) != 0) disk = "/";
+#else
+    const char* disk = "/";
+#endif
+    if (statvfs(disk, &sv) == 0) s.disk_total = (unsigned long long)sv.f_blocks * sv.f_frsize, s.disk_free = (unsigned long long)sv.f_bavail * sv.f_frsize;
+#ifdef __linux__
+    if (std::ifstream f("/proc/uptime"); f) {
+        double up;
+        if (f >> up) s.uptime = (long)up;
+    }
+    s.distro = file_value("/etc/os-release", "PRETTY_NAME", '=');
+    for (const char* k : {"model name", "Hardware", "Model", "cpu model"})
+        if (s.cpu.empty()) s.cpu = file_value("/proc/cpuinfo", k, ':');
+#else
+    struct timeval bt;
+    size_t len = sizeof bt;
+    int mib[2] = {CTL_KERN, KERN_BOOTTIME};
+    if (sysctl(mib, 2, &bt, &len, nullptr, 0) == 0 && bt.tv_sec) s.uptime = (long)(time(nullptr) - bt.tv_sec);
+#ifdef __APPLE__
+    char buf[256];
+    len = sizeof buf;
+    if (sysctlbyname("machdep.cpu.brand_string", buf, &len, nullptr, 0) == 0) s.cpu = buf;
+    len = sizeof buf;
+    if (sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) == 0) s.distro = std::string("macOS ") + buf;
+#else
+    char buf[256];
+    len = sizeof buf;
+    int hw[2] = {CTL_HW, HW_MODEL};
+    if (sysctl(hw, 2, buf, &len, nullptr, 0) == 0) s.cpu = buf;
+#endif
+#endif
+    return s;
 }
