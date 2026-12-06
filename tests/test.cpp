@@ -2993,6 +2993,50 @@ int main() {
         assert(stop_main(sp) == 1);  // nothing running
     }
 #endif
+    {  // [bnc]/[web] bind: one listener per address, IPv6 ones IPv6-only, so these lists bind (and both families answer)
+        auto names = [](const std::vector<int>& v) { std::string o; for (int fd : v) o += (o.empty() ? "" : " ") + sock_name(fd); return o; };
+        auto closeall = [](std::vector<int>& v) { for (int fd : v) close(fd); v.clear(); };
+        auto port_of = [](const std::string& n) { return n.substr(n.rfind(':') + 1); };
+        std::string e;
+        std::vector<int> f = listen_all({"127.0.0.1"}, 0, e);
+        assert(f.size() == 1 && names(f).rfind("127.0.0.1:", 0) == 0);
+        int p = atoi(port_of(names(f)).c_str());
+        closeall(f);
+        f = listen_all({"0.0.0.0", "::"}, p, e);  // the same port: "::" can't take IPv4 too, or this fails
+        bool v6 = !f.empty();
+        if (v6) assert(f.size() == 2 && names(f) == "0.0.0.0:" + std::to_string(p) + " [::]:" + std::to_string(p));
+        closeall(f);
+        if (v6) {  // this machine has IPv6
+            f = listen_all({"::"}, p, e);  // one "::" is IPv4 and IPv6, as ever, as two sockets
+            assert(f.size() == 2 && names(f) == "[::]:" + std::to_string(p) + " 0.0.0.0:" + std::to_string(p));
+            closeall(f);
+            f = listen_all({"::", "0.0.0.0"}, p, e);  // the order doesn't matter
+            assert(f.size() == 2);
+            closeall(f);
+            f = listen_all({"127.0.0.1", "::1"}, p, e);
+            assert(f.size() == 2 && names(f) == "127.0.0.1:" + std::to_string(p) + " [::1]:" + std::to_string(p));
+            closeall(f);
+            f = listen_all({""}, p, e);  // every address, both families (it was only the first one)
+            assert(f.size() == 2);
+            closeall(f);
+            f = listen_all({"localhost"}, p, e);  // a name: each address it has
+            addrinfo hs{}, *lh = nullptr;
+            hs.ai_socktype = SOCK_STREAM;
+            size_t n = 0;
+            if (getaddrinfo("localhost", nullptr, &hs, &lh) == 0) { for (addrinfo* x = lh; x; x = x->ai_next) n++; freeaddrinfo(lh); }
+            assert(f.size() == n && n > 0);
+            closeall(f);
+            std::vector<int> held = listen_all({"::1"}, p, e);  // one listed address busy: nothing stays open, the error names it
+            assert(held.size() == 1);
+            f = listen_all({"127.0.0.1", "::1"}, p, e);
+            assert(f.empty() && e.rfind("::1:" + std::to_string(p) + ": ", 0) == 0);
+            std::vector<int> again = listen_all({"127.0.0.1"}, p, e);  // and the 127.0.0.1 it opened first was closed again
+            assert(again.size() == 1);
+            closeall(again), closeall(held);
+        }
+        f = listen_all({"192.0.2.1"}, p, e);  // not an address of this machine
+        assert(f.empty() && e.rfind("192.0.2.1:" + std::to_string(p) + ": ", 0) == 0);
+    }
     {  // the command line's servers: irc://host[:port]/#chan,chan, ircs:// (TLS), host:port, [::1]:6697
         IrcTarget t;
         assert(parse_irc_target("irc://irc.sekurnet.org/#iSekur", t) && t.host == "irc.sekurnet.org" && t.port.empty() && !t.tls && t.chans == std::vector<std::string>{"#iSekur"});

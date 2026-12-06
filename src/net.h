@@ -97,6 +97,9 @@ long ws_parse(const std::string& buf, int& opcode, std::string& payload, bool* f
 // false: not that, or a path with spaces or control characters
 bool ws_url(const std::string& url, std::string& host, int& port, std::string& path, bool& tls);
 int listen_tcp(const std::string& bind, int port, std::string& err);
+// [bnc]/[web] bind: a listener for each address the entries stand for (see net.cpp); empty: why in err
+std::vector<int> listen_all(const std::vector<std::string>& binds, int port, std::string& err);
+std::string sock_name(int fd);  // "127.0.0.1:6698", "[::1]:6698"
 // blocking, for a thread, both on fetch_once's verified TLS and 10s connect / 15s read timeouts; for iSekur's own fixed hosts, so
 // without the private-address guard https_fetch has. The headers of GET https://host/path (a release's Location), "" on any failure
 std::string https_head(const std::string& host, const std::string& path);

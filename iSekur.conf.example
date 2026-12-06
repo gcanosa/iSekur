@@ -255,7 +255,7 @@ autoconnect = false
 # with --web; /web stop turns it off. --daemon always starts it.
 [web]
 autostart     = off
-bind          = 127.0.0.1    ; 0.0.0.0 or :: for every address, or several: 127.0.0.1, ::1
+bind          = 127.0.0.1    ; 0.0.0.0 (IPv4) or :: (IPv6 and IPv4) for every address, a name for each of its addresses, or several: 127.0.0.1, ::1
 port          = 8443         ; empty or 0: 8443
 user          =              ; the login name, with password_hash
 password_hash =              ; run: isekur --hash-password
@@ -274,7 +274,7 @@ tls           = auto         ; auto: HTTPS unless bound to localhost; true: HTTP
 # A bnc.motd file next to this config is the clients' MOTD (read at each login).
 [bnc]
 autostart     = off
-bind          = 127.0.0.1    ; 0.0.0.0 or :: for every address, or several: 127.0.0.1, ::1
+bind          = 127.0.0.1    ; 0.0.0.0 (IPv4) or :: (IPv6 and IPv4) for every address, a name for each of its addresses, or several: 127.0.0.1, ::1
 port          = 6698         ; empty or 0: 6698
 tls           = on           ; off: plain IRC (keep that to 127.0.0.1)
 user          =              ; the login name, with password_hash

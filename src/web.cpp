@@ -355,18 +355,9 @@ bool Web::start_(std::string& err) {
     sessions_path = base == "isekur.conf" ? c.cfg_path.substr(0, c.cfg_path.rfind('/') + 1) + "web.sessions" : cfg_side(c.cfg_path, "web.sessions");
     load_sessions();
     url.clear();
-    for (auto& bind : binds) {
-        int fd = listen_tcp(bind, port, err);
-        if (fd < 0) {
-            err = "web listen " + bind + ":" + std::to_string(port) + ": " + err;
-            for (int o : lfds) close(o);
-            lfds.clear(), url.clear();
-            return false;
-        }
-        lfds.push_back(fd);
-        url += (url.empty() ? "" : " and ") + std::string(secure ? "https://" : "http://") + (bind.find(':') != std::string::npos ? "[" + bind + "]" : bind) +
-               ":" + std::to_string(port) + "/";
-    }
+    lfds = listen_all(binds, port, err);
+    if (lfds.empty()) { err = "web listen " + err; return false; }
+    for (int fd : lfds) url += (url.empty() ? "" : " and ") + std::string(secure ? "https://" : "http://") + sock_name(fd) + "/";
     return true;
 }
 

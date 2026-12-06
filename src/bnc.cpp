@@ -134,17 +134,12 @@ bool Bnc::start_(std::string& err) {
     }
     url.clear();
     std::string open_air;  // the addresses that are no loopback
-    for (auto& bind : binds) {
-        int fd = listen_tcp(bind, port, err);
-        if (fd < 0) {
-            err = "BNC listen " + bind + ":" + std::to_string(port) + ": " + err;
-            for (int o : lfds) close(o);
-            lfds.clear(), url.clear();
-            return false;
-        }
-        lfds.push_back(fd);
-        url += (url.empty() ? "" : " and ") + std::string(tls ? "ircs://" : "irc://") + (bind.find(':') != std::string::npos ? "[" + bind + "]" : bind) + ":" + std::to_string(port);
-        if (bind != "127.0.0.1" && bind != "::1" && bind != "localhost") open_air += (open_air.empty() ? "" : ", ") + bind;
+    lfds = listen_all(binds, port, err);
+    if (lfds.empty()) { err = "BNC listen " + err; return false; }
+    for (int fd : lfds) {
+        std::string n = sock_name(fd);
+        url += (url.empty() ? "" : " and ") + std::string(tls ? "ircs://" : "irc://") + n;
+        if (n.rfind("127.", 0) && n.rfind("[::1]:", 0)) open_air += (open_air.empty() ? "" : ", ") + n.substr(0, n.rfind(':'));
     }
     if (!tls && !open_air.empty()) c.print(c.bufs.front().get(), LK::ERROR, "BNC without TLS on " + open_air + ": the password goes over the network in clear");
     return true;

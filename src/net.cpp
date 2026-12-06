@@ -825,29 +825,91 @@ void Conn::close() {
     ws_st = wsfrag_op = 0, ws_bin = false, wsin.clear(), wsout.clear(), wsfrag.clear();
 }
 
+static int listen_ai(const addrinfo* ai, bool v6only, std::string& err) {
+    int fd = socket(ai->ai_family, SOCK_STREAM, 0);
+    if (fd < 0) { err = strerror(errno); return -1; }
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    if (ai->ai_family == AF_INET6) {
+        int v = v6only;
+        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v, sizeof v);
+    }
+    if (::bind(fd, ai->ai_addr, ai->ai_addrlen) || listen(fd, 16)) {
+        err = strerror(errno);
+        ::close(fd);
+        return -1;
+    }
+    nonblock(fd);
+    return fd;
+}
+
+// One address, "::" taking IPv4 too where the system lets it (DCC's offer: one socket, any family)
 int listen_tcp(const std::string& bind, int port, std::string& err) {
     addrinfo hints{}, *res = nullptr;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE;
-    int r = getaddrinfo(bind.empty() ? nullptr : bind.c_str(), std::to_string(port).c_str(),
-                        &hints, &res);
+    int r = getaddrinfo(bind.empty() ? nullptr : bind.c_str(), std::to_string(port).c_str(), &hints, &res);
     if (r) { err = gai_strerror(r); return -1; }
-    int fd = socket(res->ai_family, SOCK_STREAM, 0);
-    if (fd < 0) { err = strerror(errno); freeaddrinfo(res); return -1; }
-    int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-    // "::" takes IPv4 too (BSD/macOS default to v6 only, Linux doesn't)
-    int zero = 0;
-    if (res->ai_family == AF_INET6) setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof zero);
-    if (::bind(fd, res->ai_addr, res->ai_addrlen) || listen(fd, 16)) {
-        err = strerror(errno);
-        ::close(fd);
-        freeaddrinfo(res);
-        return -1;
-    }
+    int fd = listen_ai(res, false, err);
     freeaddrinfo(res);
-    nonblock(fd);
     return fd;
+}
+
+std::string sock_name(int fd) {
+    sockaddr_storage ss;
+    socklen_t l = sizeof ss;
+    char h[NI_MAXHOST] = "", p[NI_MAXSERV] = "";
+    if (getsockname(fd, (sockaddr*)&ss, &l) || getnameinfo((sockaddr*)&ss, l, h, sizeof h, p, sizeof p, NI_NUMERICHOST | NI_NUMERICSERV)) return "";
+    return (strchr(h, ':') ? "[" + std::string(h) + "]:" : std::string(h) + ":") + p;
+}
+
+// [bnc]/[web] bind: one listener per address, none of them dual-stack, so "127.0.0.1, ::1" and "0.0.0.0, ::" both work
+// on every system. "" or "*" is every address (0.0.0.0 and ::), "::" gets 0.0.0.0 with it (as before, unless it's
+// listed too), a name is every address it resolves to. An address listed by itself has to bind; a name, a wildcard
+// and the IPv4 that comes with "::" only need one of theirs to (no IPv6 or no IPv4 on this machine is no error)
+std::vector<int> listen_all(const std::vector<std::string>& binds, int port, std::string& err) {
+    struct Try { std::string host; bool need; };
+    std::vector<std::vector<Try>> groups;
+    for (auto& b : binds) {
+        addrinfo hints{}, *num = nullptr;
+        hints.ai_flags = AI_NUMERICHOST;
+        bool numeric = !b.empty() && b != "*" && getaddrinfo(b.c_str(), nullptr, &hints, &num) == 0;
+        if (num) freeaddrinfo(num);
+        if (b.empty() || b == "*") groups.push_back({{"0.0.0.0", false}, {"::", false}});
+        else if (b == "::" && std::find(binds.begin(), binds.end(), "0.0.0.0") == binds.end()) groups.push_back({{"::", true}, {"0.0.0.0", false}});
+        else groups.push_back({{b, numeric}});
+    }
+    std::vector<int> fds;
+    auto fail = [&](const std::string& host, const std::string& why) {
+        for (int o : fds) ::close(o);
+        fds.clear();
+        err = host + ":" + std::to_string(port) + ": " + why;
+        return fds;
+    };
+    for (auto& g : groups) {
+        size_t had = fds.size();
+        std::string last, lasthost;
+        for (auto& t : g) {
+            addrinfo hints{}, *res = nullptr;
+            hints.ai_socktype = SOCK_STREAM;
+            hints.ai_flags = AI_PASSIVE;
+            int r = getaddrinfo(t.host.c_str(), std::to_string(port).c_str(), &hints, &res);
+            if (r) {
+                if (t.need) return fail(t.host, gai_strerror(r));
+                last = gai_strerror(r), lasthost = t.host;
+                continue;
+            }
+            for (addrinfo* a = res; a; a = a->ai_next) {
+                int fd = listen_ai(a, true, last);
+                if (fd >= 0) fds.push_back(fd);
+                else if (t.need) { freeaddrinfo(res); return fail(t.host, last); }
+                else lasthost = t.host;
+            }
+            freeaddrinfo(res);
+        }
+        if (fds.size() == had) return fail(lasthost, last);
+    }
+    return fds;
 }
 
 // ---- proxies ------------------------------------------------------------------------------
