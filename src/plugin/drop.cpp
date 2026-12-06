@@ -3,6 +3,8 @@
 #include "internal.h"
 #include <openssl/rand.h>
 #include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
 using namespace plug;
 
