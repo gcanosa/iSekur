@@ -1252,8 +1252,10 @@ function mirc(parent, s) {
 // only http(s) URLs. Pictures and players load from their own site, in the browser; players only once played
 const okUrl = u => typeof u === "string" && /^https?:\/\/[^\s]+$/i.test(u);
 function stick(node) {  // a picture that loads under the newest line keeps the chat at the bottom
+  // pin_: the pane was at the bottom before the pictures grew it. Several pictures that load in one frame
+  // (a tab switch) grow it by more than this one picture, so the distance test alone left it short of the end
   const box = node.closest("#msgs, #msgs2");
-  if (box && box.scrollHeight - box.scrollTop - box.clientHeight < node.offsetHeight + 60) box.scrollTop = box.scrollHeight;
+  if (box && (box.pin_ || box.scrollHeight - box.scrollTop - box.clientHeight < node.offsetHeight + 60)) box.scrollTop = box.scrollHeight;
 }
 function embedsEl(list) {
   const box = el("div", "em"), a = (url, cls) => { const x = el("a", cls); x.href = url; x.target = "_blank"; x.rel = "noopener noreferrer"; return x; };
