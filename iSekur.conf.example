@@ -27,7 +27,7 @@ nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 1
 
 # Right of the status bar: up (iSekur's uptime), cpu (this machine's CPU %),
 # mem (memory free/total), load (load average), bat (battery, laptops only).
-# Or /statusbar cpu on and /save.
+# Space-separated, none for nothing. Or /statusbar up mem and /save.
 status_info = up
 # When cpu and mem catch the eye: "min avg max" percents (memory: % in use).
 # At min the value turns yellow, at avg orange, at max red.

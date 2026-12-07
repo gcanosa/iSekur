@@ -234,16 +234,17 @@ static const std::vector<CmdInfo> CMDS = {
      "goes to window 1) and \"bob went offline\". It uses MONITOR, or ISON once a minute on servers "
      "without it. Alone it lists them, online first. add / del write the network's notify setting at once.",
      {"/notify", "/notify add alice bob", "/notify del bob"}},
-    {"statusbar", "Chat", "[up|cpu|mem|load|bat] [on|off]", "Show uptime, CPU, memory, load or battery in the status bar",
-     "Right of the status bar (under the nick list): up = how long iSekur has run, cpu = this "
+    {"statusbar", "Chat", "[on|off] | item... [on|off]", "Show uptime, CPU, memory, load or battery in the status bar",
+     "Right of the status bar (under the nick list). The items: up = how long iSekur has run, cpu = this "
      "machine's CPU use, mem = memory free/total, load = load average (1, 5, 15 min), bat = battery as 3 bars (green, yellow, orange, red "
-     "below 15%) and its %, only on machines that have one. An item "
-     "alone toggles it, on or off alone sets them all, /statusbar alone lists them. Kept until restart; /save writes it to "
-     "status_info in the config. cpu and mem turn yellow, orange and red as they pass "
+     "below 15%) and its %, only on machines that have one. "
+     "/statusbar alone lists what is on. /statusbar on or off: every item. /statusbar up mem: just those items, the rest off. "
+     "/statusbar cpu on or /statusbar cpu bat off: add or remove items, keeping the others. "
+     "Kept until restart; /save writes it to status_info in the config (none = nothing). cpu and mem turn yellow, orange and red as they pass "
      "cpu_levels (default 50 75 90) and mem_levels (memory in use, default 70 85 95): "
      "/set cpu_levels 60 80 95. The theme sets the colors: status_info, status_ok, status_warn, "
      "status_high, status_crit and status_bat. What doesn't fit is left out from the end.",
-     {"/statusbar cpu", "/statusbar bat on", "/statusbar up off", "/statusbar off"}},
+     {"/statusbar", "/statusbar up mem", "/statusbar cpu on", "/statusbar bat off", "/statusbar off"}},
     {"ctcp", "Chat", "target VERSION|TIME|PING", "Send a CTCP request",
      "PING shows the round trip time when the reply arrives.",
      {"/ctcp alice VERSION", "/ctcp alice PING"}},

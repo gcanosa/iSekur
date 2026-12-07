@@ -2916,36 +2916,36 @@ void Core::exec(Buffer* b, const std::string& input) {
             print(b, LK::INFO, b->name + (on ? " muted: no hilights or alerts from it (saved)" : " unmuted: hilights and alerts are back (saved)"));
         return;
     }
-    if (cmd == "statusbar") {  // /statusbar [item [on|off]]: what status_info shows right of the status bar
+    if (cmd == "statusbar") {  // /statusbar [on|off] | item... [on|off]: what status_info shows right of the status bar
         static const std::vector<std::string> items = {"up", "cpu", "mem", "load", "bat"};
+        auto has = [](const std::vector<std::string>& v, const std::string& x) { return std::find(v.begin(), v.end(), x) != v.end(); };
         auto on = split(opt(nullptr, "status_info", "up"), ' ');
+        const char* usage = "Usage: /statusbar on|off (all items), /statusbar up mem (show just these), /statusbar cpu on|off (add or remove). Items: up cpu mem load bat";
         if (argv.empty()) {
             std::string l;
-            for (auto& it : items) l += " " + it + (std::find(on.begin(), on.end(), it) != on.end() ? ":on" : ":off");
-            print(b, LK::INFO, "Status bar:" + l + "  (/statusbar item [on|off], /statusbar on|off for all)");
+            for (auto& it : items) l += " " + it + (has(on, it) ? ":on" : ":off");
+            print(b, LK::INFO, "Status bar:" + l);
+            print(b, LK::INFO, usage + 7);
             return;
         }
-        bool all = argv.size() == 1 && (argv[0] == "on" || argv[0] == "off");  // /statusbar off: every item
-        if (!all && (std::find(items.begin(), items.end(), argv[0]) == items.end() || (argv.size() > 1 && argv[1] != "on" && argv[1] != "off"))) {
-            print(b, LK::ERROR, "Usage: /statusbar [up|cpu|mem|load|bat] [on|off]  or  /statusbar on|off");
-            return;
-        }
-        bool want = true;
-        if (all) {
-            want = argv[0] == "on";
-            on = want ? items : std::vector<std::string>{};
-        } else {
-            auto it = std::find(on.begin(), on.end(), argv[0]);
-            want = argv.size() > 1 ? argv[1] == "on" : it == on.end();
-            if (!want && it != on.end()) on.erase(it);
-            if (want && it == on.end()) on.push_back(argv[0]);
+        std::vector<std::string> args_(argv.begin(), argv.end());
+        std::string sw;  // a trailing on|off
+        if (args_.back() == "on" || args_.back() == "off") sw = args_.back(), args_.pop_back();
+        for (auto& x : args_)
+            if (!has(items, x)) { print(b, LK::ERROR, "No status bar item \"" + x + "\". " + usage); return; }
+        if (args_.empty()) on = sw == "on" ? items : std::vector<std::string>{};  // /statusbar on|off: every item
+        else if (sw.empty()) on = args_;                                          // /statusbar up mem: just these
+        else for (auto& x : args_) {                                             // /statusbar cpu mem on|off
+            if (sw == "on" && !has(on, x)) on.push_back(x);
+            if (sw == "off") on.erase(std::remove(on.begin(), on.end(), x), on.end());
         }
         std::string joined;
         for (auto& x : items)  // kept in the order they're drawn
-            if (std::find(on.begin(), on.end(), x) != on.end()) joined += (joined.empty() ? "" : " ") + x;
-        cfg["general"]["status_info"] = unsaved["general"]["status_info"] = joined;
+            if (has(on, x)) joined += (joined.empty() ? "" : " ") + x;
+        // "none", not empty: an empty key reads as unset, which brought the default (up) back
+        cfg["general"]["status_info"] = unsaved["general"]["status_info"] = joined.empty() ? "none" : joined;
         dirty = true;
-        print(b, LK::INFO, (all ? std::string("All items") : argv[0]) + (want ? " on" : " off") + " in the status bar (/save to keep)");
+        print(b, LK::INFO, "Status bar: " + (joined.empty() ? std::string("nothing") : joined) + " (/save to keep)");
         return;
     }
     if (cmd == "detach") {

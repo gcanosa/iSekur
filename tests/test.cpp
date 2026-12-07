@@ -2465,14 +2465,20 @@ int main() {
     // /typing: other people's messages get a typed_at, our own and info lines don't
     chb->quiet = false;
     {  // /statusbar off and on alone: every item (they only printed the usage)
-        core.exec(chb, "/statusbar off");
-        assert(ini_get(core.cfg, "general", "status_info").empty());
+        core.exec(chb, "/statusbar off");  // "none": an empty value read back as the default, up
+        assert(ini_get(core.cfg, "general", "status_info") == "none" && core.opt(nullptr, "status_info", "up") == "none");
         core.exec(chb, "/statusbar on");
         assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem load bat");
         core.exec(chb, "/statusbar cpu off");
         assert(ini_get(core.cfg, "general", "status_info") == "up mem load bat");
-        core.exec(chb, "/statusbar off");  // back to the default: up only
-        core.exec(chb, "/statusbar up on");
+        core.exec(chb, "/statusbar mem up");  // several items: just these, in drawing order
+        assert(ini_get(core.cfg, "general", "status_info") == "up mem");
+        core.exec(chb, "/statusbar cpu bat on");
+        assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem bat");
+        core.exec(chb, "/statusbar up nope");  // a bad item changes nothing
+        assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem bat");
+        core.exec(chb, "/statusbar up");  // back to the default
+        assert(ini_get(core.cfg, "general", "status_info") == "up");
     }
     core.exec(chb, "/typing on");  // quiet comes on with it...
     assert(chb->quiet && chb->quiet_typing);
