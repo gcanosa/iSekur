@@ -79,6 +79,9 @@ struct TuiTest {
         ctrl_b(), tui.key(0, 0, 'd');
         assert(core.detach_req);
         core.locked = false, core.detach_req = false;
+        assert(bound("M-u", "toggle_tabs") && tui.tabbar);  // Alt+U hides the tab list and shows it again
+        tui.key(TB_MOD_ALT, 0, 'u'), assert(!tui.tabbar);
+        tui.key(TB_MOD_ALT, 0, 'u'), assert(tui.tabbar);
         // a single key and a combo starting with it can't both stay
         assert(run("/keys set toggle_topic C-b") && disk("detach") == "" && bound("C-b", "toggle_topic") && bound("M-d", "detach"));
         assert(run("/keys set detach C-b>d") && disk("toggle_topic") == "");
@@ -2183,7 +2186,7 @@ int main() {
     core.open(ts, BT::CHANNEL, "#open");
     ts->cfg.nickserv_pass = "pw";
     feed(":srv 001 me :Welcome");  // CAP never answered: no CAP END to pass upstream (psyBNC)
-    assert(ts->cap_done && sent() == "PRIVMSG NickServ :IDENTIFY pw\r\nJOIN #c\r\nJOIN #K s3cret\r\nJOIN #open\r\n");
+    assert(ts->cap_done && sent() == "PRIVMSG NickServ :IDENTIFY pw\r\nJOIN #K,#c,#open s3cret\r\n");
     ts->sasl_ok = true;
     feed(":srv 001 me :Welcome");
     assert(sent().find("NickServ") == std::string::npos);
@@ -2211,13 +2214,27 @@ int main() {
         feed(":me!u@h PRIVMSG x@channels.undernet.org :login me pw");  // its echo: masked, in the server tab, no query
         assert(!core.find(ts, "x@channels.undernet.org") && ts->status->lines.back().text == "login me ********");
         feed(":srv 396 me hidden.users.undernet.org :is now your hidden host");
-        assert(!ts->join_hold && sent().rfind("JOIN #c\r\n", 0) == 0);
+        assert(!ts->join_hold && sent().rfind("JOIN #K,#c,", 0) == 0);
         feed(":srv 001 me :Welcome"), sent();  // no 396: joined 10s on
         core.tick(time(nullptr) + 11);
-        assert(!ts->join_hold && sent().find("JOIN #c\r\n") != std::string::npos);
+        assert(!ts->join_hold && sent().find("JOIN #K,#c,") != std::string::npos);
         ts->cfg.join_wait = false;
         feed(":srv 001 me :Welcome");
-        assert(!ts->join_hold && sent().find("JOIN #c\r\n") != std::string::npos);
+        assert(!ts->join_hold && sent().find("JOIN #K,#c,") != std::string::npos);
+        {  // many channels: comma-joined JOINs (one flood token each), keyed channels first so the keys line up
+            auto aj = ts->cfg.autojoin;
+            ts->cfg.autojoin = {"#a", "#k1 key1", "#b"};
+            for (int i = 0; i < 60; i++) ts->cfg.autojoin.push_back("#chan-" + std::to_string(i));
+            ts->cfg.autojoin.push_back("#k2 key2");
+            feed(":srv 001 me :Welcome");
+            std::string o = sent();
+            assert(o.find("JOIN #k1,#k2,#a,#b,#chan-0,") != std::string::npos && o.find(",#chan-59,#c,#open\r\n") != std::string::npos);
+            size_t joins = 0;
+            for (auto& l : split(o, '\n'))
+                if (l.rfind("JOIN ", 0) == 0) joins++, assert(l.size() < 450);
+            assert(joins >= 2 && joins <= 3 && o.find(" key1,key2\r\n") != std::string::npos);
+            ts->cfg.autojoin = aj, ts->chan_keys.clear();
+        }
         {  // the private chats still open ask the server for what came in meanwhile, after the JOINs
             int fl = ts->flood_ms;
             ts->flood_ms = 0, ts->caps.insert("draft/chathistory");
@@ -2227,7 +2244,7 @@ int main() {
             Buffer* qs = core.open(ts, BT::QUERY, "*snotices");
             sent(), feed(":srv 001 me :Welcome");
             std::string o2 = sent();
-            assert(o2.find("JOIN #c\r\n") < o2.find("CHATHISTORY AFTER Pal timestamp=1970-01-01T00:16:40.000Z 100\r\n"));
+            assert(o2.find("JOIN #K,#c,") < o2.find("CHATHISTORY AFTER Pal timestamp=1970-01-01T00:16:40.000Z 100\r\n"));
             assert(o2.find("CHATHISTORY LATEST Bud * 100\r\n") != std::string::npos && o2.find("*snotices") == std::string::npos);
             core.cfg["general"]["history_fetch"] = "0";
             feed(":srv 001 me :Welcome");
@@ -2545,8 +2562,17 @@ int main() {
         assert(!core.find(ts, "#offc")->quiet && !core.find(ts, "#offc")->smart);
         for (const char* c : {"#smartc", "#allc", "#offc"}) core.close(core.find(ts, c));
     }
+    {  // 333 after the topic: who set it and when
+        feed(":me!u@h JOIN #tw");
+        feed(":srv 333 me #tw alice!al@example.org 1600000000");
+        Buffer* tw = core.find(ts, "#tw");
+        assert(tw->lines.back().text.rfind("Topic set by alice (al@example.org) on 2020-09-", 0) == 0);
+        feed(":srv 333 me #tw bob 0");
+        assert(tw->lines.back().text == "Topic set by bob");
+        core.close(tw);
+    }
     int flood_was = ts->flood_ms;  // the next blocks read what went out: no flood limit, and nothing left in the queue
-    ts->flood_ms = 0, ts->sendq.clear();
+    ts->flood_ms = 0, ts->sendq.clear(), ts->bulkq.clear();
     {  // /cycle: part and join again, with the key we know
         sent();
         core.exec(chb, "/cycle off for a bit");
@@ -2615,7 +2641,21 @@ int main() {
         assert(sent().find("AWAY") == std::string::npos && !ts->pre_away);
         core.set_attached(true), ts->state = SS::CONNECTED, ts->cap_done = true, ts->caps.erase("draft/pre-away"), sent();
     }
-    ts->flood_ms = flood_was, ts->tokens = ts->flood_burst, ts->tokens_at = now_ms(), ts->sendq.clear(), sent();  // as the next tests found it
+    ts->flood_ms = flood_was, ts->tokens = ts->flood_burst, ts->tokens_at = now_ms(), ts->sendq.clear(), ts->bulkq.clear(), sent();  // as the next tests found it
+    {  // a typed line goes before the automatic sync still queued (a reconnect's MODE/WHO/CHATHISTORY per channel)
+        ts->tokens = 0, ts->tokens_at = now_ms();
+        for (int i = 0; i < 20; i++) ts->send("WHO #bulk" + std::to_string(i), true);
+        ts->send("PRIVMSG #x :hi");
+        assert(sent().empty() && ts->sendq.size() == 1 && ts->bulkq.size() == 20);
+        ts->drain(now_ms() + ts->flood_ms);
+        std::string o = sent();
+        assert(o.rfind("PRIVMSG #x :hi", 0) == 0 && o.find("WHO") == std::string::npos && ts->bulkq.size() == 20);
+        ts->drain(now_ms() + 3 * ts->flood_ms);  // 2 tokens: one WHO, one kept for typing
+        assert(sent() == "WHO #bulk0\r\n" && ts->bulkq.size() == 19 && ts->tokens >= 1);
+        ts->tokens_at = now_ms(), ts->send("PRIVMSG #x :now");  // goes at once on the kept token
+        assert(sent() == "PRIVMSG #x :now\r\n");
+        ts->tokens = ts->flood_burst, ts->tokens_at = now_ms(), ts->bulkq.clear(), sent();
+    }
 
     // /set takes only keys iSekur reads, in the section that reads them; [plugin.*] are the plugins'
     for (const char* bad : {"/set gera asdasd", "/set cpu off", "/set host x", "/set server.t.theme x", "/set web.nope 1", "/set keys.nope C-x", "/set foo.bar 1"}) {

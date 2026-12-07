@@ -3031,7 +3031,7 @@ const KEY_GROUPS = [
   ["Tabs", [["next_tab", "next tab"], ["prev_tab", "previous tab"], ["next_active", "the busiest tab"], ["mark_all_read", "mark every tab read"], ["next_server", "next server or console tab"], ["prev_server", "previous server or console tab"],
             ["find_tab", "find a tab by name"], ["other_pane", "the other /split pane"], ["close_tab", "close the tab"]]],
   ["View", [["scroll_up", "scroll up half a page"], ["scroll_down", "scroll down half a page"], ["toggle_nicklist", "show or hide the nick list"],
-            ["toggle_topic", "show or hide the topic bar"], ["copy_input", "copy the line"], ["keys", "this list"]]],
+            ["toggle_topic", "show or hide the topic bar"], ["toggle_tabs", "show or hide the tab list"], ["copy_input", "copy the line"], ["keys", "this list"]]],
   ["Session", [["lock", "lock the screen now (/lock)"], ["quit", "exit iSekur (asks first)"]]],
   ["Typing", [["Enter", "send the line"], ["Tab", "complete nick or command"], ["Up Down", "earlier lines you typed"],
               ["C-b C-c C-o", "bold, color, reset"], ["C-r C-i C-u", "reverse, italic, underline"], ["Esc", "cancel a password prompt"]], true]];
@@ -4305,7 +4305,7 @@ $("#input").onsubmit = async e => {
 // keys: the terminal's defaults a browser lets through (it keeps Ctrl+W, Ctrl+N, Ctrl+T...; Alt+W and
 // Alt+X stand in for Ctrl+W and Ctrl+X, Alt+R and Ctrl+R mark every tab read), plus the [keys] section, in the terminal's spelling ("M-Right")
 const KEYS_DEF = {"M-Down": "next_tab", "M-Up": "prev_tab", "M-Right": "next_server", "M-Left": "prev_server", "M-a": "next_active", "M-r": "mark_all_read", "C-r": "mark_all_read", "D-r": "mark_all_read", "M-x": "next_server", "M-w": "close_tab", "M-c": "copy_input",
-  "M-l": "toggle_nicklist", "F2": "toggle_nicklist", "M-t": "toggle_topic", "PgUp": "scroll_up", "PgDn": "scroll_down", "F6": "other_pane", "M-o": "other_pane",
+  "M-l": "toggle_nicklist", "F2": "toggle_nicklist", "M-t": "toggle_topic", "M-u": "toggle_tabs", "PgUp": "scroll_up", "PgDn": "scroll_down", "F6": "other_pane", "M-o": "other_pane",
   "C-g": "find_tab", "M-j": "find_tab", "M-q": "quit", "M-s": "lock", "F1": "keys", "M-k": "keys"};
 for (let i = 1; i <= 10; i++) KEYS_DEF["M-" + i % 10] = "tab_" + i;
 let keymap = {...KEYS_DEF};
@@ -4359,6 +4359,7 @@ function action(a) {
   } else if (a === "close_tab") send({t: "input", buf: active, text: "/close"});
   else if (a === "scroll_up" || a === "scroll_down") { const m = $("#msgs"); m.scrollBy(0, (a === "scroll_up" ? -1 : 1) * m.clientHeight / 2); }
   else if (a === "toggle_nicklist") $("#nickbtn").click();
+  else if (a === "toggle_tabs") (getComputedStyle(sidebtn).display === "none" ? $("#menu") : sidebtn).click();  // a phone or autohide: the drawer
   else if (a === "other_pane") { if (split !== null) select(split); }
   else if (a === "find_tab") {  // the filter on top of the tab list (it opens the list if folded or on a phone)
     if ($("#app").classList.contains("noside") && !$("#app").classList.contains("ah")) sidebtn.click();

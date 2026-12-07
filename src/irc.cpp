@@ -132,7 +132,7 @@ void Server::send_now(const std::string& line) {
     conn.out += wire(line, isupport.count("UTF8ONLY"), cfg.encoding);
 }
 
-void Server::send(const std::string& line) {
+void Server::send(const std::string& line, bool bulk) {
     std::string l = line;
     // an AWAY of our own (autoaway, /away, /back) replaces the pre-away AWAY *: attaching mustn't clear it
     if (pre_away && l.rfind("AWAY", 0) == 0 && l != "AWAY *") pre_away = false;
@@ -150,16 +150,19 @@ void Server::send(const std::string& line) {
     if (state != SS::CONNECTED || flood_ms <= 0) { send_now(l); return; }
     if (raw_hook) raw_hook("\xe2\x86\x92", l);  // ponytail: logged when queued, not when the flood limit lets it out
     if (tap) tap(this, true, l);
-    sendq.push_back(wire(l, isupport.count("UTF8ONLY"), cfg.encoding));
+    (bulk ? bulkq : sendq).push_back(wire(l, isupport.count("UTF8ONLY"), cfg.encoding));
     drain(now_ms());
 }
 
 int Server::drain(long long now) {
-    if (sendq.empty()) return -1;
+    if (sendq.empty() && bulkq.empty()) return -1;
     tokens = std::min<double>(flood_burst, tokens + (double)(now - tokens_at) / flood_ms);
     tokens_at = now;
+    double keep = flood_burst > 1 ? 1 : 0;  // the sync leaves one line of the burst for what's typed next
     while (!sendq.empty() && tokens >= 1) conn.out += sendq.front(), sendq.pop_front(), tokens -= 1;
-    return sendq.empty() ? -1 : (int)((1 - tokens) * flood_ms) + 1;
+    while (sendq.empty() && !bulkq.empty() && tokens >= 1 + keep) conn.out += bulkq.front(), bulkq.pop_front(), tokens -= 1;
+    if (sendq.empty() && bulkq.empty()) return -1;
+    return (int)(((sendq.empty() ? 1 + keep : 1) - tokens) * flood_ms) + 1;
 }
 
 int Core::drain() {
@@ -318,7 +321,7 @@ void Core::connect(Server* s) {
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
     s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear();
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
-    s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->kb_wait.clear();
+    s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->bulkq.clear(), s->kb_wait.clear();
     s->tokens = s->flood_burst, s->tokens_at = now_ms();
     s->nick = s->last_nick.empty() ? s->cfg.nick : s->last_nick;
     s->last_rx = time(nullptr);
@@ -460,11 +463,19 @@ void Core::autojoin_now(Server* s) {
         if (b->srv == s && b->type == BT::CHANNEL &&
             std::find_if(chans.begin(), chans.end(), [&](const std::string& c) { return s->lower(c) == s->lower(b->name); }) == chans.end())
             chans.push_back(b->name);
+    // a few comma-joined JOINs, not one per channel: each line costs a flood token. Keyed channels first,
+    // since the keys pair up with the channels in order
+    std::stable_partition(chans.begin(), chans.end(), [&](const std::string& c) { return s->chan_keys.count(s->lower(c)) > 0; });
+    std::string cl, kl;
     for (auto& ch : chans) {
         if (s->twitch()) ch = irc_lower(ch);  // Twitch ignores a JOIN #Name
         auto k = s->chan_keys.find(s->lower(ch));
-        s->send("JOIN " + ch + (k != s->chan_keys.end() ? " " + k->second : ""));
+        if (cl.size() + kl.size() + ch.size() + (k != s->chan_keys.end() ? k->second.size() : 0) > 400)
+            s->send("JOIN " + cl + (kl.empty() ? "" : " " + kl)), cl.clear(), kl.clear();
+        cl += (cl.empty() ? "" : ",") + ch;
+        if (k != s->chan_keys.end()) kl += (kl.empty() ? "" : ",") + k->second;
     }
+    if (!cl.empty()) s->send("JOIN " + cl + (kl.empty() ? "" : " " + kl));
     // the private chats still open: what came in while we were away (after the JOINs, behind the flood limit)
     for (auto& b : bufs)
         if (b->srv == s && b->type == BT::QUERY && !b->name.empty() && b->name[0] != '*') catch_up(s, b.get(), b->name);
@@ -478,7 +489,7 @@ void Core::catch_up(Server* s, Buffer* b, const std::string& target) {
     for (auto& l : b->lines)
         if (l.kind == LK::MSG || l.kind == LK::ACTION || l.kind == LK::NOTICE) last = l.ts;
     std::string when = last ? "timestamp=" + iso_utc(last, ".000Z") : "*";
-    s->send("CHATHISTORY " + std::string(last ? "AFTER " : "LATEST ") + target + " " + when + " " + std::to_string(std::min(fetch, 500)));
+    s->send("CHATHISTORY " + std::string(last ? "AFTER " : "LATEST ") + target + " " + when + " " + std::to_string(std::min(fetch, 500)), true);
 }
 
 void Core::tick(time_t now) {
@@ -590,7 +601,7 @@ void Core::mark_read(Server* s, time_t now) {
             if (it->kind == LK::MSG || it->kind == LK::ACTION || it->kind == LK::NOTICE) { newest = it->ts; break; }
         if (newest <= b->read_sent || newest > now + 60) continue;
         b->read_sent = b->read_ts = newest;
-        s->send("MARKREAD " + b->name + " timestamp=" + iso_utc(newest, ".999Z"));
+        s->send("MARKREAD " + b->name + " timestamp=" + iso_utc(newest, ".999Z"), true);
     }
 }
 
@@ -1006,7 +1017,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (b) notify(Ev::BUFFER, b), dirty = true;
         // WHOX after our own join: accounts, real names, away and bots for the nick list (not for huge channels)
         if (b && s->who_auto.count(s->lower(b->name))) {
-            if (s->isupport.count("WHOX") && b->nicks.size() <= 500) s->send("WHO " + b->name + " %tcuhnfar,777");
+            if (s->isupport.count("WHOX") && b->nicks.size() <= 500) s->send("WHO " + b->name + " %tcuhnfar,777", true);
             else s->who_auto.erase(s->lower(b->name));
         }
         return;
@@ -1047,7 +1058,15 @@ void Core::handle(Server* s, const Msg& m) {
         line(on ? b : reply_buf(), LK::TOPIC, "", "No topic is set" + (on ? std::string() : " in " + m.p(1)));
         return;
     }
-    if (cmd == "333") return;  // topic setter
+    if (cmd == "333") {  // RPL_TOPICWHOTIME: who set the topic and when (a nick, or nick!user@host)
+        Buffer* b = find(s, m.p(1));
+        std::string who = m.p(2), host;
+        if (size_t bang = who.find('!'); bang != std::string::npos) host = " (" + who.substr(bang + 1) + ")", who.erase(bang);
+        time_t t = (time_t)atoll(m.p(3).c_str());
+        if (!who.empty()) print(b && b->joined ? b : reply_buf(), LK::INFO,
+                                "Topic set by " + who + host + (t > 0 ? " on " + fmt_time(t, "%Y-%m-%d %H:%M:%S") : ""));
+        return;
+    }
     // 324 prints on join too (like TheLounge), next to the creation time
     if (cmd == "324") {
         Buffer* b = find(s, m.p(1));
@@ -1085,7 +1104,7 @@ void Core::handle(Server* s, const Msg& m) {
             b->sync_until = time(nullptr) + 60;  // until 30s after the MODE reply; 60s if it never comes (Twitch)
             catch_up(s, b, ch);
             quiet_add = true, line(b, LK::JOIN, m.nick, "You have joined " + ch, true), quiet_add = false;
-            if (!s->twitch()) s->send("MODE " + ch), s->who_auto.insert(s->lower(ch));  // Twitch: 421 unknown command
+            if (!s->twitch()) s->send("MODE " + ch, true), s->who_auto.insert(s->lower(ch));  // Twitch: 421 unknown command
             if (fresh) select(b);  // the webchat follows too
             plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", true}});
             return;
@@ -1251,7 +1270,7 @@ void Core::handle(Server* s, const Msg& m) {
         time_t shut = query_closed(s, who), newest = parse_server_time(m.p(2));
         if (shut && newest && newest <= shut) return;  // closed after the last thing said: it stays closed
         s->send("CHATHISTORY AFTER " + who + " timestamp=" + iso_utc(std::max(s->hist_since, shut), ".000Z") + " " +
-                std::to_string(std::max(1, std::min(atoi(opt(s, "history_fetch", "100").c_str()), 500))));
+                std::to_string(std::max(1, std::min(atoi(opt(s, "history_fetch", "100").c_str()), 500))), true);
         return;
     }
     if (cmd == "BATCH") {  // remember chathistory and ZNC buffer batches: their lines are replays

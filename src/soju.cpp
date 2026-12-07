@@ -131,7 +131,7 @@ void Core::history_targets(Server* s) {
     int limit = 100, most = s->isupport.count("CHATHISTORY") ? atoi(s->isupport["CHATHISTORY"].c_str()) : 0;
     if (most > 0) limit = std::min(limit, most);
     s->send("CHATHISTORY TARGETS timestamp=" + iso_utc(s->hist_since, ".000Z") + " timestamp=" + iso_utc(now + 60, ".000Z") + " " +
-            std::to_string(limit));
+            std::to_string(limit), true);
 }
 
 // the newest chat line iSekur has for this network, open or kept for after a restart (0: none)

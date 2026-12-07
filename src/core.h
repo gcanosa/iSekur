@@ -442,10 +442,11 @@ struct Server {
     // Flood control: once registered, lines go through a token bucket
     // (flood_burst lines at once, then one per flood_interval_ms).
     std::deque<std::string> sendq;
+    std::deque<std::string> bulkq;  // automatic sync (WHO, MODE, CHATHISTORY, MARKREAD): goes when sendq is empty
     double tokens = 0;
     long long tokens_at = 0;
     int flood_burst = 5, flood_ms = 2000;
-    void send(const std::string& line);      // queued when registered
+    void send(const std::string& line, bool bulk = false);  // queued when registered; bulk waits behind typed lines
     void send_now(const std::string& line);  // PING/PONG/QUIT: never wait
     int drain(long long now);                // ms until the next line may go, -1 = idle
     bool is_chan(const std::string& t) const;

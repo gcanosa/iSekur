@@ -1029,7 +1029,7 @@ void Tui::draw() {
     }
     // tab_bar_position = left | right: when the chat keeps 40 columns beside it
     side_w = 0;
-    std::string tbar = zen ? "" : ini_get(c.cfg, "general", "tab_bar_position");
+    std::string tbar = zen || !tabbar ? "" : ini_get(c.cfg, "general", "tab_bar_position");
     if (tbar == "left" || tbar == "right") {
         int sw0 = std::clamp(atoi(ini_get(c.cfg, "general", "tab_bar_width", T.lay("tab_bar_width", "20")).c_str()), 10, 60);  // /set beats the theme's
         if (W - sw0 - 1 >= 40) side_w = sw0;
@@ -1085,7 +1085,7 @@ void Tui::draw() {
         auto rsty = [&](int r) { int i = side_top + r; return i < nt ? lsty[(size_t)i] : tbs; };
         if (side_top > 0) text(sx1 - 2, y0, sx1, "↑", rsty(0), false);
         if (side_top + rows < nt) text(sx1 - 2, y0 + rows - 1, sx1, "↓", rsty(rows - 1), false);
-    } else if (zen) tab_h = 0;
+    } else if (zen || !tabbar) tab_h = 0;
     else {
     const int TAB_ROWS = 3;  // ponytail: fixed cap, a setting if anyone wants more
     std::vector<int> starts{0};  // the first label of each row
@@ -2197,7 +2197,7 @@ static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& ke
                   {"next_server", "next server or console tab"}, {"prev_server", "previous server or console tab"}, {"find_tab", "find a tab by name"},
                   {"other_pane", "the other /split pane"}, {"close_tab", "close the tab"}}},
         {"View", {{"scroll_up", "scroll up half a page"}, {"scroll_down", "scroll down half a page"}, {"toggle_nicklist", "show or hide the nick list"},
-                  {"toggle_topic", "show or hide the topic bar"}, {"toggle_mouse", "mouse on / off"}, {"keys", "this list"}}},
+                  {"toggle_topic", "show or hide the topic bar"}, {"toggle_tabs", "show or hide the tab list"}, {"toggle_mouse", "mouse on / off"}, {"keys", "this list"}}},
         {"Session", {{"lock", "lock the screen now (/lock)"}, {"detach", "detach (stays connected)"}, {"quit", "exit iSekur (asks first)"}}},
     };
     std::map<std::string, std::string> by;  // action -> its keys
@@ -3489,6 +3489,7 @@ void Tui::load_keys() {
     // no "¬"-style twins (they'd stop ø, ß, å... being typed), a note says what to set instead (option_note)
     keymap["C-l"] = keymap["M-l"] = keymap["F2"] = "toggle_nicklist";
     keymap["C-t"] = keymap["M-t"] = "toggle_topic";
+    keymap["M-u"] = "toggle_tabs";
     keymap["F3"] = "toggle_mouse";
     keymap["C-g"] = keymap["M-j"] = "find_tab";
     keymap["F6"] = keymap["M-o"] = "other_pane";  // /split
@@ -3630,6 +3631,7 @@ bool Tui::action(const std::string& a) {
     else if (a == "scroll_down") c.active->scroll = std::max(0, c.active->scroll - chat_height() / 2);
     else if (a == "toggle_nicklist") nicklist = !nicklist;
     else if (a == "toggle_topic") topicbar = !topicbar;
+    else if (a == "toggle_tabs") tabbar = !tabbar;
     else if (a == "other_pane") { if (c.split_buf) c.select(c.split_buf); }
     else if (a == "detach") c.detach_req = true;
     else if (a == "lock") c.lock_now(c.active);
