@@ -458,6 +458,8 @@ int main() {
         // log_keep: rotated days older than it go, the current file stays; 0 or a bad value keeps all
         assert(keep_days("") == 0 && keep_days("30") == 30 && keep_days("30d") == 30 && keep_days("2w") == 14 && keep_days("6M") == 180 &&
                keep_days("1y") == 365 && keep_days("d") == -1 && keep_days("5x") == -1 && keep_days("1yy") == -1 && keep_days("-3") == -1);
+        // fmt_time is memoized: the same answer twice, and another format isn't served the first one's
+        assert(fmt_time(1577962800, "%Y") == "2020" && fmt_time(1577962800, "%Y") == "2020" && fmt_time(1577962800, "%m") == "01");
         std::string recent = fmt_time(time(nullptr) - 86400, "%Y-%m-%d");
         put("#c." + recent + ".log", "x\n");
         log_prune(net, 0), log_prune(net, -1);
@@ -931,12 +933,12 @@ int main() {
         core.save_history();
         assert(access("build/test-hist.history", F_OK) != 0);
         {  // a folder it can't write to: said once (not every 5 minutes), and again only after a save worked
-            core.cfg_path = "build/no-such-dir/test.conf";
+            core.cfg_path = "build/no-such-dir/sub/test.conf";
             Buffer* h2 = core.open(ts, BT::CHANNEL, "#nosave");
             core.add(h2, Line{1000, LK::MSG, "bob", "x"});
             core.save_history();
             const Line& w = core.bufs.front()->lines.back();
-            assert(core.hist_warned && w.kind == LK::ERROR && w.text.find("Can't save the chat history to build/no-such-dir/test.history: ") == 0);
+            assert(core.hist_warned && w.kind == LK::ERROR && w.text.find("Can't save the chat history to build/no-such-dir/sub/test.history: ") == 0);
             size_t n = core.bufs.front()->lines.size();
             core.save_history();
             assert(core.bufs.front()->lines.size() == n);
@@ -4255,6 +4257,9 @@ int main() {
         lab = label(vs()), v->typed_at = 0;
         vf("@label=" + lab + " :srv FAIL CHATHISTORY INVALID_TARGET #v3 :No history here");
         assert(vb->lines.back().kind == LK::ERROR && vb->lines.back().text == "CHATHISTORY: No history here (INVALID_TARGET #v3)");
+        size_t vn = v->status->lines.size(), cn = vb->lines.size();  // our own fetch for a query whose nick is offline: nothing shown
+        vf(":srv FAIL CHATHISTORY INVALID_TARGET gone :No such nick");
+        assert(v->status->lines.size() == vn && vb->lines.size() == cn);
         core.exec(vb, "/quote WHO x");
         lab = label(vs()), v->typed_at = 0;
         vf("@label=" + lab + " :srv BATCH +lb labeled-response");
@@ -4452,6 +4457,14 @@ int main() {
         sc.open(zn, BT::CHANNEL, "#aaa");
         sc.exec(ph, "/srt");
         assert(last(ph) == "true" && names() == "console zn bob #aaa #zeta an #Alpha #beta");
+        // tab_order: /move saved where the tabs were; a restart opens the queries first and a channel at its JOIN, each goes
+        // back to its place (a tab it doesn't know at the end), and the one moved by hand is still marked so
+        assert(ini_get(sc.cfg, "server.zn", "tab_order") == "!bob #zeta");
+        sc.cfg["server.zr"]["tab_order"] = "#zeta !bob";
+        Server* zr = sc.add_server(sc.server_cfg("zr"));
+        Buffer* qb = sc.open(zr, BT::QUERY, "Bob");
+        sc.open(zr, BT::QUERY, "new"), sc.open(zr, BT::CHANNEL, "#Zeta");
+        assert(names().find("zr #Zeta Bob new") != std::string::npos && qb->placed);
         sc.plugins.clear();
         assert(system(("rm -rf '" + dir + "'").c_str()) == 0);
     }

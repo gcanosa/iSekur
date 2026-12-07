@@ -63,7 +63,10 @@ static void cell(int x, int y, uint32_t cp, const Style& s) {
     tb_set_cell(x, y, cp, fg, bg);
 }
 
+// a skin tone (U+1F3FB..1F3FF) is drawn inside the emoji before it, but wcwidth says 2: as a cell of its own the rest
+// of the row was 2 columns off, and old cells showed through. Width 0 = left out like ZWJ and VS16: the emoji's own tone
 static int cwidth(uint32_t cp) {
+    if (cp >= 0x1F3FB && cp <= 0x1F3FF) return 0;
     int w = wcwidth((wchar_t)cp);
     return w < 0 ? 1 : w;
 }
@@ -1435,7 +1438,7 @@ void Tui::draw() {
     for (size_t i = 0; i < in.size(); i++) {
         char32_t ch32 = in[i];
         int w = cwidth(ch32);
-        if (col >= off && col - off + w <= avail) {
+        if (w && col >= off && col - off + w <= avail) {  // w 0 (ZWJ, a skin tone): not a cell of its own
             Style is0 = is;
             if (in_selecting && i >= s0 && i < s1) is.attr |= A_REV;  // being dragged over
             if (ch32 == 3) {  // a color code: ◆ in the color its digits pick (dim until there are some)
@@ -1504,7 +1507,7 @@ void Tui::draw_dialog(int W, int H, const std::string& title, const std::vector<
     int off = std::max(0, curw - avail + 1), col = 0;
     for (char32_t ch32 : shown) {
         int w = cwidth(ch32);
-        if (col >= off && col - off + w <= avail) cell(fx + col - off, fy, ch32 < 0x20 ? U' ' : ch32, fs);
+        if (w && col >= off && col - off + w <= avail) cell(fx + col - off, fy, ch32 < 0x20 ? U' ' : ch32, fs);
         col += w;
     }
     text(x0 + 2, fy + 2, x0 + 2 + inner, hint, ns, false);

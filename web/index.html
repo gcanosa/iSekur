@@ -2541,7 +2541,6 @@ function syncAsk() {
 // Dragging over the page shows what letting go does, before it happens
 let flashT = 0;
 function flashMsg(s, ms) { flash = s; renderStatus(); clearTimeout(flashT); flashT = setTimeout(() => { flash = ""; renderStatus(); }, ms); }
-const fmtSize = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
 function upFile(f, b) {  // one file to iSekur; the progress in the status bar
   return new Promise(res => {
     const name = f.name || "pasted", x = new XMLHttpRequest();

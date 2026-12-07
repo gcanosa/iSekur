@@ -1368,6 +1368,8 @@ void Core::handle(Server* s, const Msg& m) {
         }
         // read markers need an account here: stop sending them (and saying so on every line) until we log in
         if (cmd == "FAIL" && m.p(0) == "MARKREAD" && m.p(1) == "ACCOUNT_REQUIRED") { s->markread_off = true; return; }
+        // our own history fetch for a query whose nick is offline (SekurIRCd: INVALID_TARGET): no history, not an error
+        if (cmd == "FAIL" && m.p(0) == "CHATHISTORY" && m.p(1) == "INVALID_TARGET" && !s->is_chan(m.p(2)) && !typed_buf()) return;
         std::string ctx;
         for (size_t i = 2; i + 1 < m.params.size(); i++) ctx += " " + m.params[i];
         Buffer* b = typed_buf();  // else the first open tab its context names, else status

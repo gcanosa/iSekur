@@ -257,6 +257,14 @@ static void save_open_queries(Core& c, Server* s, const Buffer* but = nullptr) {
         if (b.get() != but && b->srv == s && b->type == BT::QUERY && b->name[0] != '*') q += (q.empty() ? "" : " ") + b->name;
     remember(c, s, "open_queries", q);
 }
+// [server.x] tab_order: the network's tabs in order, "!" before one put there by hand (/move, a drag): a restart
+// opens them as they come (queries at once, channels at their JOIN), Core::open puts each back in its place
+static void save_tab_order(Core& c, Server* s) {
+    std::string o;
+    for (auto& b : c.bufs)
+        if (b->srv == s && b->type != BT::STATUS) o += (o.empty() ? "" : " ") + std::string(b->placed ? "!" : "") + s->lower(b->name);
+    remember(c, s, "tab_order", o);
+}
 // [server.x] closed_queries "nick=time ...": when each was closed, so history from before doesn't reopen it
 // ponytail: the last 100 closed
 static void query_shut(Core& c, Server* s, const Buffer* b) {
@@ -544,7 +552,7 @@ const KeyInfo* key_info(const std::string& key) {
 }
 // state iSekur keeps in the config itself: never listed
 static bool state_key(const std::string& sec, const std::string& k) {
-    return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries" || k == "closed_queries" || k == "bouncer" || k == "bouncer_netid";
+    return (sec == "general" && k == "server_order") || k == "last_nick" || k == "open_queries" || k == "tab_order" || k == "closed_queries" || k == "bouncer" || k == "bouncer_netid";
 }
 
 // the template's keys, commented or not ("; key =", "#key ="; "# prose = ..." isn't one), by section
@@ -1236,7 +1244,7 @@ void Core::hist_read() {
 void Core::save_history() {
     if (cfg_path.empty()) return;
     hist_saved = now_ms();
-    for (auto& sv : servers) save_open_queries(*this, sv.get());
+    for (auto& sv : servers) save_open_queries(*this, sv.get()), save_tab_order(*this, sv.get());
     hist_read();  // first: the tabs not open now keep their lines
     auto rows = hist_cache;
     for (auto& b : bufs) {
@@ -1289,6 +1297,19 @@ Buffer* Core::open(Server* s, BT t, const std::string& name) {
     size_t pos = bufs.size();
     for (size_t i = 0; i < bufs.size(); i++)
         if (bufs[i]->srv == s && s) pos = i + 1;
+    if (s && t != BT::STATUS) {  // tab_order knows it: before the first tab that was after it (one it doesn't know counts as after)
+        auto ord = split(ini_get(cfg, "server." + s->cfg.name, "tab_order"), ' ');
+        auto rank = [&](const std::string& n) {
+            for (size_t i = 0; i < ord.size(); i++)
+                if (ord[i] == s->lower(n) || ord[i] == "!" + s->lower(n)) return i;
+            return ord.size();
+        };
+        if (size_t me = rank(name); me < ord.size()) {
+            bp->placed = ord[me][0] == '!';
+            for (size_t i = 0; i < pos; i++)
+                if (bufs[i]->srv == s && bufs[i]->type != BT::STATUS && rank(bufs[i]->name) > me) { pos = i; break; }
+        }
+    }
     bufs.insert(bufs.begin() + (long)pos, std::move(b));
     if (s && t != BT::STATUS) load_history(bp);
     if (t == BT::QUERY) query_watch(s, name, true);
@@ -2865,6 +2886,7 @@ void Core::exec(Buffer* b, const std::string& input) {
                 if (bufs[i]->srv == sv && (bufs[i]->type == BT::STATUS || seen++ < n - 1)) pos = i + 1;
             mine->placed = true;
             bufs.insert(bufs.begin() + (long)pos, std::move(mine));
+            save_tab_order(*this, sv);
             // the autojoin list follows the tabs: channels join (and their tabs open) in its order at the next start
             auto& aj = sv->cfg.autojoin;
             auto at = [&](const std::string& e) {

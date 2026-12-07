@@ -396,11 +396,20 @@ long long now_ms() {
     return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
 }
 
+// memoized: macOS localtime_r and strftime re-read the zone file on every call, and each frame formats every visible
+// line's time (an idle terminal spent ~4% CPU on it for the cursor blink alone).
+// ponytail: forgotten hourly, so a time zone or DST change shows within the hour
 std::string fmt_time(time_t t, const std::string& fmt) {
+    thread_local std::unordered_map<time_t, std::string> memo;
+    thread_local std::string memo_fmt;
+    thread_local time_t memo_at = 0;
+    time_t now = time(nullptr);
+    if (fmt != memo_fmt || memo.size() > 4096 || now - memo_at > 3600) memo.clear(), memo_fmt = fmt, memo_at = now;
+    if (auto it = memo.find(t); it != memo.end()) return it->second;
     char buf[64];
     tm lt;
     localtime_r(&t, &lt);
-    return strftime(buf, sizeof buf, fmt.c_str(), &lt) ? buf : "";
+    return memo[t] = strftime(buf, sizeof buf, fmt.c_str(), &lt) ? buf : "";
 }
 
 // ---- colors ----------------------------------------------------------------
