@@ -4395,7 +4395,7 @@ document.addEventListener("keydown", e => {
 addEventListener("pointerdown", () => { if (chord) chord = "", flashMsg("", 0); }, true);
 document.addEventListener("keydown", e => {
   if (locked || (e.target.closest && e.target.closest("dialog"))) return;
-  if (!e.altKey && !e.ctrlKey && !e.metaKey && e.target !== line && /^.$/.test(e.key)) {  // typing elsewhere
+  if (!e.altKey && !e.ctrlKey && !e.metaKey && e.target !== line && /^(.|Dead)$/.test(e.key)) {  // typing elsewhere (Dead: ' " ` ~ ^ on US International wait for the next key, in the line)
     // not in a field (a click in the chat, the nicklist...): the key goes to the input line, like the terminal
     if (!e.target.closest || !e.target.closest("input, textarea, select, [contenteditable]")) line.focus();
     return;
