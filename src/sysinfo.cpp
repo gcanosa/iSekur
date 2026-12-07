@@ -13,8 +13,10 @@
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <unistd.h>
-#ifndef __linux__
-#include <sys/sysctl.h>  // glibc 2.32+ and musl don't have it
+#if defined(__linux__) || defined(__CYGWIN__)
+#define SI_PROC 1  // /proc/meminfo, /proc/uptime, /proc/cpuinfo
+#else
+#include <sys/sysctl.h>  // glibc 2.32+, musl and Cygwin don't have it
 #endif
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -146,7 +148,7 @@ static int battery_read() {
 
 // ---- isekur.sysinfo(): the facts that don't move every second -------------------------
 
-#ifdef __linux__
+#ifdef SI_PROC
 // the value of "key" in a "key : value" or KEY="value" file; empty when it isn't there
 static std::string file_value(const char* path, const std::string& key, char sep) {
     std::ifstream f(path);
@@ -181,7 +183,7 @@ SysInfo sys_info() {
     const char* disk = "/";
 #endif
     if (statvfs(disk, &sv) == 0) s.disk_total = (unsigned long long)sv.f_blocks * sv.f_frsize, s.disk_free = (unsigned long long)sv.f_bavail * sv.f_frsize;
-#ifdef __linux__
+#ifdef SI_PROC
     if (std::ifstream f("/proc/uptime"); f) {
         double up;
         if (f >> up) s.uptime = (long)up;

@@ -4860,7 +4860,8 @@ isekur.command("si", "", function()
   local s = isekur.sysinfo()
   local t = s.load or {}
   print(isekur.api >= 19, type(s.host), type(s.os), type(s.kernel), type(s.arch), s.cores >= 1, s.uptime > 0, #t, t[1] >= 0)
-  print(s.mem_total > 0, s.mem_free > 0 and s.mem_free <= s.mem_total, s.disk_total > 0, s.disk_free <= s.disk_total)
+  -- memory is left out where the system won't say (the BSDs: no /proc/meminfo)
+  print(not s.mem_total or s.mem_total > 0, not s.mem_total or (s.mem_free > 0 and s.mem_free <= s.mem_total), s.disk_total > 0, s.disk_free <= s.disk_total)
 end)
 )LUA", o), fclose(o);
         Buffer* ph = sc.open(nullptr, BT::STATUS, "isekur");
