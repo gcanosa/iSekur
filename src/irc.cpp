@@ -1050,6 +1050,16 @@ void Core::handle(Server* s, const Msg& m) {
         e.bot = !bot.empty() && fl.find(bot[0]) != std::string::npos;
         return;
     }
+    if (cmd == "354" && m.p(1) == "778" && m.params.size() >= 8) {  // me 778 user host nick flags account :realname
+        const std::string& fl = m.p(5);
+        std::string bot = s->isupport.count("BOT") ? s->isupport["BOT"] : "";
+        each_entry(m.p(4), [&](NickEntry& e) {
+            e.host = m.p(2) + "@" + m.p(3), e.away = !fl.empty() && fl[0] == 'G', e.account = m.p(6) == "0" ? "" : m.p(6), e.realname = m.params.back();
+            e.bot = !bot.empty() && fl.find(bot[0]) != std::string::npos;
+            return true;
+        });
+        return;
+    }
     if (cmd == "315" && s->who_auto.erase(s->lower(m.p(1)))) {  // the end of our join's WHO: draw the list once
         if (Buffer* b = find(s, m.p(1))) notify(Ev::BUFFER, b), dirty = true;
         return;
@@ -1131,6 +1141,9 @@ void Core::handle(Server* s, const Msg& m) {
             NickEntry& e = b->nicks[s->lower(m.nick)];
             e.account = m.p(1) == "*" ? "" : m.p(1);
             if (m.params.size() > 2) e.realname = m.p(2);
+        } else if (s->caps.count("account-notify") && s->isupport.count("WHOX") && b->nicks.size() <= 500) {
+            // account-notify without extended-join: ask for the joiner's account (778 below), low priority; ponytail: one WHO per join, no batching
+            s->send("WHO " + m.nick + " %tuhnfar,778", true), s->who_auto.insert(s->lower(m.nick));
         }
         line(b, LK::JOIN, m.nick, event_text(m, ch, false));
         notify(Ev::BUFFER, b);
@@ -1329,6 +1342,7 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "ACCOUNT") {  // account-notify: logged in as p(0), "*" = logged out
         std::string a = m.p(0) == "*" ? "" : m.p(0);
         each_entry(m.nick, [&](NickEntry& e) { bool ch = e.account != a; e.account = a; return ch; });
+        if (is_me(m.nick) && !a.empty()) s->markread_off = false;  // our own login (NickServ, services): read markers work now, with or without a 900
         return;
     }
     if (cmd == "SETNAME") {

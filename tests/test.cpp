@@ -2629,6 +2629,28 @@ int main() {
         feed(":srv CAP me ACK :sasl");  // nothing to log in with
         assert(sent().empty());
     }
+    {  // account-notify: our own login ends "read markers need an account" even without a 900; someone else's doesn't
+        ts->markread_off = true;
+        feed(":other!u@h ACCOUNT acct");
+        assert(ts->markread_off);
+        feed(":" + ts->nick + "!u@h ACCOUNT *");
+        assert(ts->markread_off);
+        feed(":" + ts->nick + "!u@h ACCOUNT acct");
+        assert(!ts->markread_off);
+    }
+    {  // account-notify without extended-join: a joiner's account is asked with WHOX (low priority) and kept; with it, no WHO
+        ts->caps.insert("account-notify"), ts->caps.erase("extended-join"), ts->isupport["WHOX"] = "", ts->flood_ms = 0, sent();
+        feed(":newb!u@h JOIN #c");
+        assert(sent() == "WHO newb %tuhnfar,778\r\n");
+        feed(":srv 354 " + ts->nick + " 778 u h newb H* acct :Real Name");
+        feed(":srv 315 " + ts->nick + " newb :End of /WHO list.");
+        Buffer* cb = core.find(ts, "#c");
+        assert(cb->nicks["newb"].account == "acct" && cb->nicks["newb"].realname == "Real Name" && ts->who_auto.count("newb") == 0);
+        ts->caps.insert("extended-join"), sent();
+        feed(":newb2!u@h JOIN #c acct2 :Other");
+        assert(sent().empty() && cb->nicks["newb2"].account == "acct2");
+        ts->caps.erase("extended-join");
+    }
     {  // autojoin_sync: off, the list stays; on, our JOIN adds the channel (with its key) and closing the tab takes it out
         std::string was = core.cfg_path, sec = "server." + ts->cfg.name;
         core.cfg_path = "build/test-ajsync.conf";
