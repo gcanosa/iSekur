@@ -2482,6 +2482,8 @@ void Core::exec(Buffer* b, const std::string& input) {
                 // a theme with its own font (mirc: Fixedsys) brings it; a /set web_font after this wins again
                 if (!theme.lay("font", "").empty() && !ini_get(cfg, "general", "web_font").empty())
                     cfg["general"]["web_font"] = part["general"]["web_font"] = "";
+                if (!theme.lay("font_size", "").empty() && !ini_get(cfg, "general", "web_font_size").empty())  // same for the size
+                    cfg["general"]["web_font_size"] = part["general"]["web_font_size"] = "";
                 // a theme you keep sticks: written now, so the next start opens with it, no /save needed
                 for (auto& [k, v] : part["general"]) unsaved["general"].erase(k), set_was["general"].erase(k);
                 if (unsaved["general"].empty()) unsaved.erase("general");

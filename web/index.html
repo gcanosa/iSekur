@@ -743,6 +743,10 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #app.frame #input { border-radius: 0 0 var(--frad, 0px) var(--frad, 0px); }
 #app.frame #side, #app.frame #foot { border-right: 0; }
 #app.frame.zen { padding: 0; }
+/* a theme's [layout] crt = on: a soft glow around the text and faint scanlines with darker corners over everything, like a CRT */
+#app.crt #msgs, #app.crt #nicks, #app.crt #topic, #app.crt #side, #app.crt #status, #app.crt #input { text-shadow: 0 0 5px color-mix(in srgb, currentColor 55%, transparent); }
+#app.crt::after { content: ""; position: absolute; inset: 0; z-index: 60; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,.2) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.4) 100%); }
 #app.frame.zen::before { display: none; }
 /* live suggestions over the input line ("/jo", "/set key", "/help k"), like the terminal's */
 /* a phone's typing: the keyboard is up, so the home indicator's room under the line (the safe area) is a gap above the keyboard: gone */
@@ -1740,7 +1744,10 @@ function fontCheck(list) {
   const phone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);  // no fonts to install there
   if (phone || !named.length || !bufs.get(active) || fontTold.has(named[0]) || named.some(hasFont)) return;
   fontTold.add(named[0]);
-  const fix = /fixedsys/i.test(named[0]), name = fix ? "Fixedsys Excelsior" : named[0], get = fix ? "Download FSEX302.ttf from github.com/kika/fixedsys/releases" : "Get it";
+  // fonts a theme names that aren't installed anywhere by default: the name to show and where to get it
+  const known = {fixedsys: ["Fixedsys Excelsior", "Download FSEX302.ttf from github.com/kika/fixedsys/releases"],
+    vt323: ["VT323", "Download it from fonts.google.com/specimen/VT323 (free, Open Font License)"]}[named[0].toLowerCase().replace(/\s+/g, "")];
+  const name = known ? known[0] : named[0], get = known ? known[1] : "Get it";
   const how = /Win/.test(navigator.platform) ? ", right-click it and choose Install, then close the browser completely (every window) and open it again."
     : /Mac/.test(navigator.platform) ? ", open it and click Install Font, then quit the browser completely (Cmd+Q) and open it again."
     : ", copy it to ~/.local/share/fonts, run fc-cache -f, then quit the browser completely (every window) and open it again.";
@@ -1894,13 +1901,14 @@ function applyTheme() {
     terminal: '"Lucida Console", Monaco, "Andale Mono", "DejaVu Sans Mono", monospace',
     humanist: 'Verdana, "DejaVu Sans", "Noto Sans", sans-serif'}, uf = (theme.font || "").trim().replace(/^theme$/, "");
   set("--mono", !uf ? (theme.lay || {}).font : uf in fonts ? fonts[uf] : uf);
-  if (!uf) fontCheck((theme.lay || {}).font);  // a /set web_font is the user's own pick: no hint for that
+  if (!uf) setTimeout(() => fontCheck((theme.lay || {}).font), 400);  // a /set web_font is the user's own pick: no hint for that. After the redraw a theme change brings, which would wipe the lines
   const win = (theme.lay || {}).window || "";  // mac | win95: the window buttons
   document.documentElement.classList.toggle("win-mac", win === "mac");
   document.documentElement.classList.toggle("win-95", win === "win95");
   // frame_radius / frame_gap (0-24 px) / frame_shadow on: the chat as a window beside the tab list
   const lay = theme.lay || {}, px = v => Math.min(24, Math.max(0, parseInt(v) || 0)), frad = px(lay.frame_radius), fgap = px(lay.frame_gap), fsh = lay.frame_shadow === "on";
   $("#app").classList.toggle("frame", !!(frad || fgap || fsh));
+  $("#app").classList.toggle("crt", lay.crt === "on");
   set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px rgb(0 0 0 / " + (lum > 140 ? 50 : 75) + "%)" : "");  // The Lounge's: 50% on a light chat, 75% on a dark one
   const fs = parseInt(theme.fsize); set("--fsize", fs >= 8 && fs <= 40 ? fs + "px" : "");
   const tw = parseInt(theme.treew); set("--treew", tw >= 120 && tw <= 600 ? tw + "px" : "");  // /set web_tree_width

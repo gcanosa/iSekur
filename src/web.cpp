@@ -1116,7 +1116,7 @@ std::string Web::theme_json() {
     char tj[112] = "null";  // r, g, b, dim, and 1 when the pictures and videos are tinted too
     if (tw) snprintf(tj, sizeof tj, "[%.4f,%.4f,%.4f,%.4f,%d]", tn.now[0], tn.now[1], tn.now[2], tn.now[3], tn.media ? 1 : 0);
     std::string o = "{\"t\":\"theme\",\"name\":" + json_str(c.theme.name) + ",\"sb\":" + std::to_string(c.max_lines) +
-                    ",\"font\":" + json_str(ini_get(c.cfg, "general", "web_font")) + ",\"fsize\":" + json_str(ini_get(c.cfg, "general", "web_font_size")) +
+                    ",\"font\":" + json_str(ini_get(c.cfg, "general", "web_font")) + ",\"fsize\":" + json_str(ini_get(c.cfg, "general", "web_font_size", T.lay("font_size", ""))) +
                     ",\"tsa\":" + json_str(ini_get(c.cfg, "general", "timestamp_align")) + ",\"tsh\":" + json_str(ini_get(c.cfg, "general", "timestamp_hover")) + ",\"tree\":" + json_str(ini_get(c.cfg, "general", "web_tree_lines")) + ",\"treew\":" + json_str(ini_get(c.cfg, "general", "web_tree_width")) + ",\"ah\":" + json_str(ini_get(c.cfg, "general", "web_tree_autohide")) + ",\"ub\":" + json_str(ini_get(c.cfg, "general", "web_unread_badge")) + ",\"logs\":" + (logs ? "1" : "0") +
                     ",\"zen\":" + (c.view_on(true) ? "{\"w\":" + std::to_string(c.view.width) + ",\"n\":" + std::to_string(c.view.lines) + ",\"ev\":" + (c.view.events ? "1" : "0") + "}" : "null") + ",\"tint\":" + tj + ",\"el\":{";
     bool first = true;

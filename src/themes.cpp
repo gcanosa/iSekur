@@ -131,9 +131,11 @@ std::string theme_check(const std::string& text) {
     for (auto& [k, v] : ini["layout"]) {
         if (k == "nicklist_width" || k == "tab_bar_width" || k == "nick_width") {
             if (!digits(v)) return "[layout] " + k + " must be a whole number";
+        } else if (k == "font_size") {
+            if (!digits(v) || v.size() > 2 || std::stoi(v) < 8 || std::stoi(v) > 40) return "[layout] font_size must be a whole number from 8 to 40";
         } else if (k == "frame_radius" || k == "frame_gap") {
             if (!digits(v) || v.size() > 2 || std::stoi(v) > 24) return "[layout] " + k + " must be a whole number from 0 to 24";
-        } else if (k == "nicklist" || k == "mirc_colors" || k == "frame_shadow") {
+        } else if (k == "nicklist" || k == "mirc_colors" || k == "frame_shadow" || k == "crt") {
             if (v != "on" && v != "off") return "[layout] " + k + " must be on or off";
         } else if (k == "tab_bar_position") {
             if (v != "top" && v != "left" && v != "right") return "[layout] tab_bar_position must be top, left or right";
