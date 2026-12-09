@@ -98,6 +98,8 @@ button, input { font: inherit; color: inherit; }
 #foot { grid-area: foot; display: flex; gap: 6px; padding: 8px 10px; background: var(--tabbar-bg, var(--panel)); border-right: 1px solid var(--line); }
 #foot button { flex: 1; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 0; cursor: pointer; color: var(--fg); display: flex; align-items: center; justify-content: center; }  /* the same 20px line icons */
 #foot button:hover { color: var(--fg); border-color: var(--accent); }
+#foot.owncol button { color: var(--side-fg); border-color: color-mix(in srgb, var(--side-fg) 40%, transparent); }  /* the tab list's own text color when the chat's doesn't read on it */
+#foot.owncol button:hover { color: var(--side-fg); border-color: var(--accent); }
 #foot button[hidden] { display: none; }  /* Logs: only while logging is on */
 /* a newer release: ⓘ in the accent color with a small ↑ in its corner, until you update */
 #foot #aboutbtn.upd { color: var(--accent); border-color: var(--accent); position: relative; }
@@ -105,7 +107,7 @@ button, input { font: inherit; color: inherit; }
 /* ‹ at the top of the tab list folds it to a thin strip (remembered); › opens it again */
 /* the tab filter shares the top row with ‹: quiet until focused, Ctrl+G or Alt+J jump to it */
 #sidetop { display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 10px; position: relative; }
-#tabq { flex: 1; min-width: 0; background: transparent; color: var(--fg); font: inherit; font-size: calc(12px * var(--z, 1)); border: 1px solid transparent; border-radius: 6px; padding: 3px 7px 3px 24px; outline: none; }
+#tabq { flex: 1; min-width: 0; background: transparent; color: var(--fg); font: inherit; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); border: 1px solid transparent; border-radius: 6px; padding: 3px 7px 3px 24px; outline: none; }
 /* a magnifying glass in the theme's muted color (a mask, so any theme paints it) */
 #sidetop::before { content: ""; position: absolute; left: 18px; top: calc(50% - 2px - 6px); width: 12px; height: 12px; pointer-events: none;
   background: var(--muted); opacity: .75; transition: opacity .15s;
@@ -575,7 +577,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
   #app.split.near * { cursor: inherit; user-select: none; }
   #app.split #msgs::before { background: var(--tab_active-bg, var(--accent)); color: var(--tab_active-fg, #fff); }
 }
-.newmark { display: flex; align-items: center; gap: 8px; margin: 4px 10px; font-size: calc(11px * var(--z, 1)); text-transform: uppercase;
+.newmark { display: flex; align-items: center; gap: 8px; margin: 4px 10px; font-size: calc(max(11px, var(--fsize, 14px) * .75) * var(--z, 1)); text-transform: uppercase;
   letter-spacing: .1em; color: var(--marker-fg, #c2185b); }
 .newmark::before, .newmark::after { content: ""; flex: 1; border-top: 1px solid currentColor; }
 .l { display: grid; grid-template-columns: auto var(--nw, 13ch) 1fr; gap: 0 10px; padding: 1px 14px; }
@@ -683,7 +685,7 @@ video.md { width: min(320px, 100%); max-height: 260px; } video.lg { width: min(4
 a.chan { cursor: context-menu; text-decoration: underline; }
 .who { cursor: context-menu; } .who:hover { text-decoration: underline; }
 #nicks, #nicks2 { grid-area: nicks; width: 190px; background: var(--nicklist-bg, var(--panel)); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 0; }
-:is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; font-size: calc(12px * var(--z, 1)); }
+:is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); }
 :is(#nicks, #nicks2) div.u { user-select: none; padding: 1px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 :is(#nicks, #nicks2) .op { color: var(--nicklist_op-fg, #ff9e64); }
 :is(#nicks, #nicks2) .voice { color: var(--nicklist_voice-fg, #9ece6a); }
@@ -692,7 +694,7 @@ a.chan { cursor: context-menu; text-decoration: underline; }
 :is(#nicks, #nicks2) div.u.sel { background: var(--dlg-sel-bg, var(--menu_sel-bg, var(--tab_active-bg, var(--accent)))); color: var(--dlg-sel-fg, var(--menu_sel-fg, var(--tab_active-fg, #111))); opacity: 1; }  /* the theme's readable menu pick, like the right-click menu's */
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none), (min-width: 761px) and (min-height: 501px) { #nicks.off, #nicks2.off { display: none !important; } }
 #nicks2 { grid-area: nicks2; display: none; }
-#status { grid-area: status; background: var(--status-bg, var(--panel)); color: var(--status-fg, var(--muted)); padding: 3px 14px; font-size: calc(12px * var(--z, 1)); border-top: 1px solid var(--line); }
+#status { grid-area: status; background: var(--status-bg, var(--panel)); color: var(--status-fg, var(--muted)); padding: 3px 14px; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1));  /* grows with a theme's big font (VT323) */ border-top: 1px solid var(--line); }
 #status { display: flex; gap: 12px; align-items: center; }
 #status b { color: var(--sth-fg, var(--status_hi-fg, var(--fg))); font-weight: 400; }
 #stl { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1878,7 +1880,7 @@ function applyTheme() {
   set("--on-accent", oa.text), set("--accent-veil", oa.veil);
   // the tab list's names take the chat's text color, unless that doesn't read on the tab list's background: then the tab list's own
   const tb = el.tabbar || {}, own = !!(rgb(tb.bg) && rgb(tb.fg) && rgb(d.fg) && cr(rgb(d.fg), rgb(tb.bg)) < 4.5);
-  $("#side").classList.toggle("owncol", own);
+  $("#side").classList.toggle("owncol", own); $("#foot").classList.toggle("owncol", own);
   set("--side-fg", own ? tb.fg : ""); set("--side-muted", own ? (el.tab_quiet || {}).fg || tb.fg : "");
   // light or dark by the background's brightness: native controls, scrollbars and hovers match
   const m = /^#(..)(..)(..)$/.exec(d.bg || ""), lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 0;
