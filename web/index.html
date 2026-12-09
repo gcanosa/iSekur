@@ -747,6 +747,9 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #app.frame.zen { padding: 0; }
 /* a theme's [layout] crt = on: a soft glow around the text and faint scanlines with darker corners over everything, like a CRT */
 #app.crt #msgs, #app.crt #nicks, #app.crt #topic, #app.crt #side, #app.crt #status, #app.crt #input { text-shadow: 0 0 5px color-mix(in srgb, currentColor 55%, transparent); }
+/* VT323 (matrix) is drawn small: its letters are scaled to a normal font's height at every size, the dialogs' fixed 11-13px too.
+   0.55 is Menlo's and DejaVu's own, so without VT323 the fallback is left as it is */
+html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #app.crt::after { content: ""; position: absolute; inset: 0; z-index: 60; pointer-events: none;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,.2) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.4) 100%); }
 #app.frame.zen::before { display: none; }
@@ -1911,6 +1914,7 @@ function applyTheme() {
   const lay = theme.lay || {}, px = v => Math.min(24, Math.max(0, parseInt(v) || 0)), frad = px(lay.frame_radius), fgap = px(lay.frame_gap), fsh = lay.frame_shadow === "on";
   $("#app").classList.toggle("frame", !!(frad || fgap || fsh));
   $("#app").classList.toggle("crt", lay.crt === "on");
+  document.documentElement.classList.toggle("vt323", !uf && /^\s*["']?vt323/i.test(lay.font || ""));
   set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px rgb(0 0 0 / " + (lum > 140 ? 50 : 75) + "%)" : "");  // The Lounge's: 50% on a light chat, 75% on a dark one
   const fs = parseInt(theme.fsize); set("--fsize", fs >= 8 && fs <= 40 ? fs + "px" : "");
   const tw = parseInt(theme.treew); set("--treew", tw >= 120 && tw <= 600 ? tw + "px" : "");  // /set web_tree_width
