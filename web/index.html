@@ -2947,7 +2947,7 @@ $("#frefresh").onclick = loadFiles;
 const dabout = $("#dabout");
 const dtheme = $("#dtheme"); let thOrig = "", thSel = 0, thAt = [];  // thAt: the picked row as drawn [name, available]
 // from iSekur ("themecat"): the installed themes, the ones not shipped (mine), the removable ones (rm: name -> file), the catalog's and their details (info)
-let thCat = {mine: [], rm: {}, avail: [], info: {}, shots: "", st: "loading"};
+let thCat = {mine: [], rm: {}, avail: [], info: {}, cat: [], shots: "", st: "loading"};
 const thMatch = a => { const q = $("#thq").value.toLowerCase(); return a.filter(n => n.toLowerCase().includes(q)); };
 // the rows that can be picked, installed first: [name, available]
 const thList = () => [...thMatch(theme.themes || []).map(n => [n, false]), ...thMatch(thCat.avail).map(n => [n, true])];
@@ -3012,7 +3012,7 @@ function thScroll() {
 }
 function thShot(n) {
   // the catalog has one for its themes and for those that come with iSekur (not mine); none for a theme of your own
-  const box = $("#thshot"), url = n && thCat.shots && (n in thCat.info || !thCat.mine.includes(n)) ? thCat.shots + encodeURIComponent(n) + ".png" : "";
+  const box = $("#thshot"), url = n && thCat.shots && (thCat.cat.includes(n) || !thCat.mine.includes(n)) ? thCat.shots + encodeURIComponent(n) + ".png" : "";
   const key = n ? n + " " + url : "";
   if (box.dataset.k === key) return;
   box.dataset.k = key;

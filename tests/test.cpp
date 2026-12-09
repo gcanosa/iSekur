@@ -6290,6 +6290,17 @@ end)
         assert(tc.theme_info("ocean")["github"] == "ann");  // installed as the catalog has it
         assert(tc.theme_alert.first.empty() && slurp(user + "ocean.theme") == good && tc.theme.name == "ocean" &&
                ini_get(tc.cfg, "general", "theme") == "ocean" && !has(tc.theme_available(), "ocean"));
+        {  // the picker's screenshot: every catalog theme is in "cat", even one whose installed copy differs from the catalog's (no info then)
+            Web wv(tc);
+            std::string o1 = tc.theme_info("ocean").empty() ? "" : wv.themecat_json();
+            assert(o1.find("\"cat\":[") != std::string::npos && o1.find("\"ocean\"", o1.find("\"cat\":[")) != std::string::npos);
+            std::string keep = slurp(user + "ocean.theme");
+            put(user + "ocean.theme", keep + "# edited\n");
+            assert(tc.theme_info("ocean").empty());
+            std::string o2 = wv.themecat_json();
+            assert(o2.find("\"ocean\":{") == std::string::npos && o2.find("\"ocean\"", o2.find("\"cat\":[")) != std::string::npos);
+            put(user + "ocean.theme", keep);
+        }
         assert(tc.theme_removable("ocean") == user + "ocean.theme" && tc.theme_removable("mine") == user + "mine.theme" &&
                tc.theme_removable("nord").empty() && tc.theme_removable("dracula").empty() && tc.theme_removable("../../x").empty());
 
