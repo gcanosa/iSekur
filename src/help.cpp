@@ -122,6 +122,11 @@ static const std::vector<CmdInfo> CMDS = {
      "Sends SETNAME on servers with IRCv3 setname; others see it in WHOIS and the webchat nick list's tooltip. "
      "It lasts until you disconnect: /set realname keeps one for the next connect.",
      {"/setname Gerardo from SekurNet"}},
+    {"auth", "Connection", "", "Log in with SASL now",
+     "Starts the SASL login of this network (/login sasl, or a certificate) while you are connected. You rarely need it: if you connected "
+     "while services were down, or SASL failed, iSekur logs in by itself when the server announces SASL again (IRCv3 cap-notify, "
+     "CAP NEW). Suggested by Koragg, as in WeeChat.",
+     {"/auth"}},
     {"register", "Connection", "[email]", "Register your nick as an account on this server",
      "On servers with IRCv3 account registration (draft/account-registration), asks for a password (hidden) "
      "and registers your current nick. Some servers need an email, and some send a code to it: /verify finishes "

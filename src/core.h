@@ -214,6 +214,9 @@ struct LogQuery { std::vector<std::string> words; std::string nick; bool events 
 struct LogHit { size_t file, line; Line l; };
 enum class BT { STATUS, CHANNEL, QUERY };
 struct Server;
+void sasl_begin(Server* s);  // irc.cpp: AUTHENTICATE <mech>
+bool sasl_wanted(Server* s);  // a SASL login (account or certificate) is set and auto_identify is on
+
 struct Core;
 // host: user@host, "" = unknown; account: logged in as (account-notify, account-tag, WHOX), "" = no or unknown;
 // realname: WHOX, SETNAME; bot: the 005 BOT mode (WHOX flags, the bot tag)

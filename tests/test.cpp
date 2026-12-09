@@ -2609,6 +2609,26 @@ int main() {
         core.cfg["server." + ts->cfg.name].erase("sasl_fail_disconnect");
         ts->user_quit = false, ts->state = SS::CONNECTED, ts->cap_done = true, sent();
     }
+    {  // late SASL (Koragg): connected without it, CAP NEW sasl -> REQ -> ACK logs in by itself; /auth does it by hand
+        ts->state = SS::CONNECTED, ts->cap_done = true, ts->sasl_ok = false, ts->caps.erase("sasl"), ts->caps_ls.erase("sasl");
+        ts->cfg.auto_identify = true, ts->cfg.sasl_user = "me", ts->cfg.sasl_pass = "pw", ts->cfg.sasl_mech = "PLAIN", ts->flood_ms = 0, sent();
+        core.exec(chb, "/auth");  // the server doesn't offer it yet
+        assert(sent().empty());
+        feed(":srv CAP me NEW :sasl=PLAIN");
+        assert(sent() == "CAP REQ :sasl\r\n");
+        feed(":srv CAP me ACK :sasl");
+        assert(sent() == "AUTHENTICATE PLAIN\r\n");
+        feed(":srv 903 me :SASL authentication successful");
+        assert(ts->sasl_ok && sent().empty());
+        feed(":srv CAP me DEL :sasl"), feed(":srv CAP me NEW :sasl"), sent();  // services bounced: already logged in, no second login
+        feed(":srv CAP me ACK :sasl");
+        assert(sent().empty());
+        core.exec(chb, "/auth");  // by hand it logs in again
+        assert(sent() == "AUTHENTICATE PLAIN\r\n");
+        ts->cfg.sasl_user.clear(), ts->cfg.sasl_pass.clear(), ts->sasl_ok = false, sent();
+        feed(":srv CAP me ACK :sasl");  // nothing to log in with
+        assert(sent().empty());
+    }
     {  // autojoin_sync: off, the list stays; on, our JOIN adds the channel (with its key) and closing the tab takes it out
         std::string was = core.cfg_path, sec = "server." + ts->cfg.name;
         core.cfg_path = "build/test-ajsync.conf";

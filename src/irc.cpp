@@ -238,8 +238,14 @@ static std::string sasl_mech(Server* s) {
     return s->cfg.sasl_user.empty() && !s->cfg.cert.empty() ? "EXTERNAL" : "PLAIN";
 }
 
-static bool sasl_wanted(Server* s) {
+bool sasl_wanted(Server* s) {
     return s->cfg.auto_identify && (!s->cfg.sasl_user.empty() || !s->cfg.cert.empty());
+}
+
+// Starts the SASL login: while connecting, and later too (a CAP NEW sasl after services came back, /auth)
+void sasl_begin(Server* s) {
+    s->sasl_step = 0;
+    s->send("AUTHENTICATE " + sasl_mech(s));
 }
 
 static void cap_end(Server* s) {
@@ -880,7 +886,10 @@ void Core::handle(Server* s, const Msg& m) {
                     s->send("AWAY *"), s->pre_away = true;
             }
             if (sasl && s->state != SS::CONNECTED) {
-                s->send("AUTHENTICATE " + sasl_mech(s));
+                sasl_begin(s);
+            } else if (sasl && !s->sasl_ok && sasl_wanted(s)) {  // services came back (CAP NEW sasl) after we connected without
+                info_note(s->status, "SASL is available now: logging in");
+                sasl_begin(s);
             } else if (s->state != SS::CONNECTED) {
                 cap_end(s);
             }

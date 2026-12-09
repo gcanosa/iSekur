@@ -3173,6 +3173,14 @@ void Core::exec(Buffer* b, const std::string& input) {
         s->send("REDACT " + b->name + " " + t->msgid + (args.empty() ? "" : " :" + args));
         return;
     }
+    if (cmd == "auth") {  // log in with SASL now: what a late CAP NEW sasl does by itself
+        if (!need()) return;
+        if (!sasl_wanted(s)) { print(b, LK::ERROR, s->cfg.name + " has no SASL login: /login sasl (or a certificate)"); return; }
+        if (s->caps.count("sasl")) s->sasl_ok = false, sasl_begin(s);
+        else if (s->caps_ls.count("sasl")) s->sasl_ok = false, s->send("CAP REQ :sasl");  // its ACK starts the login
+        else print(b, LK::ERROR, s->cfg.name + " doesn't offer SASL (yet): iSekur logs in by itself when it does");
+        return;
+    }
     if (cmd == "setname") {
         if (args.empty()) { print(b, LK::ERROR, "Usage: /setname new real name"); return; }
         if (!s->caps.count("setname")) { print(b, LK::ERROR, s->cfg.name + " can't change your real name while connected (no setname): /set realname and reconnect"); return; }
