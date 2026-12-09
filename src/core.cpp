@@ -495,7 +495,7 @@ std::vector<Core::Setting> Core::settings() const {
 static const std::vector<KeyInfo> KEYS = {
     {"name", "Connection", 'n'}, {"host", "Connection", 'n'}, {"port", "Connection", 'n'}, {"tls", "Connection", 'n'}, {"tls_verify", "Connection", 'n'}, {"autoconnect", "Connection", 'n'}, {"vhost", "Connection", 'n'},
     {"ip_version", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"cap", "Connection", 'n'},
-    {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_user", "Login", 'n'}, {"sasl_pass", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'}, {"nickserv_pass", "Login", 'n'},
+    {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_user", "Login", 'n'}, {"sasl_pass", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'}, {"nickserv_pass", "Login", 'n'}, {"sasl_fail_disconnect", "Login", 'b'},
     {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},

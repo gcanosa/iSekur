@@ -94,6 +94,10 @@ rejoin_on_kick = off
 # Join a channel you are invited to (/invite, not from someone you ignore with -i). Per server too.
 invite_join = off
 
+# Disconnect from a network when its SASL login fails (wrong password, no such account) instead of carrying on
+# without being logged in; no reconnect until you /connect. Per server too.
+sasl_fail_disconnect = off
+
 # What a channel tab does with other people's joins, parts, quits, nick changes and mode changes: show them (off),
 # only those of people who spoke in the last 5 minutes (smart), or none (all). /quiet [off|smart|all]
 # changes one tab until you restart. Kicks, topic changes and your own lines always show. Per server too.
@@ -207,6 +211,7 @@ tls_verify = true            ; false only for self-signed test servers
 ; cap = false            ; no IRCv3 negotiation (CAP LS) for this network, for a server that chokes on it; no SASL then (/server ... -nocap)
 ; password  = server-password  ; bouncers: ZNC me/network:pass, psyBNC/sBNC the user password
 ; auto_identify = true     ; log in with SASL / NickServ on connect and reconnect (false: /msg NickServ yourself)
+; sasl_fail_disconnect = on ; disconnect when the SASL login fails (default: [general]'s, off)
 ; sasl_pass, password and nickserv_pass are saved as enc:... (key in secret.key next to this file);
 ; type one in plain and iSekur encrypts it on the next start or /reload
 ; sasl_user = mynick       ; your services account name

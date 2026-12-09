@@ -896,6 +896,12 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "903") { print(s->status, LK::INFO, "SASL authentication successful"); s->sasl_ok = true; cap_end(s); return; }
     if (cmd == "902" || cmd == "904" || cmd == "905" || cmd == "906" || cmd == "908") {
         print(s->status, LK::ERROR, "SASL: " + (m.params.empty() ? cmd : m.params.back()));  // a bare "904" must not crash us
+        if (cmd != "908" && s->state != SS::CONNECTED && opt_on(s, "sasl_fail_disconnect", false)) {  // 908 only lists mechanisms
+            info_note(s->status, "SASL failed: disconnected (sasl_fail_disconnect). /connect tries again");
+            s->user_quit = true, s->send_now("QUIT");
+            disconnect(s, "");
+            return;
+        }
         cap_end(s);
         return;
     }

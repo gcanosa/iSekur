@@ -2597,6 +2597,18 @@ int main() {
         assert(sent().empty());
         core.exec(chb, "/set invite_join off");
     }
+    {  // sasl_fail_disconnect: off, a failed SASL login carries on; on (here per server), it quits and doesn't reconnect
+        ts->state = SS::REGISTERING, ts->cap_done = false, sent();
+        feed(":srv 904 me :SASL authentication failed");
+        assert(!ts->user_quit && ts->state == SS::REGISTERING);
+        core.cfg["server." + ts->cfg.name]["sasl_fail_disconnect"] = "on";
+        feed(":srv 908 me PLAIN :are the mechanisms");  // only a list
+        assert(!ts->user_quit);
+        feed(":srv 904 me :SASL authentication failed");
+        assert(ts->user_quit && ts->state == SS::DISCONNECTED);
+        core.cfg["server." + ts->cfg.name].erase("sasl_fail_disconnect");
+        ts->user_quit = false, ts->state = SS::CONNECTED, ts->cap_done = true, sent();
+    }
     {  // autojoin_sync: off, the list stays; on, our JOIN adds the channel (with its key) and closing the tab takes it out
         std::string was = core.cfg_path, sec = "server." + ts->cfg.name;
         core.cfg_path = "build/test-ajsync.conf";
