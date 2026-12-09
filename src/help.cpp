@@ -160,8 +160,9 @@ static const std::vector<CmdInfo> CMDS = {
      {"/cycle", "/cycle #isekur brb"}},
     {"msg", "Chat", "target text", "Send a private message",
      "Sends text to a nick or channel without opening a tab. If a tab for the target is "
-     "already open the message shows there.",
-     {"/msg NickServ IDENTIFY password", "/msg alice are you around?"}},
+     "already open the message shows there. @#channel reaches only its operators and +#channel its voiced and up, "
+     "where the server allows it (STATUSMSG, /notice too); such messages show in #channel marked [@#channel].",
+     {"/msg NickServ IDENTIFY password", "/msg alice are you around?", "/msg @#isekur ops only"}},
     {"query", "Chat", "nick [text]", "Open a private chat tab",
      "Opens (or switches to) a query tab with nick, and sends text if you give it.",
      {"/query alice", "/query bob hey, got a minute?"}},

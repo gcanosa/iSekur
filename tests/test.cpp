@@ -878,6 +878,21 @@ int main() {
     Buffer* chb = core.open(ts, BT::CHANNEL, "#c");
     chb->joined = true;
     auto feed = [&](const std::string& l) { Msg mm; assert(irc_parse(l, mm)); core.handle(ts, mm); };
+    {  // STATUSMSG: a message to @#chan lands in #chan, marked as not for everyone
+        Buffer* st = core.open(ts, BT::CHANNEL, "#st");
+        st->joined = true;
+        feed(":bob!b@h PRIVMSG @#st :ops only");
+        assert(mirc_strip(st->lines.back().text) == "[@#st] ops only" && st->lines.back().nick == "bob");
+        feed(":bob!b@h NOTICE +#st :voiced");
+        assert(mirc_strip(st->lines.back().text) == "[+#st] voiced" && st->lines.back().kind == LK::NOTICE);
+        feed(":bob!b@h PRIVMSG #st :everyone");
+        assert(st->lines.back().text == "everyone");
+        ts->isupport["STATUSMSG"] = "%";  // the server's list beats PREFIX's
+        feed(":bob!b@h PRIVMSG %#st :halfops");
+        assert(mirc_strip(st->lines.back().text) == "[%#st] halfops");
+        ts->isupport.erase("STATUSMSG");
+        core.close(st);
+    }
     {  // keep_history: a tab's last log_history lines come back after a restart, log off
         core.cfg_path = "build/test-hist.conf";
         unlink("build/test-hist.history");

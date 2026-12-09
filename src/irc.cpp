@@ -1498,9 +1498,15 @@ void Core::handle(Server* s, const Msg& m) {
         if (t == m.tags.end()) t = m.tags.find(std::string("+draft/") + name);
         return t == m.tags.end() ? std::string() : t->second;
     };
+    // STATUSMSG: "@#chan", only those with that status or higher got it; the tab is #chan's
+    auto unprefix = [&](std::string& t) {
+        auto sm = s->isupport.find("STATUSMSG");
+        const std::string& chars = sm != s->isupport.end() ? sm->second : s->prefix_chars;
+        while (t.size() > 1 && chars.find(t[0]) != std::string::npos && s->is_chan(t.substr(1))) t.erase(0, 1);
+    };
     if (cmd == "TAGMSG") {  // +typing, +draft/react
         std::string tgt = m.p(0);
-        while (tgt.size() > 1 && s->prefix_chars.find(tgt[0]) != std::string::npos && s->is_chan(tgt.substr(1))) tgt.erase(0, 1);
+        unprefix(tgt);
         bool self = is_me(m.nick);
         Buffer* b = s->is_chan(tgt) ? find(s, tgt) : find(s, self ? tgt : m.nick);
         if (!b) return;
@@ -1541,10 +1547,9 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "PRIVMSG" || cmd == "NOTICE") {
         bool notice = cmd == "NOTICE";
         std::string tgt = m.p(0), text = m.p(1);
-        // STATUSMSG: "@#chan"
-        while (tgt.size() > 1 && s->prefix_chars.find(tgt[0]) != std::string::npos &&
-               s->is_chan(tgt.substr(1)))
-            tgt.erase(0, 1);
+        unprefix(tgt);
+        // said to part of the channel only (@#chan): the line says so, or it reads as said to everyone
+        std::string only = tgt == m.p(0) ? "" : "\x02[" + m.p(0) + "]\x02 ";
         bool self = is_me(m.nick);
         if (self && is_me(tgt) && s->caps.count("echo-message")) {  // to ourselves: the echo and the delivery, one message
             auto id = m.tags.find("msgid");
@@ -1649,7 +1654,7 @@ void Core::handle(Server* s, const Msg& m) {
         std::string who = m.nick.empty() ? s->cfg.host : m.nick;
         if (replay) {
             // the AFTER timestamp has 1s precision: skip what the log already showed
-            std::string plain = mirc_strip(text);
+            std::string plain = mirc_strip(only + text);
             for (auto it = b->lines.rbegin(); it != b->lines.rend() && it->ts >= ts; ++it)  // newest first
                 if (it->ts == ts && it->nick == who && mirc_strip(it->text) == plain) return;
             hl = false;  // old news: no alerts, no copies to window 1
@@ -1670,7 +1675,7 @@ void Core::handle(Server* s, const Msg& m) {
             text = "\x1d\x03" "14\xe2\x86\xaa " + (t ? t->nick + ": " + reply_snippet(t->text) : std::string("an earlier message")) + "\x0f " + text;
         }
         if (kind != LK::NOTICE && !self) spoke_note(s, b, who, ts);
-        Line l{ts, kind, who, text, self, hl};
+        Line l{ts, kind, who, only + text, self, hl};
         l.e2e = locked;
         if (auto id = m.tags.find("msgid"); id != m.tags.end()) l.msgid = id->second;
         l.id = lid;
