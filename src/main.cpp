@@ -294,6 +294,47 @@ static std::string find_self(const char* a0) {
     return p[0] != '/' && getcwd(cwd, sizeof cwd) ? std::string(cwd) + "/" + p : p;
 }
 
+// iSekur won't run with administrator rights: it talks to strangers all day (IRC servers, links, files, plugins, the
+// webchat) and anything that goes wrong in it would have the whole machine. Windows (Cygwin): the elevated
+// Administrators group (544) or SYSTEM, which a plain admin user's token doesn't carry
+static bool privileged() {
+    if (getuid() == 0 || geteuid() == 0) return true;
+#ifdef __CYGWIN__
+    if (getuid() == 18) return true;
+    gid_t g[256];
+    int n = getgroups(256, g);
+    for (int i = 0; i < n; i++)
+        if (g[i] == 544) return true;
+#endif
+    return false;
+}
+
+static int refuse_privileged() {
+    bool win =
+#ifdef __CYGWIN__
+        true;
+#else
+        false;
+#endif
+    const char *nc = getenv("NO_COLOR"), *term = getenv("TERM");
+    bool color = isatty(2) && !(nc && *nc) && !(term && !strcmp(term, "dumb"));  // like --version
+    auto c = [&](const char* code) { return color ? code : ""; };
+    const char *R = c("\033[0m"), *title = c("\033[1;31m"), *head = c("\033[1;33m"), *ok = c("\033[1;32m"), *cmd = c("\033[36m");
+    const char* via = getenv("SUDO_USER") ? getenv("SUDO_USER") : getenv("DOAS_USER") ? getenv("DOAS_USER") : nullptr;
+    fprintf(stderr,
+            "\n%siSekur won't run as root (or as an administrator).%s\n\n"
+            "%sWhy:%s iSekur connects to servers and people you don't control, downloads files and themes, runs plugins and can\n"
+            "serve a webchat. Everything it does would run with full rights over the whole machine, so one bug, one hostile\n"
+            "server or a malicious plugin or link could read or change any file, any user's, install software or take the\n"
+            "system over. As a normal user, the worst it can reach is that user's own files.\n\n"
+            "%sWhat to do:%s run it as your normal user, without %ssudo%s or %sdoas%s%s.\n",
+            title, R, head, R, ok, R, cmd, R, cmd, R, win ? " (not from a window opened with \"Run as administrator\")" : "");
+    if (via) fprintf(stderr, "You started it with sudo/doas from %s: just run %sisekur%s as %s.\n", via, cmd, R, via);
+    else if (!win) fprintf(stderr, "Logged in as root on purpose? Make a user for it (%sadduser isekur%s) and log in as that user: %ssu - isekur%s\n", cmd, R, cmd, R);
+    fputs("\n", stderr);
+    return 1;
+}
+
 int main(int argc, char** argv) {
     setlocale(LC_ALL, "");
     signal(SIGPIPE, SIG_IGN);
@@ -368,7 +409,8 @@ int main(int argc, char** argv) {
     }
     std::string how = std::string("isekur --attach") + (own_cfg ? " -c " + c.cfg_path : "");
     std::string sock = sock_path_for(c.cfg_path);
-    if (stop) return stop_main(sock);
+    if (stop) return stop_main(sock);  // (allowed as root too: to end one an older version left running)
+    if (privileged()) return refuse_privileged();
     // --attach with nothing running starts one, like plain isekur, and says it's new (below)
 
     // One iSekur per config (a second one would join the same channels

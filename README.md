@@ -78,6 +78,8 @@ Every push is built and tested on macOS, Linux (glibc and Alpine's musl), FreeBS
 On the BSDs install GNU make first: `pkg install gmake` (FreeBSD), `pkg_add gmake` (NetBSD),
 `pkg_add gmake libiconv` (OpenBSD).
 
+iSekur refuses to run as root or an administrator (sudo, doas, "Run as administrator") and says why: a bug, a hostile server or a malicious plugin would have the whole machine. Use your normal user.
+
 Run `isekur`. The first start writes `~/.config/isekur/isekur.conf` and opens a short guide.
 After that, `/server irc.sekurnet.org 6697 -tls -save` (without `-save` it is only for this run) and `/join #iSekur`. All the rest is in the
 [docs](https://gcanosa.github.io/isekur-site/docs.html), the man page and `/help`.

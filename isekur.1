@@ -31,6 +31,9 @@ isekur \- colorful terminal IRC client with a built-in webchat
 is a terminal IRC client with multiple servers and tabs, 24-bit color themes,
 TLS, IRCv3 and SASL. Its optional webchat mirrors the running session in a
 browser over HTTPS and WebSocket, so you can keep chatting from elsewhere.
+iSekur refuses to run as root or as an administrator (also through sudo or doas):
+it talks to servers and people you don't control, so a bug there would
+have the whole machine. It says so and exits with 1; run it as a normal user.
 .SH OPTIONS
 .TP
 .BR \-c ", " \-\-config " \fIfile\fP"
