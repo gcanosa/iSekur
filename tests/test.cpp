@@ -2487,15 +2487,18 @@ int main() {
         core.exec(chb, "/statusbar off");  // "none": an empty value read back as the default, up
         assert(ini_get(core.cfg, "general", "status_info") == "none" && core.opt(nullptr, "status_info", "up") == "none");
         core.exec(chb, "/statusbar on");
-        assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem load bat");
+        assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem load bat lag");
         core.exec(chb, "/statusbar cpu off");
-        assert(ini_get(core.cfg, "general", "status_info") == "up mem load bat");
+        assert(ini_get(core.cfg, "general", "status_info") == "up mem load bat lag");
         core.exec(chb, "/statusbar mem up");  // several items: just these, in drawing order
         assert(ini_get(core.cfg, "general", "status_info") == "up mem");
         core.exec(chb, "/statusbar cpu bat on");
         assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem bat");
         core.exec(chb, "/statusbar up nope");  // a bad item changes nothing
         assert(ini_get(core.cfg, "general", "status_info") == "up cpu mem bat");
+        assert(Web(core).stat_json().find("\"lag\":0,") != std::string::npos);
+        core.exec(chb, "/statusbar lag on");
+        assert(Web(core).stat_json().find("\"lag\":1,") != std::string::npos);
         core.exec(chb, "/statusbar up");  // back to the default
         assert(ini_get(core.cfg, "general", "status_info") == "up");
     }

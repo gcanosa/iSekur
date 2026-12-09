@@ -2940,11 +2940,11 @@ void Core::exec(Buffer* b, const std::string& input) {
             print(b, LK::INFO, b->name + (on ? " muted: no hilights or alerts from it (saved)" : " unmuted: hilights and alerts are back (saved)"));
         return;
     }
-    if (cmd == "statusbar") {  // /statusbar [on|off] | item... [on|off]: what status_info shows right of the status bar
-        static const std::vector<std::string> items = {"up", "cpu", "mem", "load", "bat"};
+    if (cmd == "statusbar") {  // /statusbar [on|off] | item... [on|off]: what status_info shows on the status bar
+        static const std::vector<std::string> items = {"up", "cpu", "mem", "load", "bat", "lag"};
         auto has = [](const std::vector<std::string>& v, const std::string& x) { return std::find(v.begin(), v.end(), x) != v.end(); };
         auto on = split(opt(nullptr, "status_info", "up"), ' ');
-        const char* usage = "Usage: /statusbar on|off (all items), /statusbar up mem (show just these), /statusbar cpu on|off (add or remove). Items: up cpu mem load bat";
+        const char* usage = "Usage: /statusbar on|off (all items), /statusbar up mem (show just these), /statusbar cpu on|off (add or remove). Items: up cpu mem load bat lag";
         if (argv.empty()) {
             std::string l;
             for (auto& it : items) l += " " + it + (has(on, it) ? ":on" : ":off");

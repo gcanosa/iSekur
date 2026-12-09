@@ -26,7 +26,8 @@ nicklist_side = right        ; right | left: the terminal's user list beside the
 nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 18); a drag on its │ sets it too
 
 # Right of the status bar: up (iSekur's uptime), cpu (this machine's CPU %),
-# mem (memory free/total), load (load average), bat (battery, laptops only).
+# mem (memory free/total), load (load average), bat (battery, laptops only),
+# lag (the tab's network, next to the tab name even under 1s).
 # Space-separated, none for nothing. Or /statusbar up mem and /save.
 status_info = up
 # When cpu and mem catch the eye: "min avg max" percents (memory: % in use).

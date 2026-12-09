@@ -1245,7 +1245,8 @@ void Tui::draw() {
         seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? (s->network.empty() ? s->cfg.name : s->network) + "/" : "") +
                 buf_label(b) + (b->modes.empty() ? "" : "(+" + b->modes + ")"),
             sh);
-        if (s && s->state == SS::CONNECTED && s->lag >= 1) {
+        // from 1s on; with the lag item, always
+        if (s && s->state == SS::CONNECTED && (s->lag >= 1 || (" " + c.opt(nullptr, "status_info", "up") + " ").find(" lag ") != std::string::npos)) {
             char lag[32];
             snprintf(lag, sizeof lag, "Lag %.1fs", s->lag);
             seg(lag, sh);

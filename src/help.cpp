@@ -239,10 +239,11 @@ static const std::vector<CmdInfo> CMDS = {
      "goes to window 1) and \"bob went offline\". It uses MONITOR, or ISON once a minute on servers "
      "without it. Alone it lists them, online first. add / del write the network's notify setting at once.",
      {"/notify", "/notify add alice bob", "/notify del bob"}},
-    {"statusbar", "Chat", "[on|off] | item... [on|off]", "Show uptime, CPU, memory, load or battery in the status bar",
+    {"statusbar", "Chat", "[on|off] | item... [on|off]", "Show uptime, CPU, memory, load, battery or lag in the status bar",
      "Right of the status bar (under the nick list). The items: up = how long iSekur has run, cpu = this "
      "machine's CPU use, mem = memory free/total, load = load average (1, 5, 15 min), bat = battery as 3 bars (green, yellow, orange, red "
      "below 15%) and its %, only on machines that have one. "
+     "lag = the current tab's network, always shown next to the tab name (without it, only from 1s on); measured every 30s. "
      "/statusbar alone lists what is on. /statusbar on or off: every item. /statusbar up mem: just those items, the rest off. "
      "/statusbar cpu on or /statusbar cpu bat off: add or remove items, keeping the others. "
      "Kept until restart; /save writes it to status_info in the config (none = nothing). cpu and mem turn yellow, orange and red as they pass "
