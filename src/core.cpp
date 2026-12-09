@@ -425,7 +425,7 @@ std::string Core::complete_suffix() const {
 
 // [general] keys whose empty value means the theme's [layout] one: that, else this default ("": not one of them)
 static std::string theme_def(const Theme& t, const std::string& k) {
-    static const std::map<std::string, std::string> D = {{"timestamp", "%H:%M"}, {"nick_width", "12"}, {"nicklist_width", "18"}, {"tab_bar_width", "20"}};
+    static const std::map<std::string, std::string> D = {{"timestamp", "%H:%M"}, {"nick_width", "12"}, {"nicklist_width", "18"}, {"tab_bar_width", "20"}, {"tab_bar_position", "top"}};
     auto it = D.find(k);
     return it == D.end() ? "" : t.lay(k, it->second);
 }
@@ -453,7 +453,7 @@ static std::string code_def(const std::string& cfg_path, const std::string& sec,
 
 std::vector<Core::Setting> Core::settings() const {
     Ini all = defaults;
-    for (const char* k : {"timestamp", "nick_width", "nicklist_width", "tab_bar_width"}) all["general"][k] = theme_def(theme, k);  // empty: the theme's, so that's its default
+    for (const char* k : {"timestamp", "nick_width", "nicklist_width", "tab_bar_width", "tab_bar_position"}) all["general"][k] = theme_def(theme, k);  // empty: the theme's, so that's its default
     for (auto& [sec, kv] : all)
         for (auto& [k, v] : kv)
             if (v.empty()) v = code_def(cfg_path, sec, k);

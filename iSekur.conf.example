@@ -20,7 +20,7 @@ nick_width =                 ; nick column, longer nicks are cut (empty: the the
 typing_effect = off
 
 scrollback = 2000           ; lines kept in memory per tab (min 100); fewer = less memory
-tab_bar_position = top       ; top | left | right: the terminal's tabs as a tree down that side, like the webchat's
+tab_bar_position =           ; top | left | right: the terminal's tabs as a tree down that side, like the webchat's (empty: the theme's, top)
 tab_bar_width =              ; the terminal's side tab list width in columns, 10-60 (empty: the theme's, 20); a drag on its edge sets it too (webchat: web_tree_width)
 nicklist_side = right        ; right | left: the terminal's user list beside the chat
 nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 18); a drag on its │ sets it too
