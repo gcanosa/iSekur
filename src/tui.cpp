@@ -684,6 +684,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
 void Tui::draw_nicks(Buffer* b, int sx, int x0, int xend, int top, int ch, bool focus) {
     const Theme& T = c.look(false);
     Style bs = sty(T, "nicklist_border", "separator");
+    if (bs.bg < 0) bs.bg = T.get("default").bg;  // a border with only a text color would draw the terminal's own background
     for (int y = top; y < top + ch; y++) text(sx, y, sx + 1, T.lay("separator", "│"), bs, false);
     std::vector<const NickEntry*> v;
     for (auto& kv : b->nicks) v.push_back(&kv.second);
@@ -869,6 +870,9 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
                 cx += cl.w;
             }
         }
+        if (dbg >= 0)  // a style with only a text color (separator, timestamp, join...) would draw the terminal's own background, not the theme's: dark blocks in the chat
+            for (auto& cl : rows[idx])
+                if (cl.st.bg < 0) cl.st.bg = dbg;
         draw_row(x, y + h - 1 - k, x + w, rows[idx]);
         meta[idx].y = y + h - 1 - k, crows.push_back(meta[idx]);
         if (fk[idx] >= 0) fhits.push_back({y + h - 1 - k, x, x + w, b->id, fk[idx]});
@@ -1055,6 +1059,7 @@ void Tui::draw() {
         }
         side_top = std::clamp(side_top, 0, std::max(0, nt - rows));
         Style ls = T.get("separator"), lines = sty(T, "tree_lines", "separator");
+        if (ls.bg < 0) ls.bg = T.get("default").bg;
         for (int y2 = y0; y2 < y0 + rows; y2++) fill(y2, side_x, sx1, tbs), text(sep_x, y2, sep_x + 1, T.lay("separator", "│"), ls, false);
         for (int i = side_top; i < nt && i - side_top < rows; i++) {
             Buffer* t = c.bufs[(size_t)vis[(size_t)i]].get();
@@ -1164,7 +1169,9 @@ void Tui::draw() {
         Box p1{chat_x, top, AW, ch}, p2 = p1;
         if (c.split_mode == 1 || (c.split_mode == 0 && AW >= 140)) {  // side by side, a separator column between
             p1.w = std::max(10, std::min(AW - 11, (AW - 1) * c.split_pm / 1000)), p2.x = chat_x + p1.w + 1, p2.w = chat_end - p2.x;
-            for (int y = top; y < top + ch; y++) text(p2.x - 1, y, p2.x, T.lay("separator", "│"), T.get("separator"), false);
+            Style dv = T.get("separator");
+            if (dv.bg < 0) dv.bg = T.get("default").bg;
+            for (int y = top; y < top + ch; y++) text(p2.x - 1, y, p2.x, T.lay("separator", "│"), dv, false);
             div_x = p2.x - 1;
         } else p1.h = std::max(3, std::min(ch - 3, ch * c.split_pm / 1000)), p2.y = top + p1.h, p2.h = ch - p1.h, div_y = p2.y;
         other = c.split_first ? p1 : p2;
