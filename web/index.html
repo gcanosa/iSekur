@@ -1901,7 +1901,7 @@ function applyTheme() {
   // frame_radius / frame_gap (0-24 px) / frame_shadow on: the chat as a window beside the tab list
   const lay = theme.lay || {}, px = v => Math.min(24, Math.max(0, parseInt(v) || 0)), frad = px(lay.frame_radius), fgap = px(lay.frame_gap), fsh = lay.frame_shadow === "on";
   $("#app").classList.toggle("frame", !!(frad || fgap || fsh));
-  set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px #0000008c" : "");
+  set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px rgb(0 0 0 / " + (lum > 140 ? 50 : 75) + "%)" : "");  // The Lounge's: 50% on a light chat, 75% on a dark one
   const fs = parseInt(theme.fsize); set("--fsize", fs >= 8 && fs <= 40 ? fs + "px" : "");
   const tw = parseInt(theme.treew); set("--treew", tw >= 120 && tw <= 600 ? tw + "px" : "");  // /set web_tree_width
   $("#side").classList.toggle("tree", /^(on|true|yes)$/i.test(theme.tree || ""));  // /set web_tree_lines on
