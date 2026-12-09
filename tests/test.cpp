@@ -4805,7 +4805,11 @@ end)
             assert(cr(0x0000ff, 0) < 2.5 && cr(tf, 0) >= cr(0x0000ff, 0) - 0.01 && tf != tint_color(0x0000ff, tt));
             assert(tint_fg(0xffffff, 0x000000, tt) == tint_color(0xffffff, tt));  // white on black still reads: just tinted
             sy.theme.el["default"] = Style{0xffffff, 0x101010, 0};
+            sy.theme.el["tabbar"] = Style{0xffffff, 0x415364, 0}, sy.theme.el["tab_hilight"] = Style{0xffffff, 0xe74c3c, 0};
             Web tw(sy);
+            // a highlighted tab's color is drawn on the tab list: tinted for that, not for the badge's red (where it would turn black)
+            assert(tw.theme_json().find("\"tab_hilight\":{\"fg\":\"" + rgb_hex(tint_fg(0xffffff, 0x415364, tt)) + "\"") != std::string::npos);
+            assert(tint_fg(0xffffff, 0xe74c3c, tt) != tint_fg(0xffffff, 0x415364, tt));
             std::string tj = tw.theme_json();  // the webchat gets the colors the terminal draws, and the tint for the mIRC ones
             assert(tj.find("\"tint\":[1.0000,0.5000,0.2500,0.2000,1]") != std::string::npos && tj.find("\"bg\":\"#0d0603\"") != std::string::npos);
             {  // the status bar's items (uptime) are painted by the page with the colors it is given: tinted here, and left alone for a terminal-only tint

@@ -1120,8 +1120,12 @@ std::string Web::theme_json() {
                     ",\"tsa\":" + json_str(ini_get(c.cfg, "general", "timestamp_align")) + ",\"tsh\":" + json_str(ini_get(c.cfg, "general", "timestamp_hover")) + ",\"tree\":" + json_str(ini_get(c.cfg, "general", "web_tree_lines")) + ",\"treew\":" + json_str(ini_get(c.cfg, "general", "web_tree_width")) + ",\"ah\":" + json_str(ini_get(c.cfg, "general", "web_tree_autohide")) + ",\"ub\":" + json_str(ini_get(c.cfg, "general", "web_unread_badge")) + ",\"logs\":" + (logs ? "1" : "0") +
                     ",\"zen\":" + (c.view_on(true) ? "{\"w\":" + std::to_string(c.view.width) + ",\"n\":" + std::to_string(c.view.lines) + ",\"ev\":" + (c.view.events ? "1" : "0") + "}" : "null") + ",\"tint\":" + tj + ",\"el\":{";
     bool first = true;
+    RGB tbg = T.get("tabbar").bg >= 0 ? T.get("tabbar").bg : dbg;
     for (auto& [k, st0] : T.el) {
         Style st = shade(st0);
+        // the page draws a tab's activity color on the tab list and the status line, never on the badge background the theme gives it:
+        // tinted against that badge, lounge's white on red turned black, unreadable on the slate tab list
+        if (tw && (k == "tab_data" || k == "tab_msg" || k == "tab_hilight")) st.fg = tint_fg(st0.fg, tbg, tn);
         o += (first ? "" : ",") + json_str(k) + ":{\"fg\":" + json_str(rgb_hex(st.fg)) +
              ",\"bg\":" + json_str(rgb_hex(st.bg)) + ",\"a\":" + std::to_string(st.attr) + "}";
         first = false;
