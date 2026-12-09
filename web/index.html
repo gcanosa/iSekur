@@ -4433,6 +4433,10 @@ document.addEventListener("keydown", e => {
     if (!e.target.closest || !e.target.closest("input, textarea, select, [contenteditable]")) line.focus();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !touch && e.key.toLowerCase() === "v" && e.target !== line && !(e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"))) {
+    line.focus();  // paste with the cursor elsewhere (the chat, a tab): into the input line, which the paste then lands in
+    return;
+  }
   if (altRight && !e.ctrlKey && !e.metaKey) return;  // right Option: a symbol being typed (@ # on many Mac layouts), no binding
   const sp = keyspec(e);
   if (e.shiftKey && /^(C|D)-r$/.test(sp)) return;  // Ctrl/Cmd+Shift+R: the browser's hard reload, not mark all read
@@ -4682,6 +4686,12 @@ function wordAt(e) {
   return t.slice(a, z < 0 ? t.length : z).replace(/[,.;:!?)\]}'"]+$/, "").replace(/^[(\[{'"]+/, "");
 }
 const isChan = w => /^[#&][^\s,]+$/.test(w);
+// a plain click on the chat keeps the keyboard in the input line, like in the terminal. Not when it ends with text selected (to copy),
+// on a right click, or on a video or audio control; after a tick, so the click has made or cleared the selection
+$("#msgs").addEventListener("mouseup", e => {
+  if (touch || e.button !== 0 || e.target.closest("video, audio, input, textarea, select")) return;
+  setTimeout(() => { if (!String(window.getSelection()) && !document.querySelector("dialog[open]") && !locked) line.focus({preventScroll: true}); }, 0);
+});
 // *channels: a click on the Channel or Users header sorts by it
 $("#msgs").addEventListener("click", e => {
   const b = bufs.get(active), w = wordAt(e);
@@ -4722,6 +4732,20 @@ $("#msgs").addEventListener("dblclick", e => {
   if (isChan(w)) { window.getSelection().removeAllRanges(); askJoin(w); }
 });
 window.addEventListener("focus", seen);
+// back in the window (Alt+Tab, another app or tab): the input line gets the keyboard again, so typing just works. Not over a dialog, the lock,
+// a field somebody is in, or text being selected to copy; after a tick, so the browser's own restoring of the focus has run first
+function refocus() {
+  setTimeout(() => {
+    if (touch || locked || document.hidden || !document.hasFocus()) return;
+    const a = document.activeElement;
+    if (document.querySelector("dialog[open]") || (a && a !== line && a !== tabq && a.closest("input, textarea, select, [contenteditable]"))) return;
+    if (a === tabq && tabq.value) return;  // the tab filter with something typed in it stays; an empty one is just where the focus was left
+    if (String(window.getSelection())) return;
+    line.focus({preventScroll: true});
+  }, 0);
+}
+window.addEventListener("focus", refocus);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refocus(); });
 window.addEventListener("focus", () => { const b = bufs.get(active); if (b && b.act) { b.act = 0; send({t: "read", buf: active}); renderSide(); } });
 // right click (long press on phones) on a nick or a channel tab: the same menu as the terminal's, built by iSekur
 let menuAt = [0, 0], menuBuf = 0;
