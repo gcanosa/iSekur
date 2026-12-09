@@ -743,7 +743,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #app.frame::before { content: ""; grid-column: 2 / -1; grid-row: 1 / -1; background: var(--bg); border-radius: var(--frad, 0px); box-shadow: var(--fshadow, none); pointer-events: none; }
 #app.frame #topic { border-radius: var(--frad, 0px) var(--frad, 0px) 0 0; }
 #app.frame #input { border-radius: 0 0 var(--frad, 0px) var(--frad, 0px); }
-#app.frame #side, #app.frame #foot { border-right: 0; }
+#app.frame #side, #app.frame #foot { border-right: 0; background: transparent; }  /* the page behind them is the tab list's color already: the window's shadow shows on it instead of being painted over */
 #app.frame.zen { padding: 0; }
 /* a theme's [layout] crt = on: a soft glow around the text and faint scanlines with darker corners over everything, like a CRT */
 #app.crt #msgs, #app.crt #nicks, #app.crt #topic, #app.crt #side, #app.crt #status, #app.crt #input { text-shadow: 0 0 5px color-mix(in srgb, currentColor 55%, transparent); }
