@@ -264,8 +264,9 @@ void Core::lock_saver() {
     if (locked && screen_by.empty()) plugin_emit("lock", nullptr, "");
 }
 
-bool Core::wake() {
-    active_at = last_input = time(nullptr);  // a key, click or move is input too: autoaway's idle and lock_idle count it
+bool Core::wake(bool moved) {
+    active_at = time(nullptr);
+    if (!moved) last_input = active_at;  // a key, click or wheel is input too (autoaway's idle, lock_idle); the mouse only moving isn't
     if (screen_by.empty() || locked) return false;  // locked: the screensaver stays, the password box comes over it
     screen_end();
     return true;

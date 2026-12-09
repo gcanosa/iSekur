@@ -2192,7 +2192,7 @@ function lockMsg(m) {
   }
 }
 // the screensaver: the server draws a grid of cells (the plugin's frame) at the size this page asks for
-const SS = {on: false, cw: 9, ch: 18, w: 0, h: 0, g: [], raf: 0, poked: 0};
+const SS = {on: false, cw: 9, ch: 18, w: 0, h: 0, g: [], raf: 0, poked: 0, moved: 0};
 function ssSize() {
   const cv = $("#ss"), x = cv.getContext("2d");
   x.font = "15px ui-monospace, Menlo, Consolas, monospace";
@@ -2371,7 +2371,7 @@ $("#lockp").addEventListener("keydown", e => {
   else e.target.value = "";
 });
 function ssPoke(e) {
-  const now = Date.now();
+  const now = Date.now(), move = e.type === "pointermove" && !e.buttons ? 1 : undefined;  // only the mouse moving
   if (SS.on && locked) {
     if ($("#lock").classList.contains("peek")) { if (e.type === "keydown") lockPeek(); return; }  // the box is up: its keys and clicks
     if (e.type === "pointermove" && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return;
@@ -2382,7 +2382,9 @@ function ssPoke(e) {
   if (SS.on) {
     if (e.type === "pointermove" && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return;  // a jiggle isn't someone
     e.preventDefault(); e.stopImmediatePropagation();
-    if (now - SS.poked > 300) SS.poked = now, send({t: "wake"});
+    if (now - SS.poked > 300) SS.poked = now, send({t: "wake", move});
+  } else if (move) {  // its own clock, so a move never holds back a key's wake
+    if (now - SS.moved > 10000) SS.moved = now, send({t: "wake", move});
   } else if (now - SS.poked > 10000) SS.poked = now, send({t: "wake"});
 }
 for (const t of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(t, ssPoke, {capture: true, passive: false});

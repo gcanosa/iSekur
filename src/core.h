@@ -554,7 +554,7 @@ struct Core {
     bool quit = false, dirty = true, cfg_changed = false;  // cfg_changed: the TUI re-reads keys, mouse, colors
     // auto-away: nobody attached (daemon, no web client) or no input for a while
     bool attached = true;
-    time_t detached_at = 0, last_input = time(nullptr);  // last line sent, or key/click/move (Core::wake), or attach
+    time_t detached_at = 0, last_input = time(nullptr);  // last line sent, or key/click/wheel (Core::wake), or attach
     const time_t started = time(nullptr);  // uptime in the nick list
     void set_attached(bool a);
     std::string quit_msg;  // from /quit text; else quit_message
@@ -725,7 +725,7 @@ struct Core {
     void pwin_act(const std::string& action, int index, int button = 0, const std::string& text = "");  // a click or a key in it: "pick", "button" (button: 1-based; index: its list row), "slider" (index: its value), "tab" (index: the tab), "search" (text), "back" (Backspace), "close"
     std::string emit_only;  // plugin_emit: only this plugin gets the event (a window's)
     void lock_saver();  // locked, Esc on the bare password box: the screensaver plugin starts one under it (as Alt+S does)
-    bool wake();  // someone's here; true: it ended a screensaver (the key that woke it goes no further)
+    bool wake(bool moved = false);  // someone's here (moved: only the mouse moved); true: it ended a screensaver (the key that woke it goes no further)
     // the lock screen's animation, in the terminal (the webchat plays its own off the same events):
     // 'l' it locks, 'f' a wrong password, 'u' it unlocks; 0 when none is running
     char lock_anim = 0;

@@ -3572,11 +3572,12 @@ void Tui::on_readable() {
     while (tb_peek_event(&ev, 0) == TB_OK) {
         nkeys += ev.type == TB_EVENT_KEY;
         sync_input();  // a key may have switched tabs: the next one types into that tab's line
+        bool moved = ev.type == TB_EVENT_MOUSE && ev.key == TB_KEY_MOUSE_RELEASE && (ev.mod & TB_MOD_MOTION);  // no button held
         if ((ev.type == TB_EVENT_KEY || ev.type == TB_EVENT_MOUSE) && c.locked && !c.screen_by.empty() && !peek_at) {  // locked: the password box over the screensaver
-            c.wake(), peek_at = now_ms(), lock_in.clear(), c.dirty = true;
+            c.wake(moved), peek_at = now_ms(), lock_in.clear(), c.dirty = true;
             continue;
         }
-        if ((ev.type == TB_EVENT_KEY || ev.type == TB_EVENT_MOUSE) && c.wake()) { c.dirty = true; continue; }  // it only ends the screensaver
+        if ((ev.type == TB_EVENT_KEY || ev.type == TB_EVENT_MOUSE) && c.wake(moved)) { c.dirty = true; continue; }  // it only ends the screensaver
         keyed |= ev.type == TB_EVENT_KEY;
         if (enter) {  // an Enter with more coming is a paste's line break: a newline in the line, a space in a question's field
             if (!c.choices.empty()) cu.text.insert(std::min(cu.cur, cu.text.size()), 1, U' '), cu.cur++;

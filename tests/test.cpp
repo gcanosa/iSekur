@@ -5418,7 +5418,7 @@ print("loaded")
             for (auto& pi : info) if (pi.name == "autoaway") aw = &pi;
             assert(aw && aw->state == "on" && aw->version == ver["autoaway"] && aw->local == ver["autoaway"] && !aw->update && !aw->edited && !aw->desc.empty());
             assert(std::find(aw->on_in.begin(), aw->on_in.end(), "") != aw->on_in.end() && std::find(aw->on_in.begin(), aw->on_in.end(), "sn") != aw->on_in.end());
-            assert(aw->sets.size() == 5 && aw->sets[0].help.find("minutes") == 0 && aw->sets[0].key == "idle" && aw->sets[0].scope == 'n' && aw->sets[4].key == "announce_back" && aw->sets[4].flag);
+            assert(aw->sets.size() == 6 && aw->sets[0].help.find("minutes") == 0 && aw->sets[0].key == "idle" && aw->sets[0].scope == 'n' && aw->sets[5].key == "announce_back" && aw->sets[5].flag);
             auto cat = pc.catalog_rows();
             assert(cat.size() >= 3 && cat[0].name == "autoaway" && cat[0].installed && !cat[0].update && !cat[0].edited && !cat[0].too_new);
             assert(!cat[1].installed && cat[1].version == ver[cat[1].name]);
@@ -5682,6 +5682,9 @@ print("loaded")
         pc.last_input = 0;  // a key, click or move is input for autoaway too, not only a sent line
         pc.wake();
         assert(time(nullptr) - pc.last_input < 2);
+        pc.last_input = pc.active_at = 0;  // the mouse only moving: the screensaver's clock, not autoaway's
+        pc.wake(true);
+        assert(pc.last_input == 0 && time(nullptr) - pc.active_at < 2);
         // lock on: without a lock password it says so (once) and doesn't lock; with one, the screensaver locks
         pc.exec(ph, "/plugin set screensaver lock on");
         pc.exec(ph, "/screensaver");
