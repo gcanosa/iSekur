@@ -91,6 +91,10 @@ button, input { font: inherit; color: inherit; }
 #side .tab.a1:not(.active) { color: var(--tab_data-fg, #9aa0c0); border-left-color: color-mix(in srgb, var(--tab_data-fg, #9aa0c0) 60%, transparent); }
 #side .tab.a2:not(.active) { color: var(--tab_msg-fg, #ffffff); font-weight: 700; border-left-color: var(--tab_msg-fg, #ffffff); }
 #side .tab.a3:not(.active) { color: var(--tab_hilight-fg, #ff6ac1); font-weight: 700; border-left-color: var(--tab_hilight-fg, #ff6ac1); }
+/* a theme whose tab_hilight has its own background (lounge's white on red): a mention's count and bar wear it, as the terminal does */
+#app.hlbg #side .tab.a3:not(.active) { border-left-color: var(--tab_hilight-bg); }
+#app.hlbg #side .tab.a3 .ub { color: var(--tab_hilight-fg); background: var(--tab_hilight-bg); }
+#app.hlbg #stl .act.a3 { background: var(--tab_hilight-bg); border-radius: 3px; padding: 0 4px; }
 #side .tab.off { opacity: .55; }
 #side .ghost { opacity: .5; background: color-mix(in srgb, var(--accent) 14%, transparent); outline: 1px dashed var(--accent); outline-offset: -1px; }  /* where a dragged tab lands */  /* a dragged tab lands here */
 #side .tab.split { border-left-color: var(--muted); border-left-style: dashed; }  /* in the webchat's other /split pane */
@@ -110,7 +114,8 @@ button, input { font: inherit; color: inherit; }
 #tabq { flex: 1; min-width: 0; background: transparent; color: var(--fg); font: inherit; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); border: 1px solid transparent; border-radius: 6px; padding: 3px 7px 3px 24px; outline: none; }
 /* a magnifying glass in the theme's muted color (a mask, so any theme paints it) */
 #sidetop::before { content: ""; position: absolute; left: 18px; top: calc(50% - 2px - 6px); width: 12px; height: 12px; pointer-events: none;
-  background: var(--muted); opacity: .75; transition: opacity .15s;
+  background: var(--muted); opacity: .75; transition: opacity .15s; }
+#sidetop::before, :is(#nicks, #nicks2) .hd::after {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 #sidetop:focus-within::before { opacity: 1; background: var(--accent); }
@@ -685,7 +690,13 @@ video.md { width: min(320px, 100%); max-height: 260px; } video.lg { width: min(4
 a.chan { cursor: context-menu; text-decoration: underline; }
 .who { cursor: context-menu; } .who:hover { text-decoration: underline; }
 #nicks, #nicks2 { grid-area: nicks; width: 190px; background: var(--nicklist-bg, var(--panel)); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 0; }
-:is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); }
+:is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); }
+:is(#nicks, #nicks2) .hd :is(button, input) { font: inherit; border: 1px solid transparent; border-radius: 6px; padding: 1px 0; }
+:is(#nicks, #nicks2) .hd button { background: none; color: inherit; cursor: pointer; }
+:is(#nicks, #nicks2) .hd input { flex: 1; min-width: 0; padding: 1px 5px; border-color: var(--menu_border-fg, var(--line)); background: var(--input-bg, var(--bg)); color: var(--input-fg, var(--fg)); outline: none; }
+:is(#nicks, #nicks2) .hd::after { content: ""; flex: none; width: 12px; height: 12px; background: var(--muted); opacity: .75; }
+:is(#nicks, #nicks2) .hd.on::after { background: var(--accent); opacity: 1; }
+:is(#nicks, #nicks2) div.u.pick { background: color-mix(in srgb, var(--fg) 9%, transparent); }
 :is(#nicks, #nicks2) div.u { user-select: none; padding: 1px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 :is(#nicks, #nicks2) .op { color: var(--nicklist_op-fg, #ff9e64); }
 :is(#nicks, #nicks2) .voice { color: var(--nicklist_voice-fg, #9ece6a); }
@@ -1653,18 +1664,53 @@ document.addEventListener("click", e => {  // a click off the nicklist unselects
   if (e.target.closest && e.target.closest("div.u[data-nick]")) return;
   if (Object.keys(nickSel).length) { nickSel = {}; for (const el of document.querySelectorAll("#nicks, #nicks2")) selMark(el); }
 });
+// the user list's top row, "N users" and a glass: a click turns it into a filter, like the tab list's. It stays while the
+// rows under it are redrawn (a join mustn't take the focus or what was typed); another channel gets a new one
+function nickHead(el, id) {
+  const hd = document.createElement("div"), btn = document.createElement("button"), q = document.createElement("input");
+  hd.className = "hd", hd.dataset.buf = id, hd.title = "Find a user", btn.type = "button";
+  q.placeholder = "find a user", q.autocomplete = "off", q.spellcheck = false, q.hidden = true, q.setAttribute("aria-label", "Find a user");
+  const open = on => { q.hidden = !on, btn.hidden = on, hd.classList.toggle("on", on); };
+  const draw = () => renderNicks(el, id);
+  hd.onclick = () => { open(true); q.focus(); };
+  q.onblur = () => { if (!q.value) open(false); };
+  q.oninput = () => { hd.pick = 0; draw(); };
+  q.onkeydown = e => {
+    const n = (hd.shown || []).length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (q.value && n) hd.pick = (hd.pick + (e.key === "ArrowDown" ? 1 : -1) + n) % n, draw(), el.querySelector("div.u.pick").scrollIntoView({block: "nearest"});
+    } else if (e.key === "Enter") {  // the picked one: a query, like a double click
+      e.preventDefault();
+      if (!q.value || !n) return;
+      send({t: "input", buf: id, text: "/query " + hd.shown[hd.pick][1]});
+      q.value = "", open(false), draw(), el.classList.remove("open"), line.focus();
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      if (q.value) q.value = "", hd.pick = 0, draw();
+      else open(false), line.focus();
+    }
+  };
+  hd.pick = 0, hd.append(btn, q);
+  return hd;
+}
 function renderNicks(el = $("#nicks"), id = active) {  // #nicks2: the other /split pane's
   const b = bufs.get(id);
   el.style.display = b && b.type === "channel" ? "" : "none";
-  el.textContent = "";
-  if (!b || b.type !== "channel") return;
+  if (!b || b.type !== "channel") { el.textContent = ""; return; }
   const pf = b.prefixes || "@+";
   const rank = p => p ? (pf.indexOf(p[0]) < 0 ? pf.length : pf.indexOf(p[0])) : pf.length;
   const list = [...b.nicks].sort((x, y) => rank(x[0]) - rank(y[0]));  // already in name order, like the terminal's
-  const hd = document.createElement("div"); hd.className = "hd"; hd.textContent = list.length + " users"; el.append(hd);
-  for (const [p, n, away, bot, acct, real] of list) {
+  let hd = el.querySelector(":scope > .hd");
+  if (!hd || hd.dataset.buf !== String(id)) el.textContent = "", hd = nickHead(el, id), el.append(hd);
+  else while (hd.nextSibling) hd.nextSibling.remove();
+  hd.firstChild.textContent = list.length + " users";
+  const words = hd.lastChild.value.toLowerCase().split(/\s+/).filter(Boolean);  // each in "@nick": "@" alone lists the ops
+  hd.shown = words.length ? list.filter(([p, n]) => words.every(w => (p + n).toLowerCase().includes(w))) : list;
+  hd.pick = Math.min(hd.pick, Math.max(0, hd.shown.length - 1));
+  for (const [p, n, away, bot, acct, real] of hd.shown) {
     const d = document.createElement("div");
-    d.className = "u" + (p ? (p[0] === "+" ? " voice" : " op") : "") + (away ? " away" : "") + (bot ? " bot" : "") + ((nickSel[id] || []).includes(n) ? " sel" : "");
+    d.className = "u" + (p ? (p[0] === "+" ? " voice" : " op") : "") + (away ? " away" : "") + (bot ? " bot" : "") + ((nickSel[id] || []).includes(n) ? " sel" : "") + (words.length && n === hd.shown[hd.pick][1] ? " pick" : "");
     d.dataset.nick = n, d.dataset.buf = id;
     d.onclick = e => {
       const s = nickSel[id] || [];
@@ -1867,6 +1913,7 @@ function applyTheme() {
     if (v.bg) r.setProperty("--" + k + "-bg", v.bg); else r.removeProperty("--" + k + "-bg");
   }
   const el = theme.el || {}, d = el.default || {};
+  $("#app").classList.toggle("hlbg", !!(el.tab_hilight && el.tab_hilight.bg && el.tab_hilight.bg !== (el.tabbar || {}).bg));
   if (d.bg) r.setProperty("--bg", d.bg); else r.removeProperty("--bg");
   chatBg = rgb(d.bg);
   if (d.fg) r.setProperty("--fg", d.fg); else r.removeProperty("--fg");
@@ -4852,7 +4899,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu();
 // arriving, the status line or a list redrawn, the page still loading): the tab highlights and doesn't open, ☰ needs more taps, and a
 // slower press works. Pointer events aren't held back like that, so a tap on the navigation controls that got no click within 400ms
 // (WebKit decides within 350ms) is made one; a real click that comes late for the same spot is dropped, so nothing toggles twice
-const TAPS = "#menu, #nickbtn, #side .tab, #foot button, #nicks .u, .l.fsum";  // .l.fsum: eventshidemgr's row, which is where lines are arriving
+const TAPS = "#menu, #nickbtn, #side .tab, #foot button, #nicks .u, #nicks .hd, .l.fsum";  // .l.fsum: eventshidemgr's row, which is where lines are arriving
 let tapT = 0, tapD = null, tapS = null;
 document.addEventListener("pointerdown", e => {
   clearTimeout(tapT);
