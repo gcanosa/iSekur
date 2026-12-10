@@ -412,6 +412,22 @@ std::string fmt_time(time_t t, const std::string& fmt) {
     return memo[t] = strftime(buf, sizeof buf, fmt.c_str(), &lt) ? buf : "";
 }
 
+// the last one is kept: a tab's lines are mostly of one day, and localtime_r is slow on macOS (see fmt_time)
+Day day_of(time_t t) {
+    thread_local Day day{0, ""};
+    thread_local time_t start = 0;
+    if (t >= start && t < day.end) return day;
+    tm lt;
+    localtime_r(&t, &lt);
+    lt.tm_hour = lt.tm_min = lt.tm_sec = 0, lt.tm_isdst = -1;
+    start = mktime(&lt);
+    char buf[32];
+    day.name = strftime(buf, sizeof buf, "%a %d %b", &lt) ? buf : "";
+    lt.tm_mday++, lt.tm_isdst = -1;
+    day.end = mktime(&lt);
+    return day;
+}
+
 // ---- colors ----------------------------------------------------------------
 RGB xterm256_rgb(int i) {
     static const RGB base[16] = {0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080,

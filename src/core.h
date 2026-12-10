@@ -968,6 +968,8 @@ std::string e2e_line_seal(const std::string& key, const std::string& plain, cons
 bool e2e_line_open(const std::string& key, const std::string& text, std::string& plain, const std::string& aad, const std::string& old_aad);
 bool e2e_on(const Buffer* b);  // a 🔒 tab: an encrypted query, or a channel with a key
 std::string fmt_time(time_t t, const std::string& fmt);
+struct Day { time_t end; std::string name; };  // the local day a time is in: the midnight that ends it, "Thu 10 Dec"
+Day day_of(time_t t);
 std::string human_bytes(unsigned long long n);  // 512M, 3.2G
 std::string fmt_dur(long secs);
 std::string ban_kinds(const Server* s);  // chanops.cpp: the list modes this server has of "beIq" (bans, exceptions, invite exceptions, quiets)

@@ -171,6 +171,11 @@ int main() {
     assert(version_newer("0.10", "0.9") && version_newer("0.6", "0.5") && version_newer("1.0", "0.9.9") && version_newer("0.5.1", "0.5"));
     assert(!version_newer("0.5", "0.5") && !version_newer("0.4", "0.5") && !version_newer("", "0.5"));
 
+    {  // the day separator's day: ends at the local midnight, where the next one starts
+        Day d = day_of(1704164645), n = day_of(d.end);
+        assert(d.end > 1704164645 && d.end - 1704164645 <= 25 * 3600 && day_of(d.end - 1).end == d.end && n.end > d.end && n.name != d.name && d.name.size() == 10);
+    }
+
     assert(mirc_strip("\x02" "bold\x02 \x03" "4,1red\x03 \x04" "ff0000x\x0f.") == "bold red x.");
     Style seen;
     mirc_walk("\x03" "12,04Z", {}, [&](uint32_t cp, const Style& s) { if (cp == 'Z') seen = s; });

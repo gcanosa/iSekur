@@ -792,6 +792,8 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         rows.insert(rows.end(), r.rbegin(), r.rend());
         dim.insert(dim.end(), r.size(), zen && !b->scroll && nth++ >= c.view.lines);
     };
+    // "end of Thu 10 Dec" under a day's last line, once a later line or the clock is past its midnight
+    time_t newer = b->name == "*channels" || b->name == "*guide" ? 0 : time(nullptr);  // when what's below was said; not under a table
     for (long long n = 0; n < nl && (int)rows.size() < need; n++) {
         if (b->unread && n == b->unread) {  // read marker above the new lines
             Row mk;
@@ -805,6 +807,16 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         }
         const Line& ln = b->lines[(size_t)(nl - 1 - n)];
         if (hidden(ln)) continue;
+        if (Day d = day_of(ln.ts); newer >= d.end) {
+            Row mk;
+            std::string bar = "── end of " + d.name + " ";
+            for (int k = 11 + (int)d.name.size(); k < w; k++) bar += "─";
+            Style dst = sty(T, "day", "timestamp");
+            if (dst.bg < 0) dst.bg = T.get("default").bg;
+            cells(mk, bar, dst, false);
+            rows.push_back(mk), meta.push_back({0, x, x, x, -2, false, "", "", -1, -1}), lof.push_back(nullptr), fk.push_back(-1), dim.push_back(zen && !b->scroll && nth >= c.view.lines);
+        }
+        newer = ln.ts;
         int base = 1000000 * (x + 1);  // one id per line, per pane
         if (!fold || !foldable(ln)) { put(ln, (int)n + base, -1, nullptr); continue; }
         std::vector<const Line*> run;  // this run of join/part/quit lines, newest first (ri: how far from the end each is)
@@ -813,7 +825,7 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         for (; n2 < nl && !(b->unread && n2 == b->unread && n2 > n); n2++) {  // the read marker ends a run
             const Line& l2 = b->lines[(size_t)(nl - 1 - n2)];
             if (hidden(l2)) continue;
-            if (!foldable(l2)) break;
+            if (!foldable(l2) || (!run.empty() && run.back()->ts >= day_of(l2.ts).end)) break;  // nor does it cross midnight
             run.push_back(&l2), ri.push_back(n2), last = n2;
         }
         if (run.size() < (b->quiet && run.size() == 1 && noise(*run[0]) ? 1u : 2u)) {  // a lone join stays a line (in a quiet tab a hidden kind has no other way to show)
@@ -825,6 +837,7 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         bool open = fold_open.count({b->id, key}) > 0;
         if (open)
             for (size_t i = 0; i < run.size(); i++) put(*run[i], (int)ri[i] + base, -1, nullptr);
+        newer = run.back()->ts;
         synth.push_back(fold_line(run, open, fc.names));
         put(synth.back(), -2, key, open ? run.back() : run.front());
         n = n2 - 1;
