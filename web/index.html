@@ -1915,6 +1915,8 @@ function applyTheme() {
   $("#app").classList.toggle("hlbg", !!(el.tab_hilight && el.tab_hilight.bg && el.tab_hilight.bg !== (el.tabbar || {}).bg));
   if (d.bg) r.setProperty("--bg", d.bg); else r.removeProperty("--bg");
   chatBg = rgb(d.bg);
+  // the terminal's themes give hilight_text the chat's own background: here it cut a hole in the highlighted row's tint
+  if (el.hilight_text && el.hilight_text.bg === d.bg) r.removeProperty("--hilight_text-bg");
   if (d.fg) r.setProperty("--fg", d.fg); else r.removeProperty("--fg");
   // the page's own colors follow the theme too, so light themes get light panels, lines and dialogs
   const set = (v, c) => c ? r.setProperty(v, c) : r.removeProperty(v);
