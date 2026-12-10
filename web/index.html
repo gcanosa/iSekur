@@ -111,25 +111,24 @@ button, input { font: inherit; color: inherit; }
 /* ‹ at the top of the tab list folds it to a thin strip (remembered); › opens it again */
 /* the tab filter shares the top row with ‹: quiet until focused, Ctrl+G or Alt+J jump to it */
 #sidetop { display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 10px; position: relative; }
-#tabq { flex: 1; min-width: 0; background: transparent; color: var(--fg); font: inherit; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); border: 1px solid transparent; border-radius: 6px; padding: 3px 7px 3px 24px; outline: none; }
-/* a magnifying glass in the theme's muted color (a mask, so any theme paints it) */
-#sidetop::before { content: ""; position: absolute; left: 18px; top: calc(50% - 2px - 6px); width: 12px; height: 12px; pointer-events: none;
-  background: var(--muted); opacity: .75; transition: opacity .15s; }
-#sidetop::before, :is(#nicks, #nicks2) .hd::after {
+#tabq { flex: 1; min-width: 0; background: transparent; color: var(--fg); font: inherit; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; outline: none; }
+/* a magnifying glass at the field's right, as on the user list, in the theme's muted color (a mask, so any theme paints it) */
+#sidetop::after { content: ""; flex: none; width: 12px; height: 12px; margin: 0 4px; cursor: pointer; background: var(--muted); opacity: .75; transition: opacity .15s; }
+#sidetop::after, :is(#nicks, #nicks2) .hd::after {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
-#sidetop:focus-within::before { opacity: 1; background: var(--accent); }
+#sidetop:focus-within::after { opacity: 1; background: var(--accent); }
 #tabq::placeholder { color: var(--muted); opacity: .7; }
 #tabq:hover { border-color: var(--line); }
 #tabq:focus { border-color: var(--menu_border-fg, var(--line)); background: var(--input-bg, var(--bg)); }
 #side .tab.pick { background: color-mix(in srgb, var(--fg) 9%, transparent); }
-#sidebtn { display: block; margin: -4px 0 0 auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: calc(18px * var(--z, 1)); line-height: 1; padding: 2px 6px; }
+#sidebtn { display: block; order: 1; margin: -4px 0 0 auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: calc(18px * var(--z, 1)); line-height: 1; padding: 2px 6px; }
 #sidebtn:hover { color: var(--fg); }
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none), (min-width: 761px) and (min-height: 501px) {
   #app.noside { grid-template-columns: 34px 1fr auto; grid-template-areas: "side topic topic" "side msgs nicks" "side status status" "side input input"; }
   #app.noside:not(.ah) #side > :not(#sidetop), #app.noside:not(.ah) #tabq { display: none; }
   #app.noside:not(.ah) #sidetop { padding: 0; }
-  #app.noside:not(.ah) #sidetop::before { display: none; }
+  #app.noside:not(.ah) #sidetop::after { display: none; }
   #app.noside #sidebtn { margin: 0 auto; }
   #app.noside #foot { grid-area: side; align-self: end; flex-direction: column; padding: 8px 3px; border-right: 0; background: none; }
   #app.noside #foot button { flex: none; }
@@ -2481,6 +2480,7 @@ $("#side").addEventListener("dragover", dragOver), $("#side").addEventListener("
 const tabq = document.createElement("input"); tabq.id = "tabq";
 tabq.placeholder = "find a tab · Ctrl+G"; tabq.autocomplete = "off"; tabq.spellcheck = false; tabq.setAttribute("aria-label", "Find a tab");
 sidetop.append(tabq, sidebtn);
+sidetop.onclick = e => { if (e.target === sidetop) tabq.focus(); };  // the glass (a pseudo-element: the click is the row's)
 let pick = 0, picks = [];  // the match Enter goes to; ↑↓ move it
 tabq.oninput = () => { pick = 0; renderSide(); };
 tabq.onkeydown = e => {
