@@ -692,7 +692,7 @@ a.chan { cursor: context-menu; text-decoration: underline; }
 #nicks, #nicks2 { grid-area: nicks; width: 190px; background: var(--nicklist-bg, var(--panel)); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 0; }
 :is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); }
 :is(#nicks, #nicks2) .hd :is(button, input) { font: inherit; border: 1px solid transparent; border-radius: 6px; padding: 1px 0; }
-:is(#nicks, #nicks2) .hd button { background: none; color: inherit; cursor: pointer; }
+:is(#nicks, #nicks2) .hd button { flex: 1; min-width: 0; text-align: left; background: none; color: inherit; cursor: pointer; }  /* the glass at the right edge, where it is with the field open */
 :is(#nicks, #nicks2) .hd input { flex: 1; min-width: 0; padding: 1px 5px; border-color: var(--menu_border-fg, var(--line)); background: var(--input-bg, var(--bg)); color: var(--input-fg, var(--fg)); outline: none; }
 :is(#nicks, #nicks2) .hd::after { content: ""; flex: none; width: 12px; height: 12px; background: var(--muted); opacity: .75; }
 :is(#nicks, #nicks2) .hd.on::after { background: var(--accent); opacity: 1; }
