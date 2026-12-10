@@ -163,6 +163,7 @@ struct Line {
     char badge_kind = 0;
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
+    bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
     std::string said = {};      // what was said, when a plugin's show event changed text (lolcat); "" = text is it
     bool e2e = false;           // /e2e: sent or opened with a key; the screens draw the 🔒, nobody can type it in
     long long fx_at = 0;        // e2e_effect: when it started (de)crypting itself on screen (ms), 0 = shown at once

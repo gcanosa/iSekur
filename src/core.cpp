@@ -1441,7 +1441,10 @@ void Core::add(Buffer* b, Line l) {
     while (b->lines.size() > max_lines) b->lines.pop_front();
     if (b->scroll) b->scroll_new++;  // keep the scrolled view still: the tui knows how many rows it wraps to
     const Line& ln = b->lines.back();
-    int lvl = ln.hilight ? 3 : (ln.kind == LK::MSG || ln.kind == LK::ACTION) && !ln.self ? 2 : quieted(*b, ln) ? 0 : 1;
+    // a notice in a private tab is someone answering you (ChanServ, MemoServ, any service): it counts like a message.
+    // Not iSekur's own * tabs (*snotices)
+    bool pm = b->srv && b->type == BT::QUERY && b->name[0] != '*';
+    int lvl = ln.hilight ? 3 : (ln.kind == LK::MSG || ln.kind == LK::ACTION || (ln.kind == LK::NOTICE && pm) || ln.to_me) && !ln.self ? 2 : quieted(*b, ln) ? 0 : 1;
     if (quiet_add || (lvl == 1 && time(nullptr) < b->sync_until)) lvl = 0;  // server tab: a fixed 5s window (end it at 376/422 if a slow MOTD outlasts it); a channel: 30s past its MODE reply
     if (!b->srv && b->type == BT::QUERY) lvl = 0;  // iSekur's own pages (*guide, *about), redrawn by a theme change too: never news
     // the "new" marker goes above the first message you missed, then counts everything after it

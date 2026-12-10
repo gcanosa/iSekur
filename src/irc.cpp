@@ -1633,6 +1633,7 @@ void Core::handle(Server* s, const Msg& m) {
             }
         }
         Buffer* b;
+        bool ident = false;   // an answer to our automatic IDENTIFY
         bool opened = false;  // a query tab this message opens: closed again if a plugin hides the message
         if (s->is_chan(tgt)) {
             b = find(s, tgt);
@@ -1645,7 +1646,7 @@ void Core::handle(Server* s, const Msg& m) {
             b = find(s, peer);
             // our automatic IDENTIFY and what NickServ says to it: the server tab, not a new NickServ tab
             std::string pl = s->lower(peer.substr(0, peer.find('@')));  // x@channels.undernet.org answers as X
-            bool ident = s->ident_at && time(nullptr) - s->ident_at < 30 && (pl == "nickserv" || s->perform_to.count(pl));
+            ident = s->ident_at && time(nullptr) - s->ident_at < 30 && (pl == "nickserv" || s->perform_to.count(pl));
             // a notice without a query: the server tab (like WeeChat), or the tab of the /command it answers
             if (!b && notice && !ident) b = typed_buf();
             if (!b) b = ident || notice ? s->status : (opened = true, open(s, BT::QUERY, peer));
@@ -1677,6 +1678,10 @@ void Core::handle(Server* s, const Msg& m) {
         if (kind != LK::NOTICE && !self) spoke_note(s, b, who, ts);
         Line l{ts, kind, who, only + text, self, hl};
         l.e2e = locked;
+        // a person's (or service's) notice to you is unread wherever it lands: the server tab, your last /command's.
+        // Not what the connect, a join or our own IDENTIFY draw from services and bots
+        if (notice && !self && !server_msg && !m.nick.empty() && is_me(tgt) && !ident && s->status->sync_until <= time(nullptr))
+            l.to_me = std::none_of(bufs.begin(), bufs.end(), [&](auto& o) { return o->srv == s && o->type == BT::CHANNEL && o->sync_until > time(nullptr); });
         if (auto id = m.tags.find("msgid"); id != m.tags.end()) l.msgid = id->second;
         l.id = lid;
         if (lid && embed_pend.first == lid) l.embeds = std::move(embed_pend.second), embed_pend = {};

@@ -1506,11 +1506,11 @@ function dragDrop(e) {
   order = rest;
   send({t: "input", buf: f.id, text: "/move " + at});
 }
-// the messages (not joins, parts or your own lines) below a tab's "new" marker: the badge's count
+// the messages (and notices to you or in a private tab; not joins, parts or your own lines) below a tab's "new" marker: the badge's count
 function unreadMsgs(b) {
   if (!b.unread || !b.lines) return 0;
   let n = 0;
-  for (let i = Math.max(0, b.lines.length - b.unread); i < b.lines.length; i++) { const l = b.lines[i]; if (!l.s && (l.k === "msg" || l.k === "action")) n++; }
+  for (let i = Math.max(0, b.lines.length - b.unread); i < b.lines.length; i++) { const l = b.lines[i]; if (!l.s && (l.k === "msg" || l.k === "action" || l.pm || (l.k === "notice" && b.type === "query" && b.name[0] !== "*"))) n++; }
   return n;
 }
 let sideQueued = false;  // a busy channel's lines redraw the tab list once a frame, not once a line

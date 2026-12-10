@@ -1431,6 +1431,27 @@ int main() {
         other->activity = 2, other->unread = 3, ts->status->activity = 1;
         core.mark_all_read();  // Ctrl+R / Cmd+R, the terminal's and the webchat's
         assert(!other->activity && !other->unread && !ts->status->activity);
+        for (const char* svc : {"NickServ", "MemoServ", "GroupServ"}) {  // a service answering in its private tab: unread, like a message
+            Buffer* sq = core.open(ts, BT::QUERY, svc);
+            core.select(chb);
+            feed(":" + std::string(svc) + "!s@services NOTICE " + ts->nick + " :an answer");
+            assert(sq->activity == 2 && sq->unread == 1);
+            core.close(sq);
+        }
+        // a person's notice with no private tab: the server tab, unread like a message; not while we're connecting
+        ts->typed_at = 0, ts->status->activity = ts->status->unread = 0;
+        for (auto& b : core.bufs)
+            if (b->srv == ts) b->sync_until = 0;
+        feed(":srv NOTICE " + ts->nick + " :a server's own");
+        assert(ts->status->activity == 1 && !ts->status->unread);
+        ts->status->sync_until = time(nullptr) + 5;
+        feed(":zed!u@h NOTICE " + ts->nick + " :at connect");
+        assert(!ts->status->unread);
+        ts->status->sync_until = 0;
+        feed(":zed!u@h NOTICE " + ts->nick + " :psst");
+        assert(ts->status->activity == 2 && ts->status->unread == 1 && !core.find(ts, "zed"));
+        ts->status->activity = ts->status->unread = 0;
+        sent();
         core.close(other), core.select(chb), sent();
     }
     {  // /rawlog: every line in and out in a *raw tab, secrets blanked; the fallbacks show what they used to hide
