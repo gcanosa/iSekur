@@ -792,8 +792,10 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         rows.insert(rows.end(), r.rbegin(), r.rend());
         dim.insert(dim.end(), r.size(), zen && !b->scroll && nth++ >= c.view.lines);
     };
-    // "end of Thu 10 Dec" under a day's last line, once a later line or the clock is past its midnight
-    time_t newer = b->name == "*channels" || b->name == "*guide" ? 0 : time(nullptr);  // when what's below was said; not under a table
+    // at each midnight "end of Thu 10 Dec" under the day's last line and "start of Fri 11 Dec" over what comes next, as soon
+    // as a later line or the clock is past it. A tab that begins on an earlier day says which, too. None in a table
+    bool days = b->name != "*channels" && b->name != "*guide";
+    time_t newer = 0;  // when the line below was said (0: none yet)
     auto rule = [&](const std::string& label, int cols, const Style& st) {  // a line across the chat, the label in its middle
         Row mk;
         std::string bar;
@@ -803,7 +805,13 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         cells(mk, bar, st, false);
         rows.push_back(mk), meta.push_back({0, x, x, x, -2, false, "", "", -1, -1}), lof.push_back(nullptr), fk.push_back(-1), dim.push_back(zen && !b->scroll && nth >= c.view.lines);  // with the older lines it marks
     };
-    for (long long n = 0; n < nl && (int)rows.size() < need; n++) {
+    auto day_rule = [&](const std::string& label) {
+        Style st = sty(T, "day", "timestamp");
+        if (st.bg < 0) st.bg = T.get("default").bg;
+        rule(label, (int)label.size() + 2, st);  // ASCII, a space each side
+    };
+    long long n = 0;
+    for (; n < nl && (int)rows.size() < need; n++) {
         if (b->unread && n == b->unread) {  // read marker above the new lines
             Style mst = sty(T, "marker", "separator");
             if (mst.bg < 0) mst.bg = T.get("default").bg;  // the chat's own background, not the terminal's (mono-light's black marker was black on a dark terminal)
@@ -812,10 +820,10 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         }
         const Line& ln = b->lines[(size_t)(nl - 1 - n)];
         if (hidden(ln)) continue;
-        if (Day d = day_of(ln.ts); newer >= d.end) {
-            Style dst = sty(T, "day", "timestamp");
-            if (dst.bg < 0) dst.bg = T.get("default").bg;
-            rule("end of " + d.name, 9 + (int)d.name.size(), dst);  // 9: "end of " and a space each side
+        if (Day d = day_of(ln.ts); days && (newer ? day_of(newer).end != d.end : time(nullptr) >= d.end)) {
+            time_t below = newer ? newer : time(nullptr);
+            day_rule("start of " + day_of(below).name);  // bottom-up: it ends under the "end of"
+            if (below >= d.end) day_rule("end of " + d.name);  // not before replayed history, older than the line above it
         }
         newer = ln.ts;
         int base = 1000000 * (x + 1);  // one id per line, per pane
@@ -826,7 +834,7 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         for (; n2 < nl && !(b->unread && n2 == b->unread && n2 > n); n2++) {  // the read marker ends a run
             const Line& l2 = b->lines[(size_t)(nl - 1 - n2)];
             if (hidden(l2)) continue;
-            if (!foldable(l2) || (!run.empty() && run.back()->ts >= day_of(l2.ts).end)) break;  // nor does it cross midnight
+            if (!foldable(l2) || (!run.empty() && day_of(run.back()->ts).end != day_of(l2.ts).end)) break;  // nor does it cross midnight
             run.push_back(&l2), ri.push_back(n2), last = n2;
         }
         if (run.size() < (b->quiet && run.size() == 1 && noise(*run[0]) ? 1u : 2u)) {  // a lone join stays a line (in a quiet tab a hidden kind has no other way to show)
@@ -843,6 +851,7 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         put(synth.back(), -2, key, open ? run.back() : run.front());
         n = n2 - 1;
     }
+    if (days && n >= nl && newer && day_of(newer).end != day_of(time(nullptr)).end) day_rule("start of " + day_of(newer).name);  // the first line shown is of an earlier day
     if ((int)rows.size() < need) b->scroll = std::max(0, (int)rows.size() - h);
     if (ts_hover && mouse_on) {  // the times show only on the line under the mouse, fading in and out
         if (hover_x >= x && hover_x < x + w && hover_y >= y && hover_y < y + h) {

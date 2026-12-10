@@ -915,10 +915,9 @@ int main() {
         core.close(h);
         core.hist_cache.clear(), core.hist_loaded = false;  // a fresh start
         h = core.open(ts, BT::CHANNEL, "#hist");
-        // lines of another day: a line says which, not saved again
-        assert(h->lines.size() == 4 && h->lines[0].text == "--- " + fmt_time(2000, "%a %Y-%m-%d") + " ---" && h->lines[0].nolog);
-        assert(h->lines[1].text == "two" && h->lines[1].self && h->lines[2].kind == LK::ACTION);
-        assert(h->lines[3].text == "--- end of last session ---" && h->lines[3].nolog);
+        // lines of another day: no line of its own (the screens draw the days)
+        assert(h->lines.size() == 3 && h->lines[0].text == "two" && h->lines[0].self && h->lines[1].kind == LK::ACTION);
+        assert(h->lines[2].text == "--- end of last session ---" && h->lines[2].nolog);
         assert(core.hist_cache.count("gone\t#old") && !core.hist_cache.count("t\t#hist"));
         core.close(h);
         {  // a private conversation comes back the same way (the incoming line opens the tab)

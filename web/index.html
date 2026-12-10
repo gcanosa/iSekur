@@ -1391,17 +1391,33 @@ const FOLD_W = [["joined"], ["left"], ["renamed"], ["host/name changed", "hosts/
 const fw = (k, n) => FOLD_W[k][n === 1 ? 0 : FOLD_W[k].length - 1];
 const foldKind = l => l.s ? -1 : l.k === "join" ? 0 : l.k === "quit" ? 1 : l.k === "part" ? (l.x.includes(" was kicked by ") ? 5 : 1) : l.k === "nick" ? 2 : l.k === "host" ? 3
   : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!l.x.startsWith("Topic: ") && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;
-function addLine(parent, b, l) { dayMark(parent, l.ts); const d = lineEl(b, l); parent.append(d); foldAdd(d, b, l); return d; }
-// "end of Thu 10 Dec" under a day's last line, once a later line or the clock is past its midnight. Lines only this page shows have no day
-function dayMark(box, now) {
+function addLine(parent, b, l) { dayMark(parent, l); const d = lineEl(b, l); parent.append(d); foldAdd(d, b, l); return d; }
+// at each midnight "end of Thu 10 Dec" under the day's last line and "start of Fri 11 Dec" over what comes next, as the terminal draws them.
+// l goes into box next; none: only the clock moved. A "start of" mark counts as its day's (de_, dy_). Lines only this page shows have no day
+function dayMark(box, l) {
   let p = box.lastElementChild;
-  while (p && !p.de_ && !p.classList.contains("daymark")) p = p.previousElementSibling;
-  if (p && p.de_ && now >= p.de_) box.append(el("div", "daymark", "end of " + p.dy_));
+  while (p && !p.dy_) p = p.previousElementSibling;
+  const next = l ? l : p && Date.now() / 1000 >= p.de_ ? today(p.de_) : null;
+  if (!next || !next.dy || p && p.dy_ === next.dy) return;
+  const start = () => box.append(Object.assign(el("div", "daymark", "start of " + next.dy), {de_: next.de, dy_: next.dy}));
+  if (!p) { if (Date.now() / 1000 >= next.de) start(); return; }  // the first line is of an earlier day
+  if (p.classList.contains("daymark")) {
+    if (next.de > p.de_) p.textContent = "start of " + next.dy, p.de_ = next.de, p.dy_ = next.dy;  // nobody spoke that day
+    else p.previousElementSibling?.classList.contains("daymark") && p.previousElementSibling.remove(), p.remove();  // said before midnight, arriving after
+    return;
+  }
+  if (next.de > p.de_) box.append(el("div", "daymark", "end of " + p.dy_));
+  start();
+}
+function today(de) {  // iSekur's today from one of its midnights: its time zone, not this browser's
+  de += (Math.floor((Date.now() / 1000 - de) / 86400) + 1) * 86400;
+  const [wd, mon, dd] = new Date((de - 43200) * 1000).toDateString().split(" ");
+  return {de, dy: wd + " " + dd + " " + mon};
 }
 function dayEnd(box, b) {  // midnight passed with the tab on screen
   if (!b || topTab(b)) return;
   const at = box.scrollHeight - box.scrollTop - box.clientHeight < 40, last = box.lastElementChild;
-  dayMark(box, Date.now() / 1000);
+  dayMark(box);
   if (at && box.lastElementChild !== last) box.scrollTop = box.scrollHeight;
 }
 setInterval(() => { dayEnd($("#msgs"), bufs.get(active)); dayEnd($("#msgs2"), bufs.get(split)); }, 1000);
@@ -1766,10 +1782,10 @@ function renderMsgs() {
   const frag = document.createDocumentFragment();
   const mark = b.unread > 0 && b.unread < b.lines.length ? b.lines.length - b.unread : -1;
   b.lines.forEach((l, i) => {
-    if (i === mark) { dayMark(frag, l.ts); const d = document.createElement("div"); d.className = "newmark"; d.textContent = "new"; frag.append(d); }
+    if (i === mark) { dayMark(frag, l); const d = document.createElement("div"); d.className = "newmark"; d.textContent = "new"; frag.append(d); }
     addLine(frag, b, l);
   });
-  if (!topTab(b)) dayMark(frag, Date.now() / 1000);
+  if (!topTab(b)) dayMark(frag);
   m.append(frag); m.scrollTop = b.top != null ? b.top : topTab(b) ? 0 : m.scrollHeight;  // the /list table and the guide open at their top
   renderPane2();
 }
@@ -1785,7 +1801,7 @@ function renderPane2() {
   quietClass(m, b.q, b.ef);
   const frag = document.createDocumentFragment();
   b.lines.forEach(l => addLine(frag, b, l));
-  if (!topTab(b)) dayMark(frag, Date.now() / 1000);
+  if (!topTab(b)) dayMark(frag);
   m.append(frag); m.scrollTop = m.scrollHeight;
   if (bufs.has(active)) $("#msgs").dataset.label = lab(active);
   m.dataset.label = lab(split) + "   · click, F6 or Alt+O: type here";
@@ -2134,7 +2150,8 @@ function onMsg(ev) {
     if (m.buf !== active) return;
     const box = $("#msgs"), h = box.scrollHeight, frag = document.createDocumentFragment();
     for (const l of m.lines) addLine(frag, b, l);
-    dayMark(frag, b.lines[m.lines.length].ts);  // between them and the ones shown
+    if (box.firstElementChild?.classList.contains("daymark")) box.firstElementChild.remove();  // its first line is no longer the first
+    dayMark(frag, b.lines[m.lines.length]);  // between them and the ones shown
     box.prepend(frag); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
   } else if (m.t === "line") {
     const b = bufs.get(m.buf); if (!b) return;

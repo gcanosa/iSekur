@@ -1710,19 +1710,10 @@ bool parse_log_line(const std::string& s, Line& l) {
     return true;
 }
 
-// Lines from before a restart show only their time: unless all are today's, a line before each day says which
+// the screens say which day each is from (day_of)
 static void add_restored(Buffer* b, const std::vector<Line>& hist, size_t from = 0) {
-    std::string today = fmt_time(time(nullptr), "%Y-%m-%d"), day;
-    bool old = from < hist.size() && fmt_time(hist[from].ts, "%Y-%m-%d") != today;
     for (size_t i = from; i < hist.size(); i++) {
         Line l = hist[i];
-        std::string d = fmt_time(l.ts, "%Y-%m-%d");
-        if (old && d != day) {
-            Line sep{l.ts, LK::INFO, "", "--- " + fmt_time(l.ts, "%a %Y-%m-%d") + " ---"};
-            sep.nolog = true;
-            b->lines.push_back(sep), b->added++;
-        }
-        day = d;
         l.self = b->srv->lower(l.nick) == b->srv->lower(b->srv->nick);
         b->lines.push_back(l), b->added++;  // not add(): history must not be logged again
     }
