@@ -794,27 +794,28 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
     };
     // "end of Thu 10 Dec" under a day's last line, once a later line or the clock is past its midnight
     time_t newer = b->name == "*channels" || b->name == "*guide" ? 0 : time(nullptr);  // when what's below was said; not under a table
+    auto rule = [&](const std::string& label, int cols, const Style& st) {  // a line across the chat, the label in its middle
+        Row mk;
+        std::string bar;
+        for (int k = 0; k < (w - cols) / 2; k++) bar += "─";
+        bar += " " + label + " ";
+        for (int k = (w - cols) / 2 + cols; k < w; k++) bar += "─";
+        cells(mk, bar, st, false);
+        rows.push_back(mk), meta.push_back({0, x, x, x, -2, false, "", "", -1, -1}), lof.push_back(nullptr), fk.push_back(-1), dim.push_back(zen && !b->scroll && nth >= c.view.lines);  // with the older lines it marks
+    };
     for (long long n = 0; n < nl && (int)rows.size() < need; n++) {
         if (b->unread && n == b->unread) {  // read marker above the new lines
-            Row mk;
-            std::string bar = "── new ";
-            for (int k = 7; k < w; k++) bar += "─";
             Style mst = sty(T, "marker", "separator");
             if (mst.bg < 0) mst.bg = T.get("default").bg;  // the chat's own background, not the terminal's (mono-light's black marker was black on a dark terminal)
             mst.fg = readable(mst.fg, mst.bg);              // "new" is text: it reads on it
-            cells(mk, bar, mst, false);
-            rows.push_back(mk), meta.push_back({0, x, x, x, -2, false, "", "", -1, -1}), lof.push_back(nullptr), fk.push_back(-1), dim.push_back(zen && !b->scroll && nth >= c.view.lines);  // with the older lines it marks
+            rule("new", 5, mst);
         }
         const Line& ln = b->lines[(size_t)(nl - 1 - n)];
         if (hidden(ln)) continue;
         if (Day d = day_of(ln.ts); newer >= d.end) {
-            Row mk;
-            std::string bar = "── end of " + d.name + " ";
-            for (int k = 11 + (int)d.name.size(); k < w; k++) bar += "─";
             Style dst = sty(T, "day", "timestamp");
             if (dst.bg < 0) dst.bg = T.get("default").bg;
-            cells(mk, bar, dst, false);
-            rows.push_back(mk), meta.push_back({0, x, x, x, -2, false, "", "", -1, -1}), lof.push_back(nullptr), fk.push_back(-1), dim.push_back(zen && !b->scroll && nth >= c.view.lines);
+            rule("end of " + d.name, 9 + (int)d.name.size(), dst);  // 9: "end of " and a space each side
         }
         newer = ln.ts;
         int base = 1000000 * (x + 1);  // one id per line, per pane
