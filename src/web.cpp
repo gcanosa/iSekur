@@ -1175,10 +1175,12 @@ std::string Web::themecat_json() {
     }
     std::string cat;  // every theme the catalog lists, installed copy changed or not: its screenshot shows for all of them
     for (auto& kv : c.tcat.index) cat += (cat.empty() ? "" : ",") + json_str(kv.first);
+    std::string newer;  // themes this iSekur is too old for
+    for (auto& n : c.tcat.newer) newer += (newer.empty() ? "" : ",") + json_str(n);
     // screenshots come to the browser straight from the catalog's address: https only
     std::string shots = c.tcat.base.rfind("https://", 0) == 0 ? c.tcat.base + "screenshots/" : "";
     return "{\"t\":\"themecat\",\"themes\":" + arr(have) + ",\"mine\":" + arr(mine) + ",\"rm\":{" + rm + "},\"avail\":" + arr(c.theme_available()) +
-           ",\"info\":{" + info + "},\"cat\":[" + cat + "],\"shots\":" + json_str(shots) +
+           ",\"info\":{" + info + "},\"cat\":[" + cat + "],\"newer\":[" + newer + "],\"shots\":" + json_str(shots) +
            ",\"st\":" + (c.tcat.state == ThemeCatalog::HAVE ? "\"ok\"" : c.tcat.state == ThemeCatalog::OFFLINE ? "\"off\"" : "\"loading\"") + "}";
 }
 

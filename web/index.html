@@ -3063,6 +3063,7 @@ function thInfo(n, avail) {
   const from = !mine && !avail ? "Comes with iSekur" : listed ? "From the catalog · " + (avail ? "not installed" : "installed")
     : thCat.st === "ok" ? "Yours: not the catalog's" : "Added (no details: the catalog " + (thCat.st === "off" ? "can't be reached)" : "is loading)");
   box.append(el("b", "", n), el("div", "from", from));
+  if (avail && (thCat.newer || []).includes(n)) box.append(el("div", "", "Needs a newer iSekur than this one: update it, /restart, then install."));
   if (i.description) box.append(el("div", "", i.description));
   const dl = el("dl", "");
   const row = (k, v) => { if (!v) return; const d = el("dd", ""); d.append(v); dl.append(el("dt", "", k), d); };

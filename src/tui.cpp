@@ -2150,6 +2150,7 @@ void Tui::draw_themes(int W, int H) {
         std::string about = info["description"], by = join(info["author"].empty() ? "" : "by " + info["author"], info["contact"]),
                     at = join(info["github"].empty() ? "" : "@" + info["github"], info["added"].empty() ? "" : "added " + info["added"]);
         if (info.empty() && l[(size_t)cur].kind == 'i') about = theme_shipped(name) ? "Comes with iSekur" : "Yours: no details";
+        if (c.tcat.newer.count(name)) about = "Needs a newer iSekur: update it, then install", hint = "↑↓ preview · Esc back";
         int w = tw.w - 4, yy = y0 + bh - 5;
         for (auto& line : {about, by, at}) {
             if (text(tw.x0 + 2, yy, x1 - 2, line, yy == y0 + bh - 5 ? bs : dim, false) >= x1 - 2 && (int)from_utf8(line).size() > w) cell(x1 - 3, yy, U'…', dim);

@@ -6321,10 +6321,11 @@ end)
         tc.theme_preview("ocean"), tc.theme_preview("default"), wait();
         assert(tc.theme.name == "default");
 
-        refused("badsha", "checksum"), refused("broken", "not a valid theme"), refused("big", "too big"), refused("gone", "can't read");
+        refused("badsha", "checksum"), refused("broken", "needs a newer iSekur"), refused("big", "too big"), refused("gone", "can't read");
         refused("../evil", "no theme of that name"), refused("Ocean", "no theme of that name"), refused("dracula", "came with iSekur");
         refused("mine", "You already have a theme named mine");
         assert(slurp(user + "mine.theme") == "[colors]\ndefault = white black\n");
+        assert(tc.tcat.newer == std::set<std::string>{"broken"});  // and only what failed our check
         for (const char* n : {"badsha", "broken", "big", "gone"}) assert(!there(user + n + ".theme"));
 
         tc.theme_alert = {};

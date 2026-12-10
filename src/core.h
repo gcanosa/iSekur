@@ -97,6 +97,7 @@ struct ThemeCatalog {
     time_t at = 0;                             // when it came
     std::map<std::string, std::map<std::string, std::string>> index;  // name -> its entry: sha256, author, description, github, contact, added
     std::map<std::string, std::string> files;  // fetched theme files that passed the checks
+    std::set<std::string> newer;               // right checksum, yet our check fails: made for a newer iSekur (the catalog's CI checked it)
     std::vector<std::shared_ptr<struct ThemeJob>> jobs;
     std::string want;                          // a theme to preview once its file is here
     struct { std::string name; int buf = 0; bool web = false; } want_install;

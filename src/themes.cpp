@@ -357,8 +357,12 @@ void Core::themes_poll() {
         std::string why = j->err;
         auto e = tcat.index.find(j->name);
         if (why.empty() && (e == tcat.index.end() || sha256_of(j->body) != e->second["sha256"])) why = "refused: its checksum doesn't match the catalog's";
-        if (why.empty())
-            if (std::string bad = theme_check(j->body); !bad.empty()) why = "not a valid theme: " + bad;
+        if (why.empty()) {
+            if (std::string bad = theme_check(j->body); !bad.empty()) {
+                why = "It needs a newer iSekur than this one. Update iSekur (git pull && make, or your package manager), /restart, then install it. (" + bad + ")";
+                if (tcat.newer.insert(j->name).second) notify(Ev::THEMES, nullptr);  // the pickers say so before Enter
+            } else tcat.newer.erase(j->name);
+        }
         if (why.empty()) {
             tcat.files[j->name] = j->body;  // only checked ones are kept: a bad one is asked for again
             themes_ready(j->name);
