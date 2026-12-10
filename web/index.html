@@ -744,7 +744,8 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 #app.frame #topic { border-radius: var(--frad, 0px) var(--frad, 0px) 0 0; }
 #app.frame #input { border-radius: 0 0 var(--frad, 0px) var(--frad, 0px); }
 #app.frame #side, #app.frame #foot { border-right: 0; background: transparent; }  /* the page behind them is the tab list's color already: the window's shadow shows on it instead of being painted over */
-#app.frame.zen { padding: 0; }
+#app.frame.ah #side { background: var(--tabbar-bg, var(--panel)); }  /* web_tree_autohide: it slides out over the messages, see-through otherwise */
+#app.frame.zen { padding: 0; background: var(--bg); }  /* no window drawn: the chat's own color, not the tab list's */
 /* a theme's [layout] crt = on: a soft glow around the text and faint scanlines with darker corners over everything, like a CRT */
 #app.crt #msgs, #app.crt #nicks, #app.crt #topic, #app.crt #side, #app.crt #status, #app.crt #input { text-shadow: 0 0 5px color-mix(in srgb, currentColor 55%, transparent); }
 /* VT323 (matrix) is drawn small: its letters are scaled to a normal font's height at every size, the dialogs' fixed 11-13px too.
@@ -823,7 +824,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #mask { position: absolute; pointer-events: none; overflow: hidden; white-space: pre; border: 1px solid transparent; padding: 8px 10px; color: var(--input-fg, var(--fg)); display: none; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   #app { grid-template-columns: 1fr; grid-template-areas: "topic" "msgs" "status" "input"; }
-  #app.frame { padding: 0; } #app.frame::before { display: none; } #app.frame #topic, #app.frame #input { border-radius: 0; }  /* a phone has no room for a frame */
+  #app.frame { padding: 0; background: var(--bg); } #app.frame #side, #app.frame #foot { background: var(--tabbar-bg, var(--panel)); } #app.frame::before { display: none; } #app.frame #topic, #app.frame #input { border-radius: 0; }  /* a phone has no room for a frame */
   /* the overlays sit under the topic bar, so ☰ and 👥 stay there to close them; a tap outside closes them too */
   #topic { position: relative; z-index: 7; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
   /* a phone on its side: the notch is left or right (0 when upright), keep the text out from under it */
