@@ -2926,6 +2926,7 @@ int main() {
     auto tn = theme_names();
     assert(tn.size() >= 35 && std::find(tn.begin(), tn.end(), "dracula") != tn.end() && std::find(tn.begin(), tn.end(), "catppuccin-latte") != tn.end());
     for (auto& n : tn) {
+        if (!theme_shipped(n)) continue;  // the rules for ours: not for what whoever runs the tests has installed
         Theme th;
         std::string terr;
         assert(load_theme(n, th, terr));
@@ -6359,6 +6360,18 @@ end)
         tc.theme_remove(th, "ocean");  // in use: default
         assert(!there(user + "ocean.theme") && tc.theme.name == "default" && ini_get(tc.cfg, "general", "theme") == "default" &&
                tc.flash == "Theme ocean removed: switched to default" && has(tc.theme_available(), "ocean"));
+
+        {  // a theme_dir of your own: installs go there, and one installed beside the config can still be removed
+            std::string was = theme_dir, own = std::string(d) + "/own";
+            theme_dir = own;
+            tc.theme_install(th, "ocean"), wait();
+            assert(slurp(own + "/ocean.theme") == good && !there(user + "ocean.theme") && tc.theme.name == "ocean");
+            put(user + "mine.theme", "[colors]\n");
+            assert(tc.theme_removable("ocean") == own + "/ocean.theme" && tc.theme_removable("mine") == user + "mine.theme");
+            tc.theme_remove(th, "ocean");
+            assert(!there(own + "/ocean.theme"));
+            theme_dir = was;
+        }
 
         unsetenv("ISEKUR_THEME_URL");
         if (ox) setenv("XDG_CONFIG_HOME", oldx.c_str(), 1);

@@ -1,5 +1,5 @@
 // The community theme catalog (github.com/gcanosa/isekur-themes): index.json and themes/<name>.theme, fetched once per
-// session, checked against sha256 and the repo's own rules, installed into ~/.config/isekur/themes and removed again.
+// session, checked against sha256 and the repo's own rules, installed into ~/.config/isekur/themes (or your theme_dir) and removed again.
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -26,10 +26,16 @@ bool theme_name_ok(const std::string& n) {
     return n.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos;
 }
 
-std::string theme_user_dir() {
+static std::string theme_config_dir() {
     const char *x = getenv("XDG_CONFIG_HOME"), *h = getenv("HOME");
     if (x && *x) return std::string(x) + "/isekur/themes";
     return h && *h ? std::string(h) + "/.config/isekur/themes" : "";
+}
+
+// where installs go: a theme_dir of your own, else beside the config. Never the shipped themes' place by itself:
+// make uninstall deletes it
+std::string theme_user_dir() {
+    return theme_dir.empty() || theme_dir == "themes" ? theme_config_dir() : theme_dirs().front();
 }
 
 // ---- the rules of isekur-themes/check.py: keep the lists in step with it and with docs/template.theme there ----
@@ -226,10 +232,13 @@ std::vector<std::string> Core::theme_available() const {
 }
 
 std::string Core::theme_removable(const std::string& name) const {
-    std::string dir = theme_user_dir(), path = dir + "/" + name + ".theme";
     struct stat st;
-    if (dir.empty() || name.empty() || name[0] == '.' || name.find('/') != std::string::npos || theme_shipped(name)) return "";
-    return lstat(path.c_str(), &st) == 0 && !S_ISDIR(st.st_mode) ? path : "";
+    if (name.empty() || name[0] == '.' || name.find('/') != std::string::npos || theme_shipped(name)) return "";
+    for (const std::string& dir : {theme_user_dir(), theme_config_dir()}) {  // the second: installed before theme_dir was set
+        std::string path = dir + "/" + name + ".theme";
+        if (!dir.empty() && lstat(path.c_str(), &st) == 0 && !S_ISDIR(st.st_mode)) return path;
+    }
+    return "";
 }
 
 std::map<std::string, std::string> Core::theme_info(const std::string& name) const {

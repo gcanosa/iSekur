@@ -89,7 +89,7 @@ constexpr size_t THEME_MAX = 16 * 1024;
 bool theme_shipped(const std::string& name);         // came with iSekur: can't be installed over or uninstalled
 bool theme_name_ok(const std::string& name);         // a catalog theme's name: [a-z0-9][a-z0-9-]{1,39}
 std::string theme_check(const std::string& text);    // "": a valid theme (isekur-themes/check.py's rules), else why not
-std::string theme_user_dir();                        // where catalog themes are installed (~/.config/isekur/themes)
+std::string theme_user_dir();                        // where catalog themes are installed: theme_dir if set, else ~/.config/isekur/themes
 // the community theme catalog (themes.cpp), asked for when a theme picker first opens
 struct ThemeCatalog {
     enum { NONE, LOADING, HAVE, OFFLINE } state = NONE;

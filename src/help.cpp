@@ -390,7 +390,7 @@ static const std::vector<CmdInfo> CMDS = {
     {"theme", "Windows", "[name]", "Show or switch the color theme",
      "Alone: a picker in the terminal and the webchat; type to filter, Up/Down previews live (both), Enter keeps (as /set theme, so /save writes it), Esc goes back. "
      "Under Installed it lists the community catalog's themes (Available, from github.com/gcanosa/isekur-themes, fetched when the picker opens, again once that copy is 5 minutes old): "
-     "Enter installs one into ~/.config/isekur/themes/ and applies it. A \u25c6 marks a theme that didn't come with iSekur (+ without a UTF-8 locale); "
+     "Enter installs one into ~/.config/isekur/themes/ (your theme_dir, if you set one) and applies it. A \u25c6 marks a theme that didn't come with iSekur (+ without a UTF-8 locale); "
      "Alt+U (or Delete) uninstalls it after asking, naming the file. In the terminal Alt+U needs Option as Alt on macOS (Ghostty: macos-option-as-alt; Terminal: Use Option as Meta key); Delete always works. "
      "Both show who made a catalog theme and when it was added; the webchat also shows a screenshot of each theme, built-in ones too, loaded by your browser from GitHub. "
      "$ISEKUR_THEME_URL (https:// or file://) points at another catalog. "
