@@ -36,7 +36,7 @@ std::string theme_user_dir() {
 static const std::set<std::string> ELEMENTS = {
     "default", "topic", "tabbar", "tab_active", "tab_server", "tab_home", "tab_msg", "tab_hilight", "tab_data", "tab_quiet", "tab_quiet_act",
     "status", "status_hi", "status_info", "status_ok", "status_warn", "status_high", "status_crit", "status_bat", "input", "input_prompt", "set_key", "set_value",
-    "timestamp", "separator", "nicklist", "nicklist_title", "nicklist_border", "nicklist_op", "nicklist_voice", "msg_self", "marker", "hilight", "note",
+    "timestamp", "separator", "nicklist", "nicklist_title", "nicklist_border", "nicklist_op", "nicklist_voice", "msg_self", "nick_bracket", "nick_bracket_self", "marker", "hilight", "note",
     "hilight_text", "hilight_line", "join", "part", "quit", "notice", "action", "info", "event", "error", "menu", "menu_border", "menu_sel", "link", "plugin"};
 static const std::set<std::string> ATTRS = {"bold", "italic", "underline", "reverse", "dim"};
 static const std::set<std::string> COLOR_NAMES = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "grey", "gray",
@@ -135,7 +135,7 @@ std::string theme_check(const std::string& text) {
             if (!digits(v) || v.size() > 2 || std::stoi(v) < 8 || std::stoi(v) > 40) return "[layout] font_size must be a whole number from 8 to 40";
         } else if (k == "frame_radius" || k == "frame_gap") {
             if (!digits(v) || v.size() > 2 || std::stoi(v) > 24) return "[layout] " + k + " must be a whole number from 0 to 24";
-        } else if (k == "nicklist" || k == "mirc_colors" || k == "frame_shadow" || k == "crt") {
+        } else if (k == "nicklist" || k == "tabbar" || k == "topicbar" || k == "mirc_colors" || k == "frame_shadow" || k == "crt") {
             if (v != "on" && v != "off") return "[layout] " + k + " must be on or off";
         } else if (k == "tab_bar_position") {
             if (v != "top" && v != "left" && v != "right") return "[layout] tab_bar_position must be top, left or right";

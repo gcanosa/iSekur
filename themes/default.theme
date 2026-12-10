@@ -37,6 +37,8 @@ nicklist_border= #4a4f70
 nicklist_op    = #ff9e64 default bold
 nicklist_voice = #9ece6a default
 msg_self       = #82aaff default bold
+# nick_bracket = #5555ff    the < > of nick_brackets; unset: the nick's color
+# nick_bracket_self = #ff55ff    yours; unset: nick_bracket's
 marker         = #ff5fd7
 hilight        = #ffffff #c2185b bold
 # note         = #ffffff #c2185b bold    the INFO badge on iSekur's own notices (updates, hints); unset: hilight's
@@ -67,6 +69,7 @@ separator      = │
 timestamp      = %H:%M
 # nick_brackets = <>    wrap the nick in the chat: <nick>; unset: the bare nick
 # event_marker = *    marks join, part, nick, mode... lines; unset: --> <-- --
+# tabbar       = off    start with the tab list hidden (Alt+U brings it back); also nicklist = off, topicbar = off
 # font         = ui-monospace, monospace    the webchat's font stack; unset: ui-monospace and friends
 # window       = mac    dialog window buttons: mac | win95; unset: the title on the border
 # mirc_colors  = on    off: mIRC color codes in messages show as plain text

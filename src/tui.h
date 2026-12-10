@@ -41,6 +41,7 @@ private:
     std::map<std::string, std::string> keymap;
     void apply_cfg();  // mouse, colors, keys
     void load_keys();  // defaults + [keys]; again after /set keys.*  // "M-Right" -> "next_tab"
+    std::string panels_of;  // the theme nicklist, tabbar and topicbar were set from
     bool nicklist = true, topicbar = true, tabbar = true, truecolor = true, mouse_on = true;
     // timestamp_hover = term | both: the time shows only on the line under the mouse (moves come with mode 1003)
     bool ts_hover = false, hover_in = false;

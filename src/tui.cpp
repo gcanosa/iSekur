@@ -566,7 +566,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     default: marker = "--", ms = body = T.get("info"); break;
     }
     if (l.badge_kind == 'f') body = fold_style(T);  // eventshidemgr's row: the theme's accent, apart from the chat
-    if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE)  // mirc: "*"
+    if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION)  // mirc: "*"; /me keeps its *
         marker = l.kind == LK::INFO && !b->srv ? "" : em;  // home tab's banner and welcome: bare
     // the 🔒 (drawn, not in the text: a typed one can't pass for it) in a column of its own, opposite the time: at the
     // right edge, or with timestamp_align = right at the left, in front of the nick column (a long nick gives it 2 cells)
@@ -577,6 +577,11 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     Row nick;
     if (!table) {
     cells(nick, marker, ms, false);
+    // [colors] nick_bracket(_self): the <> of nick_brackets in a color of their own
+    if (l.kind == LK::MSG && T.lay("nick_brackets", "").size() == 2 && nick.size() > 1) {
+        const char* k = l.self && T.el.count("nick_bracket_self") ? "nick_bracket_self" : "nick_bracket";
+        if (T.el.count(k)) nick.front().st = nick.back().st = T.get(k);
+    }
     int room = nw - (lock_left ? 2 : 0);
     if (nw > 0 && width(nick) > room) {  // nick_width 0: no column, the nick as long as it is
         while (!nick.empty() && width(nick) > room - 1) nick.pop_back();
@@ -904,6 +909,9 @@ void Tui::draw() {
     const Theme& T = c.look(false);
     mirc_colors = T.lay("mirc_colors", "on") != "off";  // the drawn theme's, whichever was loaded last
     g_nocolor = T.name == "nocolor";
+    // [layout] nicklist / tabbar / topicbar = off: how a theme starts the panels when it's switched to; the toggle keys still work
+    if (c.theme.name != panels_of)
+        panels_of = c.theme.name, nicklist = c.theme.lay("nicklist", "on") != "off", tabbar = c.theme.lay("tabbar", "on") != "off", topicbar = c.theme.lay("topicbar", "on") != "off";
     Style def = T.get("default");
     g_tint = c.tint.term && c.tint.on() ? &c.tint : nullptr;
     if (c.tint.ver != g_tint_ver) g_tint_memo.clear(), g_tint_ver = c.tint.ver;
@@ -3454,7 +3462,6 @@ bool Tui::init(std::string& err, int fd) {
     if (r != TB_OK) { err = tb_strerror(r) + std::string(" (") + std::to_string(r) + ")"; return false; }
     tb_set_func(TB_FUNC_EXTRACT_PRE, isekur_extract_pre);
     tb_set_func(TB_FUNC_EXTRACT_POST, isekur_extract_post);
-    nicklist = c.theme.lay("nicklist", "on") != "off";
     apply_cfg();
     return true;
 }

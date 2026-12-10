@@ -674,6 +674,8 @@ video.md { width: min(320px, 100%); max-height: 260px; } video.lg { width: min(4
 #app.zen:not(.zenev) #msgs .l.noise, #app.zen:not(.zenev) #msgs .l.fsum { display: none; }
 #app.zen #msgs .l:not(.zf) { opacity: .45; transition: opacity .2s; }
 @media (hover: hover) { #app.zen #msgs .l:not(.zf):hover { opacity: .9; } }
+.l .nk .br { color: var(--nick_bracket-fg, inherit); }
+.l .nk.self .br { color: var(--nick_bracket_self-fg, var(--nick_bracket-fg, inherit)); }
 .k-join, .k-join .nk { color: var(--join-fg, var(--join)); }
 .k-part, .k-part .nk { color: var(--part-fg, var(--part)); }
 .k-quit, .k-quit .nk { color: var(--quit-fg, var(--part-fg, var(--part))); }
@@ -718,6 +720,7 @@ a.chan { cursor: context-menu; text-decoration: underline; }
 #app > * { min-width: 0; }  /* grid cells shrink to the phone instead of growing to their text */
 #sti { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 100 auto; color: var(--status_info-fg, var(--sth-fg, var(--status_hi-fg, var(--fg)))); }
 #topic.hide :is(.t, .tm) { visibility: hidden; }  /* toggle_topic (Alt+T) */
+#app.notopic #topic.hide { background: var(--bg); border-color: transparent; }  /* a theme without a topic bar: only its buttons left, on the chat's color */
 /* /dcc transfers on the right: ⇣name [bar] 42% 1.2M/s; a click opens the Files dialog */
 #dccbar { margin-left: auto; display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; color: var(--sth-fg, var(--status_hi-fg, var(--fg))); }
 #dccbar:empty { display: none; }
@@ -1346,14 +1349,18 @@ function lineEl(b, l) {
   if (l.k === "msg") {
     const e = b.nickmap && b.nickmap.get(ircLower(l.n));
     nk.textContent = (e && e[0] ? e[0][0] : "") + l.n;
-    const br = (theme.lay || {}).nick_brackets || ""; if ([...br].length === 2) nk.textContent = [...br][0] + nk.textContent + [...br][1];
+    const br = [...((theme.lay || {}).nick_brackets || "")];
+    if (br.length === 2) {  // each in its own span: [colors] nick_bracket(_self)
+      const [a, z] = br.map(c => { const s = document.createElement("span"); s.className = "br"; s.textContent = c; return s; });
+      nk.prepend(a); nk.append(z);
+    }
     if (l.s) nk.className += " self", theme.self && (nk.style.color = theme.self);  // own_nick_color: none of the others' colors
     else if (!l.h) nk.style.color = l.c ? tintLine(l.c) : nickColor(l.n);
     mirc(tx, l.x); tx.src_ = l.x;
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
   else { nk.textContent = MARK[l.k] || "--"; mirc(tx, l.x); }
-  if (l.k !== "msg" && l.k !== "notice" && (theme.lay || {}).event_marker) nk.textContent = l.k === "info" && b.home ? "" : theme.lay.event_marker;
+  if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) nk.textContent = l.k === "info" && b.home ? "" : theme.lay.event_marker;
   nk.title = l.n;
   if (b.name === "*channels") {  // the /list table: hints, and the header gets a hand on its column names
     if (/^\s+#\s+Channel/.test(tx.textContent)) d.classList.add("hdr"), d.title = "Click Channel or Users to sort";
@@ -1963,6 +1970,14 @@ function applyTheme() {
   const lay = theme.lay || {}, px = v => Math.min(24, Math.max(0, parseInt(v) || 0)), frad = px(lay.frame_radius), fgap = px(lay.frame_gap), fsh = lay.frame_shadow === "on";
   $("#app").classList.toggle("frame", !!(frad || fgap || fsh));
   $("#app").classList.toggle("crt", lay.crt === "on");
+  if (applyTheme.panels !== theme.name) {  // [layout] nicklist / tabbar / topicbar = off, when the theme is switched to; else as you left them
+    applyTheme.panels = theme.name;
+    const hid = k => { try { return localStorage.getItem(k) === "0"; } catch (e) { return false; } };
+    sideFold(lay.tabbar === "off" || hid("side") || $("#app").classList.contains("ah"));
+    for (const p of ["#nicks", "#nicks2"]) $(p).classList.toggle("off", lay.nicklist === "off" || hid("nicks"));
+    $("#app").classList.toggle("notopic", lay.topicbar === "off");
+    $("#topic").classList.toggle("hide", lay.topicbar === "off" || hid("topic"));
+  }
   document.documentElement.classList.toggle("vt323", !uf && /^\s*["']?vt323/i.test(lay.font || ""));
   set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px rgb(0 0 0 / " + (lum > 140 ? 50 : 75) + "%)" : "");  // The Lounge's: 50% on a light chat, 75% on a dark one
   const fs = parseInt(theme.fsize); set("--fsize", fs >= 8 && fs <= 40 ? fs + "px" : "");
