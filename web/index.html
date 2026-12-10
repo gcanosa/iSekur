@@ -133,8 +133,8 @@ button, input { font: inherit; color: inherit; }
   #app.ah #sidebtn { display: none; }
   #app.ah #foot { align-self: stretch; justify-content: flex-end; background: var(--tabbar-bg, var(--panel)); border-right: 1px solid var(--line); }
   #app.ah #side { position: fixed; top: var(--vvt, 0px); left: 34px; height: var(--vvh, 100dvh); width: var(--treew, 220px); box-sizing: border-box; z-index: 8; box-shadow: 0 0 30px #0008;
-    transform: translateX(calc(-100% - 80px)); visibility: hidden; transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s .28s; }
-  #app.ah #side.open { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+    transform: translateX(calc(-100% - 80px)); visibility: hidden; transition: transform .45s cubic-bezier(.4, 0, .2, 1), visibility 0s .45s; }
+  #app.ah #side.open { transform: none; visibility: visible; transition: transform .45s cubic-bezier(.4, 0, .2, 1); }
   #app.ah #side.slow:not(.open) { transition: transform .7s ease-in-out, visibility 0s .7s; }  /* closed because the mouse left the window: unhurried */
   .light #app.ah #side { box-shadow: 0 0 24px #0003; }  /* a dark theme's shadow is a smudge on a light one */
   /* "iSekur" at the top of the strip, away from its buttons: read bottom to top, in the theme's muted color */
