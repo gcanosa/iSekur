@@ -2499,7 +2499,10 @@ int main() {
         assert(chb->lines.size() == n);
         core.exec(chb, "/names"), assert(sent() == "NAMES " + chb->name + "\r\n");
         feed(":srv 353 me = " + chb->name + " :@me bob!b@h"), feed(":srv 366 me " + chb->name + " :End of /NAMES list.");
-        assert(chb->lines.size() == n + 2 && chb->lines[n].text == "Names in " + chb->name + ": @me bob" && ts->names_asked.empty());
+        assert(chb->lines.size() == n + 2 && chb->lines[n].text == "Users in " + chb->name + ": 2" && chb->lines[n + 1].badge_kind == 'n' && ts->names_asked.empty() && ts->names_got.empty());
+        assert(chb->lines[n + 1].text == "[@me\u00a0] [\u00a0bob]");  // padded to the longest, ops first
+        core.exec(chb, "/n"), assert(sent() == "NAMES " + chb->name + "\r\n");
+        feed(":srv 366 me " + chb->name + " :End of /NAMES list."), assert(chb->lines.back().text == "No users to show in " + chb->name);
         // about a channel you're not on: all of it in the server tab
         n = chb->lines.size();
         auto in_status = [&](const std::string& l, const char* text) {
@@ -2514,8 +2517,25 @@ int main() {
         in_status(":srv 332 me #away :hello there", "Topic of #away: hello there");
         in_status(":srv 331 me #away :No topic is set", "No topic is set in #away");
         core.exec(chb, "/names #away"), sent();
-        in_status(":srv 353 me = #away :@zed", "Names in #away: @zed");
-        in_status(":srv 366 me #away :End of /NAMES list.", "End of names for #away");
+        feed(":srv 353 me = #away :@zed");
+        in_status(":srv 366 me #away :End of /NAMES list.", "[@zed]");
+        {  // [formats] (bitchx): the theme's own wording; a "$" in a value stays text
+            chb->joined = true;
+            auto was = core.theme.formats;
+            core.theme.formats = {{"join", "$nick [$host]$account has joined $chan"}, {"topic", "Topic ($chan): $text"},
+                                  {"topic_set", "Topic ($chan): set by $nick at $ctime"}, {"created", "Channel $chan was created at $ctime"}};
+            auto last = [&](const std::string& l) { feed(l); return chb->lines.back().text; };
+            const std::string& c = chb->name;
+            assert(last(":zed!z@h JOIN " + c) == "zed [z@h] has joined " + c);
+            assert(last(":srv 332 me " + c + " :pay $nick") == "Topic (" + c + "): pay $nick");
+            assert(last(":srv 333 me " + c + " jc!j@h 1000000000").rfind("Topic (" + c + "): set by jc at ", 0) == 0);
+            assert(last(":srv 329 me " + c + " 1000000000").rfind("Channel " + c + " was created at ", 0) == 0);
+            core.theme.formats.clear();
+            assert(last(":srv 333 me " + c + " jc!j@h 1000000000").rfind("Topic set by jc (j@h) on 2001-09-", 0) == 0);
+            assert(last(":srv 333 me " + c + " jc 0") == "Topic set by jc");
+            feed(":zed!z@h PART " + c);
+            core.theme.formats = was, n = chb->lines.size();
+        }
         chb->joined = joined, ts->typed_at = 0;
         feed(":CTCPServ!s@services PRIVMSG me :\x01VERSION\x01");
         assert(chb->lines.size() == n && ts->status->lines.back().text.find("CTCP VERSION from CTCPServ") == 0);

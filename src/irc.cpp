@@ -325,7 +325,7 @@ void Core::connect(Server* s) {
     s->status->sync_until = time(nullptr) + 5;  // the handshake's own lines (hostname lookup, CAP) aren't activity either
     s->typed_at = 0;  // what was typed on the last connection (a /disconnect) gets none of this one's replies (221)
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
-    s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear();
+    s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear(), s->names_got.clear();
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
     s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->bulkq.clear(), s->kb_wait.clear();
     s->tokens = s->flood_burst, s->tokens_at = now_ms();
@@ -667,6 +667,34 @@ static std::string host_of(const Msg& m) {
     return bang == std::string::npos ? "" : m.prefix.substr(bang + 1);
 }
 
+// /names: a count, then the nicks in equal cells "[@nick   ]", by rank then name. The padding is no-break spaces: the
+// screens wrap between cells only, so the rows line up at any width. badge_kind 'n' colors them (tui.cpp, index.html)
+static void names_print(Core& c, Buffer* to, Server* s, const std::string& chan, const std::vector<std::string>& names) {
+    struct N { int rank; std::string key, mark, nick; };
+    auto len = [](const std::string& t) { return (size_t)std::count_if(t.begin(), t.end(), [](char ch) { return (ch & 0xc0) != 0x80; }); };
+    const std::string pad = "\u00a0";
+    std::vector<N> v;
+    size_t w = 0;
+    for (auto& n : names) {
+        size_t k = 0;
+        while (k < n.size() && s->prefix_chars.find(n[k]) != std::string::npos) k++;
+        std::string nick = n.substr(k);
+        v.push_back({s->prefix_rank(n.substr(0, k)), s->lower(nick), k ? n.substr(0, 1) : pad, nick});
+        w = std::max(w, len(nick));
+    }
+    std::sort(v.begin(), v.end(), [](const N& a, const N& b) { return std::tie(a.rank, a.key) < std::tie(b.rank, b.key); });
+    std::string grid;
+    for (auto& e : v) {
+        grid += (grid.empty() ? "[" : " [") + e.mark + e.nick;
+        for (size_t i = len(e.nick); i < w; i++) grid += pad;
+        grid += "]";
+    }
+    c.print(to, LK::INFO, "Users in " + chan + ": " + std::to_string(v.size()));
+    Line l{time(nullptr), LK::INFO, "", grid};
+    l.badge_kind = 'n';
+    c.add(to, l);
+}
+
 // /quiet smart: who said something here lately. Core::tick drops the stale ones once a minute
 static void spoke_note(Server* s, Buffer* b, const std::string& nick, time_t ts) {
     if (b->type != BT::CHANNEL || nick.empty()) return;
@@ -676,11 +704,11 @@ static void spoke_note(Server* s, Buffer* b, const std::string& nick, time_t ts)
 
 // what a JOIN, PART, KICK, QUIT, NICK, MODE or TOPIC says in channel chan: live and replayed lines read the same,
 // which is also how a replay of one already shown is told
-static std::string event_text(const Msg& m, const std::string& chan, bool me) {
+static std::string event_text(const Msg& m, const std::string& chan, bool me, const Theme* t = nullptr) {  // t: for a JOIN
     const std::string& n = m.nick;
     if (m.cmd == "JOIN")
-        return n + " (" + host_of(m) + ")" + (m.params.size() > 1 && m.p(1) != "*" && !m.p(1).empty() ? " [" + m.p(1) + "]" : "") +
-               " has joined " + chan;
+        return (t ? *t : Theme{}).format("join", "$nick ($host)$account has joined $chan",
+            {{"nick", n}, {"host", host_of(m)}, {"chan", chan}, {"account", m.params.size() > 1 && m.p(1) != "*" && !m.p(1).empty() ? " [" + m.p(1) + "]" : ""}});
     if (m.cmd == "PART" || m.cmd == "KICK") {
         bool kick = m.cmd == "KICK";
         std::string why = m.p(kick ? 2 : 1);
@@ -738,7 +766,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (h != s->hist_batches.end() && k != LK::INFO) {
             Buffer* b = find(s, h->second);
             if (!b) return;
-            std::string who = cmd == "KICK" ? m.p(1) : m.nick, text = event_text(m, b->name, is_me(m.nick));
+            std::string who = cmd == "KICK" ? m.p(1) : m.nick, text = event_text(m, b->name, is_me(m.nick), &theme);
             // already here (our own JOIN, what came in the same second as the AFTER timestamp): told by the words, a
             // line restored after a restart has no kind or nick. All lines: replays follow newer ones.
             // ponytail: +-1s, the server stamps its history apart from the live line
@@ -751,7 +779,7 @@ void Core::handle(Server* s, const Msg& m) {
                 if (std::llabs((long long)(l.ts - ts)) > 1) continue;
                 std::string was = mirc_strip(l.text);
                 if (was == plain || (cmd == "NICK" && was == event_text(m, b->name, true)) ||
-                    (cmd == "JOIN" && ((was.rfind(who + " (", 0) == 0 && was.find(" has joined ") != std::string::npos) ||  // with an account
+                    (cmd == "JOIN" && ((was.rfind(who + " ", 0) == 0 && was.find(" has joined ") != std::string::npos) ||  // with an account
                                        (ours && was.rfind("You have joined ", 0) == 0))))
                     return;
             }
@@ -1012,9 +1040,9 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "353") {  // NAMES
         Buffer* b = find(s, m.p(2));
         if (s->names_asked.count(s->lower(m.p(2))) || s->names_asked.count("*")) {
-            std::string list;
-            for (auto& n : split(m.p(3), ' ')) list += " " + n.substr(0, n.find('!'));
-            print(reply_buf(), LK::INFO, "Names in " + m.p(2) + ":" + list);
+            auto& got = s->names_got[s->lower(m.p(2))];
+            got.first = m.p(2);
+            for (auto& n : split(m.p(3), ' ')) got.second.push_back(n.substr(0, n.find('!')));
         }
         if (!b) return;
         for (auto& n : split(m.p(3), ' ')) {
@@ -1028,7 +1056,15 @@ void Core::handle(Server* s, const Msg& m) {
     }
     if (cmd == "366") {
         Buffer* b = find(s, m.p(1));
-        if (s->names_asked.erase(s->lower(m.p(1)))) print(reply_buf(), LK::INFO, "End of names for " + m.p(1));
+        bool asked = s->names_asked.erase(s->lower(m.p(1)));
+        if (m.p(1) == "*") {  // a NAMES of everything ends once
+            for (auto& [k, got] : s->names_got) names_print(*this, reply_buf(), s, got.first, got.second);
+            s->names_got.clear();
+        } else if (auto it = s->names_got.find(s->lower(m.p(1))); it != s->names_got.end()) {
+            names_print(*this, reply_buf(), s, it->second.first, it->second.second);
+            s->names_got.erase(it);
+        } else if (asked)
+            print(reply_buf(), LK::INFO, "No users to show in " + m.p(1));
         if (b) notify(Ev::BUFFER, b), dirty = true;
         // WHOX after our own join: accounts, real names, away and bots for the nick list (not for huge channels)
         if (b && s->who_auto.count(s->lower(b->name))) {
@@ -1072,7 +1108,7 @@ void Core::handle(Server* s, const Msg& m) {
         b->topic = m.p(num ? 2 : 1);
         if (!num || b->joined)
             line(b, LK::TOPIC, m.nick,  // "TOPIC #c :" (empty): the topic is gone
-                 num ? "Topic: " + b->topic : event_text(m, b->name, false), !num && is_me(m.nick));
+                 num ? theme.format("topic", "Topic: $text", {{"chan", b->name}, {"text", b->topic}}) : event_text(m, b->name, false), !num && is_me(m.nick));
         notify(Ev::BUFFER, b);
         return;
     }
@@ -1086,10 +1122,12 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "333") {  // RPL_TOPICWHOTIME: who set the topic and when (a nick, or nick!user@host)
         Buffer* b = find(s, m.p(1));
         std::string who = m.p(2), host;
-        if (size_t bang = who.find('!'); bang != std::string::npos) host = " (" + who.substr(bang + 1) + ")", who.erase(bang);
+        if (size_t bang = who.find('!'); bang != std::string::npos) host = who.substr(bang + 1), who.erase(bang);
         time_t t = (time_t)atoll(m.p(3).c_str());
-        if (!who.empty()) print(b && b->joined ? b : reply_buf(), LK::INFO,
-                                "Topic set by " + who + host + (t > 0 ? " on " + fmt_time(t, "%Y-%m-%d %H:%M:%S") : ""));
+        if (who.empty()) return;
+        std::string def = std::string("Topic set by $nick") + (host.empty() ? "" : " ($host)") + (t > 0 ? " on $date" : "");
+        print(b && b->joined ? b : reply_buf(), LK::INFO, theme.format("topic_set", def.c_str(),
+              {{"nick", who}, {"host", host}, {"chan", m.p(1)}, {"date", fmt_time(t, "%Y-%m-%d %H:%M:%S")}, {"ctime", fmt_time(t, "%a %b %e %H:%M:%S %Y")}}));
         return;
     }
     // 324 prints on join too (like TheLounge), next to the creation time
@@ -1104,8 +1142,8 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "329") {
         Buffer* b = find(s, m.p(1));
         time_t t = (time_t)atoll(m.p(2).c_str());
-        if (t > 0) print(b && b->joined ? b : reply_buf(), LK::INFO,
-                         "Channel " + m.p(1) + " created " + fmt_time(t, "%Y-%m-%d %H:%M:%S"));
+        if (t > 0) print(b && b->joined ? b : reply_buf(), LK::INFO, theme.format("created", "Channel $chan created $date",
+                         {{"chan", m.p(1)}, {"date", fmt_time(t, "%Y-%m-%d %H:%M:%S")}, {"ctime", fmt_time(t, "%a %b %e %H:%M:%S %Y")}}));
         return;
     }
     if (cmd == "221") {  // letters only: a stray byte after them showed in the status bar
@@ -1146,7 +1184,7 @@ void Core::handle(Server* s, const Msg& m) {
             // account-notify without extended-join: ask for the joiner's account (778 below), low priority; ponytail: one WHO per join, no batching
             s->send("WHO " + m.nick + " %tuhnfar,778", true), s->who_auto.insert(s->lower(m.nick));
         }
-        line(b, LK::JOIN, m.nick, event_text(m, ch, false));
+        line(b, LK::JOIN, m.nick, event_text(m, ch, false, &theme));
         notify(Ev::BUFFER, b);
         plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", false}});
         return;

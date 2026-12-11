@@ -42,7 +42,7 @@ std::string theme_user_dir() {
 static const std::set<std::string> ELEMENTS = {
     "default", "topic", "tabbar", "tab_active", "tab_server", "tab_home", "tab_msg", "tab_hilight", "tab_data", "tab_quiet", "tab_quiet_act",
     "status", "status_hi", "status_info", "status_ok", "status_warn", "status_high", "status_crit", "status_bat", "input", "input_prompt", "set_key", "set_value",
-    "timestamp", "separator", "nicklist", "nicklist_title", "nicklist_border", "nicklist_op", "nicklist_voice", "msg_self", "nick_bracket", "nick_bracket_self", "marker", "day", "hilight", "note",
+    "timestamp", "separator", "nicklist", "nicklist_title", "nicklist_border", "nicklist_op", "nicklist_voice", "msg_self", "event_marker", "event_marker_mid", "nick_bracket", "nick_bracket_self", "marker", "day", "hilight", "note",
     "hilight_text", "hilight_line", "join", "part", "quit", "notice", "action", "info", "event", "error", "menu", "menu_border", "menu_sel", "link", "plugin"};
 static const std::set<std::string> ATTRS = {"bold", "italic", "underline", "reverse", "dim"};
 static const std::set<std::string> COLOR_NAMES = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "grey", "gray",
@@ -113,7 +113,7 @@ std::string theme_check(const std::string& text) {
         ini[sec][trimmed(line.substr(0, eq))] = trimmed(v);
     }
     for (auto& [s, kv] : ini)
-        if (s != "colors" && s != "nicks" && s != "layout") return "unknown section [" + s + "] (use colors, nicks, layout)";
+        if (s != "colors" && s != "nicks" && s != "layout" && s != "formats") return "unknown section [" + s + "] (use colors, nicks, layout, formats)";
     auto& colors = ini["colors"];
     if (colors.empty()) return "no [colors] section";
     if (!colors.count("default")) return "[colors] default is required";
@@ -134,6 +134,12 @@ std::string theme_check(const std::string& text) {
     if (pal.size() > 16) return "[nicks] palette: at most 16 colors";
     for (auto& tok : pal)
         if (RGB hex; !color_ok(tok, hex)) return "[nicks] palette: '" + tok + "' is not a color";
+    // the openings and "has joined" stay: replays, logs and the webchat's folding tell these lines by them
+    for (auto& [k, v] : ini["formats"]) {
+        if (k == "join" && (v.rfind("$nick ", 0) || v.find(" has joined ") == std::string::npos)) return "[formats] join must be \"$nick ... has joined ...\"";
+        if (k == "topic" && v.rfind("Topic: ", 0) && v.rfind("Topic (", 0)) return "[formats] topic must start with \"Topic: \" or \"Topic (\"";
+        if (k != "join" && k != "topic" && k != "topic_set" && k != "created") return "[formats] " + k + " is not a key iSekur reads";
+    }
     for (auto& [k, v] : ini["layout"]) {
         if (k == "nicklist_width" || k == "tab_bar_width" || k == "nick_width") {
             if (!digits(v)) return "[layout] " + k + " must be a whole number";

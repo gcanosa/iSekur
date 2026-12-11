@@ -61,6 +61,9 @@ struct Theme {
     std::vector<RGB> nicks;
     RGB self_nick = -1;  // your own nick's color: like the nick colors, but none of them (own_nick_color); -1: no palette to tell it from
     std::map<std::string, std::string> layout;
+    std::map<std::string, std::string> formats;  // [formats]: this theme's own wording of some lines (bitchx)
+    // the theme's wording of key, else def, with its $words filled in
+    std::string format(const char* key, const char* def, const std::map<std::string, std::string>& vars) const;
     Style get(const std::string& k) const;
     std::string lay(const std::string& k, const std::string& def) const;
 };
@@ -400,6 +403,7 @@ struct Server {
     std::set<std::string> join_focus;      // lower(chan) of our /join: its JOIN takes focus; autojoin's don't
     std::set<std::string> who_auto;        // channels whose WHO we asked for on join: the replies aren't shown
     std::set<std::string> names_asked;     // a command's NAMES ("*": no channel): these replies are shown, a join's aren't
+    std::map<std::string, std::pair<std::string, std::vector<std::string>>> names_got;  // theirs so far: channel -> (as sent, "@nick"...)
     std::map<std::string, bool> online;    // /notify (MONITOR or ISON): irc_lower(nick) -> online
     std::map<std::string, std::string> bnc_watch;  // the BNC clients' MONITOR lists, merged (bnc.cpp): lowered -> nick
     time_t ison_at = 0;

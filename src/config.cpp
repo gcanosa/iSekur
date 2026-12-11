@@ -758,6 +758,20 @@ std::string clean_text(const std::string& s) {  // a control character would rea
     return out;
 }
 
+// one pass, left to right: a "$" in a value (a topic, say) stays text; a $word nobody gave stays as written
+std::string Theme::format(const char* key, const char* def, const std::map<std::string, std::string>& vars) const {
+    auto f = formats.find(key);
+    std::string in = f == formats.end() ? def : f->second, out;
+    for (size_t i = 0; i < in.size();) {
+        size_t e = i + 1;
+        while (in[i] == '$' && e < in.size() && isalpha((unsigned char)in[e])) e++;
+        auto v = in[i] == '$' ? vars.find(in.substr(i + 1, e - i - 1)) : vars.end();
+        if (v == vars.end()) out += in[i++];
+        else out += v->second, i = e;
+    }
+    return out;
+}
+
 Theme theme_from(const std::string& name, Ini ini) {
     Theme t;
     t.name = name;
@@ -767,6 +781,8 @@ Theme theme_from(const std::string& name, Ini ini) {
     if (t.nicks.empty()) t.nicks = {0xff5f5f, 0x5fff5f, 0xffff5f, 0x5f87ff, 0xff5fff, 0x5fffff};
     t.layout = ini["layout"];
     for (auto& [k, v] : t.layout) v = clean_text(v);  // drawn as text
+    t.formats = ini["formats"];
+    for (auto& [k, v] : t.formats) v = clean_text(v);
     t.self_nick = distinct_nick(t);
     apart_tabs(t);
     mirc_colors = t.lay("mirc_colors", "on") != "off";

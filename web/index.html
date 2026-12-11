@@ -589,12 +589,19 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 .l { display: grid; grid-template-columns: auto var(--nw, 13ch) 1fr; gap: 0 10px; padding: 1px 14px; }
 .l.art { line-height: 1; padding-block: 0; }
 /* box drawing lines up only in a monospaced font: a theme's sans-serif one (lounge) would break the banner's letters */
-.l.art .tx, #abanner { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }  /* ponytail: one fixed stack, not the theme's even when it is monospaced (mirc's Fixedsys) */  /* the banner's block letters (██╗): rows touch, as in the terminal, instead of one gap of line spacing between them */
+.l.art .tx, .l.names .tx, #abanner { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }  /* ponytail: one fixed stack, not the theme's even when it is monospaced (mirc's Fixedsys) */  /* the banner's block letters (██╗): rows touch, as in the terminal, instead of one gap of line spacing between them */
 .l:hover { background: #ffffff06; }
 .l .ts { color: var(--timestamp-fg, var(--muted)); }
 .l .nk { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-right: 1px solid var(--separator-fg, var(--line)); padding-right: 10px; }
 .l .tx { white-space: pre-wrap; }
+.l .mk { color: var(--event_marker-fg, inherit); }
+.l .mkm { color: var(--event_marker_mid-fg, var(--event_marker-fg, inherit)); }
+.l .nc { display: inline-block; white-space: pre; }
+.l .nc .nb { color: var(--timestamp-fg, var(--muted)); }
+.l .nc .nn { color: var(--nicklist-fg, var(--fg)); }
+.l .nc .op { color: var(--nicklist_op-fg, #ff9e64); }
+.l .nc .voice { color: var(--nicklist_voice-fg, #9ece6a); }
 .l { position: relative; }
 .l > .e2e { position: absolute; top: 2px; right: 1px; font-size: 10px; cursor: default; }
 .tsright .l > .e2e { right: auto; left: 1px; }
@@ -864,6 +871,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   .l { display: block; padding: 2px 10px; }
   .l .ts { display: none; }
   .l .nk { display: inline; border: 0; padding: 0 6px 0 0; font-weight: 700; }
+  .l.names .nk { padding: 0; }  /* /names' grid has no marker: no gap before its first cell */
   .l.hl .nk { padding: 0 4px; margin-right: 6px; border-radius: 4px; }
 }
 
@@ -1340,6 +1348,15 @@ const MARK = {join: "-->", part: "<--", quit: "<--", error: "!!", info: "--", ni
 // a line made only of block and box-drawing characters (the startup banner's letters): its rows must touch, so no line spacing
 const isArt = x => { const p = (x || "").replace(/\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?)?|[\x02\x0f\x16\x1d\x1f]/g, ""); return /^[\s\u2500-\u259f]+$/.test(p) && /[\u2550-\u256c\u2580-\u259f]{4}/.test(p); };
 const topTab = b => b.name === "*channels" || b.name === "*guide";  // read from the top, in the whole width
+// /names: one box per "[@nick   ]" cell, so a line never breaks inside one; colors as tui.cpp's
+function namesGrid(tx, x) {
+  x.split(" ").forEach((cell, i) => {
+    const c = [...cell], box = el("span", "nc");
+    box.append(el("span", "nb", c[0]), el("span", c[1] === "+" ? "voice" : "op", c[1]), el("span", "nn", c.slice(2, -1).join("")), el("span", "nb", c[c.length - 1]));
+    if (i) tx.append(" ");
+    tx.append(box);
+  });
+}
 function lineEl(b, l) {
   const d = document.createElement("div");
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
@@ -1362,8 +1379,13 @@ function lineEl(b, l) {
     mirc(tx, l.x); tx.src_ = l.x;
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
-  else { nk.textContent = MARK[l.k] || "--"; mirc(tx, l.x); }
-  if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) nk.textContent = l.k === "info" && b.home ? "" : theme.lay.event_marker;
+  else { nk.textContent = MARK[l.k] || "--"; l.bk === "n" ? namesGrid(tx, l.x) : mirc(tx, l.x); }
+  if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
+    const m = [...(l.k === "info" && b.home ? "" : theme.lay.event_marker)];
+    nk.textContent = "";
+    if (m.length) nk.append(el("span", "mk", m[0]), el("span", "mkm", m.slice(1, -1).join("")), el("span", "mk", m.length > 1 ? m[m.length - 1] : ""));
+  }
+  if (l.bk === "n") nk.textContent = "", d.classList.add("names");
   nk.title = l.n;
   if (b.name === "*channels") {  // the /list table: hints, and the header gets a hand on its column names
     if (/^\s+#\s+Channel/.test(tx.textContent)) d.classList.add("hdr"), d.title = "Click Channel or Users to sort";
@@ -1390,7 +1412,7 @@ function lineEl(b, l) {
 const FOLD_W = [["joined"], ["left"], ["renamed"], ["host/name changed", "hosts/names changed"], ["mode set", "modes set"], ["kicked"], ["topic changed", "topics changed"]];
 const fw = (k, n) => FOLD_W[k][n === 1 ? 0 : FOLD_W[k].length - 1];
 const foldKind = l => l.s ? -1 : l.k === "join" ? 0 : l.k === "quit" ? 1 : l.k === "part" ? (l.x.includes(" was kicked by ") ? 5 : 1) : l.k === "nick" ? 2 : l.k === "host" ? 3
-  : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!l.x.startsWith("Topic: ") && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;
+  : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!/^Topic(: | \()/.test(l.x) && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;
 function addLine(parent, b, l) {
   const p = dayMark(parent, l), d = lineEl(b, l);
   if (p && p.de_ > l.de) d.de_ = p.de_, d.dy_ = p.dy_;  // stamped before the lines above it: it stays in their day

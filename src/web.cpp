@@ -1051,7 +1051,7 @@ static std::string line_json(const Line& l, const std::string& fmt) {
     Day d = day_of(l.ts);  // dy, de: the day separator's name and midnight, by iSekur's clock like tf
     return "{\"ts\":" + std::to_string((long long)l.ts) + ",\"tf\":" + json_str(fmt_time(l.ts, fmt)) + ",\"dy\":" + json_str(d.name) + ",\"de\":" + std::to_string((long long)d.end) + ",\"k\":\"" + KIND[(int)l.kind] +
            "\",\"n\":" + json_str(l.nick) + ",\"x\":" + json_str(l.text) +
-           ",\"s\":" + (l.self ? "1" : "0") + ",\"h\":" + (l.hilight ? "1" : "0") + (l.typed_at ? ",\"ty\":1" : "") + (l.to_me ? ",\"pm\":1" : "") + (l.e2e ? ",\"e\":1" : "") + (l.fx_at ? ",\"fx\":1" : "") + (l.idle ? ",\"i\":1" : "") + (l.badge.empty() ? "" : ",\"bd\":" + json_str(l.badge) + ",\"bk\":\"" + std::string(1, l.badge_kind) + "\"") +
+           ",\"s\":" + (l.self ? "1" : "0") + ",\"h\":" + (l.hilight ? "1" : "0") + (l.typed_at ? ",\"ty\":1" : "") + (l.to_me ? ",\"pm\":1" : "") + (l.e2e ? ",\"e\":1" : "") + (l.fx_at ? ",\"fx\":1" : "") + (l.idle ? ",\"i\":1" : "") + (l.badge.empty() ? "" : ",\"bd\":" + json_str(l.badge)) + (l.badge_kind ? ",\"bk\":\"" + std::string(1, l.badge_kind) + "\"" : "") +
            (l.color >= 0 ? ",\"c\":\"" + rgb_hex(l.color) + "\"" : "") + (l.id ? ",\"id\":" + std::to_string(l.id) : "") +
            (l.embeds.empty() ? "" : ",\"em\":[" + l.embeds + "]") + "}";
 }

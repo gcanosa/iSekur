@@ -566,8 +566,10 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     default: marker = "--", ms = body = T.get("info"); break;
     }
     if (l.badge_kind == 'f') body = fold_style(T);  // eventshidemgr's row: the theme's accent, apart from the chat
+    bool themed_marker = false;
     if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION)  // mirc: "*"; /me keeps its *
-        marker = l.kind == LK::INFO && !b->srv ? "" : em;  // home tab's banner and welcome: bare
+        marker = l.kind == LK::INFO && !b->srv ? "" : em, themed_marker = true;  // home tab's banner and welcome: bare
+    if (l.badge_kind == 'n') marker.clear();  // /names' grid goes under its count
     // the 🔒 (drawn, not in the text: a typed one can't pass for it) in a column of its own, opposite the time: at the
     // right edge, or with timestamp_align = right at the left, in front of the nick column (a long nick gives it 2 cells)
     Row lock;
@@ -577,6 +579,10 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     Row nick;
     if (!table) {
     cells(nick, marker, ms, false);
+    // [colors] event_marker: its first and last character; event_marker_mid: what's between (bitchx: dim dots, cyan phi)
+    if (themed_marker && T.el.count("event_marker"))
+        for (size_t k = 0; k < nick.size(); k++)
+            nick[k].st = k == 0 || k + 1 == nick.size() ? T.get("event_marker") : sty(T, "event_marker_mid", "event_marker");
     // [colors] nick_bracket(_self): the <> of nick_brackets in a color of their own
     if (l.kind == LK::MSG && T.lay("nick_brackets", "").size() == 2 && nick.size() > 1) {
         const char* k = l.self && T.el.count("nick_bracket_self") ? "nick_bracket_self" : "nick_bracket";
@@ -608,6 +614,15 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     size_t fx0 = body_cells.size();
     cells(body_cells, txt, body);
     linkify(body_cells, T);
+    if (l.badge_kind == 'n') {  // /names: dim brackets, the rank mark and the nick as the nick list colors them
+        for (size_t k = fx0, at = 0; k < body_cells.size(); k++) {
+            Cell& ce = body_cells[k];
+            if (ce.cp == ' ') { at = 0; continue; }
+            bool edge = at++ == 0 || k + 1 == body_cells.size() || body_cells[k + 1].cp == ' ';
+            Style st = edge ? T.get("timestamp") : at != 2 ? T.get("nicklist") : sty(T, ce.cp == '+' ? "nicklist_voice" : "nicklist_op", "nicklist");
+            ce.st.fg = st.fg, ce.st.attr = st.attr;
+        }
+    }
     if (l.fx_at && !full) {  // e2e_effect: noise over the text's one-column glyphs; spaces and widths stay, so the wrap holds still
         long long now = now_ms();
         size_t n = body_cells.size() - fx0;
@@ -630,12 +645,13 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
             if (body_cells[j].cp == ' ') last_space = j;
             w += body_cells[j++].w;
         }
-        if (j < body_cells.size() && last_space != std::string::npos && last_space > i) j = last_space + 1;
+        bool edge = l.badge_kind == 'n' && j < body_cells.size() && body_cells[j].cp == ' ';  // /names: a cell ending at the edge stays, or the columns break
+        if (!edge && j < body_cells.size() && last_space != std::string::npos && last_space > i) j = last_space + 1;
         cur.insert(cur.end(), body_cells.begin() + (long)i, body_cells.begin() + (long)j);
         if (info) info->bw.push_back(width(cur) - indent);
         rows.push_back(cur);
         cur.assign((size_t)indent, Cell{' ', T.get("default"), 1});
-        i = j;
+        i = j + edge;
     }
     if (rows.empty()) rows.push_back(cur);
     if (info) {
