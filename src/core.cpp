@@ -1731,7 +1731,8 @@ void Core::load_history(Buffer* b) {
         auto& h = it->second;
         add_restored(b, h, h.size() > (size_t)n ? h.size() - n : 0);
         hist_cache.erase(it);  // the tab has them now; save_history writes them back from it
-        Line sep{time(nullptr), LK::INFO, "", "--- end of last session ---"};
+        if (b->lines.empty()) return;
+        Line sep{b->lines.back().ts, LK::INFO, "", "--- end of last session ---"};  // of that day, not today's
         sep.nolog = true;  // not saved again: one separator, not one per restart
         b->lines.push_back(sep), b->added++;
         return;
@@ -1768,7 +1769,7 @@ void Core::load_history(Buffer* b) {
     if (hist.size() > (size_t)n) hist.erase(hist.begin(), hist.end() - n);
     if (hist.empty()) return;
     add_restored(b, hist);
-    b->lines.push_back(Line{time(nullptr), LK::INFO, "", "--- end of log history ---"}), b->added++;
+    b->lines.push_back(Line{hist.back().ts, LK::INFO, "", "--- end of log history ---"}), b->added++;
 }
 
 void Core::print(Buffer* b, LK k, const std::string& text) {

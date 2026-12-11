@@ -238,6 +238,7 @@ struct Buffer {
     int scroll = 0;                          // rows scrolled back (tui)
     int scroll_new = 0;                      // lines added while scrolled back: the tui adds their rows to scroll
     bool joined = false;
+    long long join_line = -1, replay_from = 0;  // line numbers (see added): "You have joined", and where the replay after it starts
     bool quiet = false;                      // /quiet: hide joins, parts, quits, nick changes
     bool smart = false;                      // /quiet smart: hide those of people who haven't spoken in SMART_SECS (Line::idle); quiet wins
     std::map<std::string, time_t> spoke;     // smart: irc_lower(nick) -> when they last said something here

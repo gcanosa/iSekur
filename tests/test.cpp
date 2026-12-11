@@ -1298,6 +1298,11 @@ int main() {
         feed(":srv BATCH -h1");
         assert(std::any_of(core.find(ts, "#bg")->lines.begin(), core.find(ts, "#bg")->lines.end(), [](const Line& l) { return l.text == "old"; }));
         assert(core.find(ts, "#bg")->activity == 0 && core.find(ts, "#bg")->unread == 0);
+        {  // and it goes above "You have joined", though it arrived after
+            auto& ls = core.find(ts, "#bg")->lines;
+            auto at = [&](const std::string& t) { return std::find_if(ls.begin(), ls.end(), [&](const Line& l) { return l.text == t; }) - ls.begin(); };
+            assert(at("old") < at("You have joined #bg") && at("You have joined #bg") < (long)ls.size());
+        }
         feed(":bob!u@h PRIVMSG #bg :hi");  // a message still lights the tab
         assert(core.find(ts, "#bg")->activity == 2);
         {  // draft/event-playback: replayed events are lines and nothing more
@@ -4178,7 +4183,11 @@ int main() {
         zf("@batch=b1;time=1970-01-01T00:16:50.000Z :bob!u@h PRIVMSG #c :me2: missed");  // new, no ring
         zf("@batch=b1;time=1970-01-01T00:16:51.000Z :bob!u@h PRIVMSG me2 :\x01VERSION\x01");
         zf(":irc.znc.in BATCH -b1");
-        assert(zb->lines.back().text == "me2: missed" && !zb->lines.back().hilight && zs().empty());  // old CTCP: no reply
+        {  // what was missed goes above the join it followed; old CTCP: no reply
+            auto at = [&](const std::string& t) { return std::find_if(zb->lines.begin(), zb->lines.end(), [&](const Line& l) { return l.text == t; }); };
+            assert(at("old") < at("me2: missed") && at("me2: missed") < at("You have joined #c") && at("You have joined #c") != zb->lines.end());
+            assert(!at("me2: missed")->hilight && zs().empty());
+        }
         assert(std::count_if(zb->lines.begin(), zb->lines.end(), [](const Line& l) { return l.text == "old"; }) == 1);
         zf(":me2!u@h PRIVMSG bob :from my phone");  // self-message: goes to bob's tab, as ours
         Buffer* bob = core.find(z, "bob");

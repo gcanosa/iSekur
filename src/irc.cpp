@@ -1129,6 +1129,7 @@ void Core::handle(Server* s, const Msg& m) {
             b->sync_until = time(nullptr) + 60;  // until 30s after the MODE reply; 60s if it never comes (Twitch)
             catch_up(s, b, ch);
             quiet_add = true, line(b, LK::JOIN, m.nick, "You have joined " + ch, true), quiet_add = false;
+            b->join_line = b->added - 1;
             if (!s->twitch()) s->send("MODE " + ch, true), s->who_auto.insert(s->lower(ch));  // Twitch: 421 unknown command
             if (fresh) select(b);  // the webchat follows too
             plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", true}});
@@ -1305,12 +1306,23 @@ void Core::handle(Server* s, const Msg& m) {
         const std::string& ref = m.p(0);
         if (ref.size() < 2) return;
         std::string id = ref.substr(1);
-        if (ref[0] == '+' && (m.p(1).find("chathistory") != std::string::npos || m.p(1) == "znc.in/playback"))
+        if (ref[0] == '+' && (m.p(1).find("chathistory") != std::string::npos || m.p(1) == "znc.in/playback")) {
             s->hist_batches[id] = m.p(2);
-        else if (ref[0] == '+' && m.p(1) == "draft/multiline" && m.params.size() > 2)
+            if (Buffer* b = find(s, m.p(2))) b->replay_from = b->added;
+        } else if (ref[0] == '+' && m.p(1) == "draft/multiline" && m.params.size() > 2)
             s->multi[id] = Server::Multi{m, "PRIVMSG", {}};
         else if (ref[0] == '-') {
             bouncer_report(s);  // the end of soju's network list
+            // what a join's replay brought was said before it: above "You have joined", where it happened
+            if (auto h = s->hist_batches.find(id); h != s->hist_batches.end())
+                if (Buffer* b = find(s, h->second); b && b->join_line >= 0) {
+                    long long n = (long long)b->lines.size(), j = b->join_line - (b->added - n), from = b->replay_from - (b->added - n);
+                    if (j >= 0 && from > j && from < n) {
+                        std::rotate(b->lines.begin() + j, b->lines.begin() + from, b->lines.end());
+                        notify(Ev::CLEAR, b), dirty = true;  // the webchat takes the tab's lines again
+                    }
+                    b->join_line = -1;  // only the replay that follows the join
+                }
             s->hist_batches.erase(id), s->batch_labels.erase(id);
             auto mu = s->multi.find(id);
             if (mu == s->multi.end()) return;

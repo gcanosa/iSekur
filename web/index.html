@@ -1391,23 +1391,24 @@ const FOLD_W = [["joined"], ["left"], ["renamed"], ["host/name changed", "hosts/
 const fw = (k, n) => FOLD_W[k][n === 1 ? 0 : FOLD_W[k].length - 1];
 const foldKind = l => l.s ? -1 : l.k === "join" ? 0 : l.k === "quit" ? 1 : l.k === "part" ? (l.x.includes(" was kicked by ") ? 5 : 1) : l.k === "nick" ? 2 : l.k === "host" ? 3
   : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!l.x.startsWith("Topic: ") && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;
-function addLine(parent, b, l) { dayMark(parent, l); const d = lineEl(b, l); parent.append(d); foldAdd(d, b, l); return d; }
+function addLine(parent, b, l) {
+  const p = dayMark(parent, l), d = lineEl(b, l);
+  if (p && p.de_ > l.de) d.de_ = p.de_, d.dy_ = p.dy_;  // stamped before the lines above it: it stays in their day
+  parent.append(d); foldAdd(d, b, l); return d;
+}
 // at each midnight "end of Thu 10 Dec" under the day's last line and "start of Fri 11 Dec" over what comes next, as the terminal draws them.
-// l goes into box next; none: only the clock moved. A "start of" mark counts as its day's (de_, dy_). Lines only this page shows have no day
+// l goes into box next; none: only the clock moved. A "start of" mark counts as its day's (de_, dy_). Lines only this page shows have no day.
+// The day only moves forward (see addLine). Returns what was last in the box with a day
 function dayMark(box, l) {
   let p = box.lastElementChild;
   while (p && !p.dy_) p = p.previousElementSibling;
   const next = l ? l : p && Date.now() / 1000 >= p.de_ ? today(p.de_) : null;
-  if (!next || !next.dy || p && p.dy_ === next.dy) return;
+  if (!next || !next.dy || p && next.de <= p.de_) return p;
   const start = () => box.append(Object.assign(el("div", "daymark", "start of " + next.dy), {de_: next.de, dy_: next.dy}));
-  if (!p) { if (Date.now() / 1000 >= next.de) start(); return; }  // the first line is of an earlier day
-  if (p.classList.contains("daymark")) {
-    if (next.de > p.de_) p.textContent = "start of " + next.dy, p.de_ = next.de, p.dy_ = next.dy;  // nobody spoke that day
-    else p.previousElementSibling?.classList.contains("daymark") && p.previousElementSibling.remove(), p.remove();  // said before midnight, arriving after
-    return;
-  }
-  if (next.de > p.de_) box.append(el("div", "daymark", "end of " + p.dy_));
-  start();
+  if (!p) { if (Date.now() / 1000 >= next.de) start(); return p; }  // the first line is of an earlier day
+  if (p.classList.contains("daymark")) p.textContent = "start of " + next.dy, p.de_ = next.de, p.dy_ = next.dy;  // nobody spoke that day
+  else box.append(el("div", "daymark", "end of " + p.dy_)), start();
+  return p;
 }
 function today(de) {  // iSekur's today from one of its midnights: its time zone, not this browser's
   de += (Math.floor((Date.now() / 1000 - de) / 86400) + 1) * 86400;
