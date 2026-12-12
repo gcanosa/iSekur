@@ -4403,8 +4403,22 @@ int main() {
         // +typing in, ended by their message
         vf("@+typing=active :carol!c@h TAGMSG #v3");
         assert(vb->typing.count("carol"));
-        vf(":carol!c@h PRIVMSG #v3 :done typing");
-        assert(!vb->typing.count("carol"));
+        {   // ...and the webchat hears it, though nothing else of the tab on screen changed
+            auto was = core.listener;
+            auto* act = core.active;
+            int told = 0;
+            core.active = vb;
+            core.listener = [&](Ev e, Buffer* b, const Line*) { told += e == Ev::BUFFER && b == vb && b->typing.empty(); };
+            vf(":carol!c@h PRIVMSG #v3 :done typing");
+            assert(!vb->typing.count("carol") && told == 1);
+            core.listener = was, core.active = act;
+        }
+        vf("@+typing=active :carol!c@h TAGMSG #v3");
+        vf(":carol!c@h NICK carol2");  // nobody is typing under a nick that's gone
+        assert(vb->typing.empty());
+        vf("@+typing=active :carol2!c@h TAGMSG #v3");
+        vf(":carol2!c@h NICK carol");
+        assert(vb->typing.empty());
         // msgid, replies (one to us hilights), reactions
         vf("@msgid=m1 :me!u@h PRIVMSG #v3 :my words here");
         assert(vb->lines.back().msgid == "m1" && vb->lines.back().self);

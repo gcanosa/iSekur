@@ -392,6 +392,8 @@ void Core::disconnect(Server* s, const std::string& why) {
     if (s->state == SS::CONNECTED) s->hist_since = s->last_rx;
     s->state = SS::DISCONNECTED;
     for (auto& b : bufs)
+        if (b->srv == s && !b->typing.empty()) b->typing.clear(), notify(Ev::BUFFER, b.get());  // tick() only expires it while connected
+    for (auto& b : bufs)
         if (b->srv == s && b->type == BT::CHANNEL) {
             b->joined = false;
             b->nicks.clear();
@@ -1194,7 +1196,7 @@ void Core::handle(Server* s, const Msg& m) {
         Buffer* b = find(s, m.p(0));
         if (!b) return;
         std::string who = kick ? m.p(1) : m.nick, why = m.p(kick ? 2 : 1);
-        b->nicks.erase(s->lower(who));
+        b->nicks.erase(s->lower(who)), b->typing.erase(s->lower(who));
         if (is_me(who)) b->joined = false, b->nicks.clear();
         line(b, LK::PART, who, event_text(m, b->name, false), is_me(who));
         notify(Ev::BUFFER, b);
@@ -1215,6 +1217,7 @@ void Core::handle(Server* s, const Msg& m) {
             bool in = b->nicks.erase(s->lower(m.nick)) ||
                       (b->type == BT::QUERY && s->lower(b->name) == s->lower(m.nick));
             if (!in) continue;
+            b->typing.erase(s->lower(m.nick));
             if (b->type == BT::QUERY && !on_notify(s, m.nick)) s->online[s->lower(m.nick)] = false;  // its "has quit" says it: no "is offline" after
             line(b, LK::QUIT, m.nick, event_text(m, b->name, false));
             notify(Ev::BUFFER, b);
@@ -1240,6 +1243,7 @@ void Core::handle(Server* s, const Msg& m) {
             auto it = b->nicks.find(s->lower(m.nick));
             bool query = b->type == BT::QUERY && s->lower(b->name) == s->lower(m.nick);
             if (it == b->nicks.end() && !query && !(me && b->type == BT::STATUS)) continue;
+            b->typing.erase(s->lower(m.nick));  // the next "active" comes under the new nick
             if (it != b->nicks.end()) {
                 NickEntry e = it->second;
                 e.nick = nn;
@@ -1710,7 +1714,7 @@ void Core::handle(Server* s, const Msg& m) {
                 if (it->ts == ts && it->nick == who && mirc_strip(it->text) == plain) return;
             hl = false;  // old news: no alerts, no copies to window 1
         }
-        b->typing.erase(s->lower(who));  // a message ends their typing
+        if (b->typing.erase(s->lower(who))) notify(Ev::BUFFER, b);  // a message ends their typing; the webchat only knows if told
         // a handler that returns true hides the line (ponytail: own lines only reach plugins with echo-message)
         unsigned long long lid = replay ? 0 : ++line_seq;  // e.id: what isekur.embed points at
         if (!replay && plugin_emit("message", s, b->name, {{"nick", who}, {"text", text}, {"self", self}, {"hilight", hl},

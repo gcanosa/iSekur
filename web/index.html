@@ -1951,6 +1951,7 @@ function select(id, follow) {
   if (active !== id && !follow) send({t: "focus", buf: id, pick: "1"});  // the session's focus follows: its tab gets no activity, so it must be the one you look at
   if (id === split && id !== active) { split = active; $("#app").classList.toggle("flip"); }  // the other pane's tab: focus moves there
   if (active !== id) {  // each tab keeps its own unsent line
+    if (typedText) send({t: "typing", buf: active, text: ""}), typedText = false;  // the tab left behind is told "done", like the terminal
     if (line.value) drafts.set(active, line.value); else drafts.delete(active);
     line.value = drafts.get(id) || ""; drafts.delete(id);
     hists.set(active, hist); hist = hists.get(id) || []; hpos = hist.length; renderSugg();
