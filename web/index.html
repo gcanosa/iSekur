@@ -70,7 +70,7 @@ button, input { font: inherit; color: inherit; }
 #side.tree .tab.child::after { top: 50%; width: 14px; border-top-width: 1px; }
 #side .tab .fold { color: var(--muted); padding: 0 4px; }
 #side .tab .fold:hover { color: var(--fg); }
-#side .tab.active .fold { color: inherit; opacity: .7; }
+#side .tab.active .fold, #side .tab.active .n { color: inherit; opacity: .7; }  /* the muted color is made for the list's background, not the active tab's */
 #side .tab.srv .x { display: none; }  /* its × only on hover: the name gets the room */
 @media (hover: hover) { #side .tab.srv:hover .x { display: inline; } }  /* only with a real hover: on iOS a tap on an element whose :hover shows something is taken as the hover, no click */
 #side .tab .more, #side .tab .fold { margin-left: auto; }
@@ -153,6 +153,10 @@ dialog { background: var(--dlg-bg, var(--menu-bg, var(--panel))); color: var(--f
   --muted: var(--dlg-dim, #8a8ea8); --tab_active-bg: var(--dlg-sel-bg, #ffffff14); --tab_active-fg: var(--dlg-sel-fg, #d6d8e6);
   --menu_sel-bg: var(--dlg-sel-bg, #ffffff14); --menu_sel-fg: var(--dlg-sel-fg, #d6d8e6); border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(var(--vvh, 100dvh) - 48px); }
 /* modal: centered in what the keyboard leaves visible (--vvt/--vvb, fitView), not on the whole screen under it */
+/* a text size over 14px (the theme's font_size, /set web_font_size): the windows' fixed 11-15px labels grow with it. --fsize back to
+   14px in there: what is sized by it is multiplied by --z too */
+body { --dz: calc(var(--z, 1) * var(--tz, 1)); }
+html.bigfs :is(dialog, #lock) { --z: var(--dz); --fsize: 14px; }
 dialog:modal { inset: var(--vvt, 0px) 0 var(--vvb, 0px); }
 dialog::backdrop { background: #0009; }
 dialog form { display: grid; gap: 10px; padding: 18px 20px; }
@@ -240,7 +244,8 @@ dialog .btns .left { margin-right: auto; }
 .win-95 #aupd:active { border-color: #808080 #fff #fff #808080; }
 #abox a { color: var(--accent2); }
 #abanner { position: relative; display: inline-block; white-space: pre; line-height: 1; margin-bottom: 6px; overflow: hidden; }
-#atext { white-space: pre-wrap; }
+#atext { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) { #abanner { font-size: min(1em, calc((100vw - 76px) / 28)); } }  /* its 46 columns in a phone's window */
 /* the terminal's light sweep: a slanted white band crossing the banner every 3.5s */
 #abanner::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 18%; pointer-events: none;
   background: linear-gradient(90deg, transparent, #ffffffb0, transparent); transform: skewX(-25deg) translateX(-200%);
@@ -332,7 +337,7 @@ dialog .btns .left { margin-right: auto; }
 #plugcfg .rows :is(input, select) { width: 100%; box-sizing: border-box; }
 #plugcfg .rows .ctl { display: grid; gap: 2px; }
 #plugcfg .rows .ctl small { color: var(--muted); font-size: calc(11.5px * var(--z, 1)); }
-#plugcfg select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); }  /* like the settings window's */
+#plugcfg select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: calc(13px * var(--z, 1)); }  /* like the settings window's */
 #plugcfg .top select { min-width: 160px; }
 #plugcfg .ctl .btns { justify-content: flex-start; }  /* a token's Clear, as the dialogs' buttons look */
 #plugmsg.err { color: var(--err, #e5534b); }
@@ -385,6 +390,7 @@ dialog .btns .left { margin-right: auto; }
 #logtree .t.on { background: var(--menu_sel-bg); color: var(--menu_sel-fg); }
 #logtree .t .n { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 #logtree .t small { color: var(--muted); font-size: calc(11.5px * var(--z, 1)); }
+#logtree .t.on small { color: inherit; opacity: .8; }
 #logtree .t.l0 .n { font-weight: 700; } #logtree .t.l1 { padding-left: 18px; } #logtree .t.l2 { padding-left: 38px; font-variant-numeric: tabular-nums; }
 #logtree .t.open .n::before { content: "● "; color: var(--accent); }
 /* a row's download (a day) and delete: on the picked row, and under the pointer where there is one (a phone: tap the row first) */
@@ -399,7 +405,7 @@ dialog .btns .left { margin-right: auto; }
 #loghead { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: calc(13px * var(--z, 1)); flex-wrap: wrap; }
 #loghead b { font-weight: 700; } #loghead small { color: var(--muted); flex: 1; }
 #loghead button { padding: 3px 9px; font-size: calc(12px * var(--z, 1)); }
-#loglines { overflow-y: auto; padding: 4px 0; overflow-wrap: anywhere; font-family: var(--mono, monospace); font-size: calc(var(--fs, 14px) * var(--z, 1)); }
+#loglines { overflow-y: auto; padding: 4px 0; overflow-wrap: anywhere; font-family: var(--mono, monospace); font-size: calc(var(--fsize, 14px) * var(--z, 1)); }
 #loglines .l { cursor: default; } #loglines.pick .l { cursor: pointer; }
 #loglines .l.at { background: var(--hilight_line-bg, #ff00aa18); box-shadow: inset 3px 0 var(--accent); }
 #loglines .day { display: flex; align-items: center; gap: 8px; margin: 8px 10px 2px; font-size: calc(11px * var(--z, 1)); letter-spacing: .08em; text-transform: uppercase;
@@ -492,6 +498,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 #setnav button:hover { background: #ffffff0a; }
 #setnav button.on { background: var(--tab_active-bg, #ffffff14); color: var(--tab_active-fg, var(--fg)); }
 #setnav button .c { color: var(--muted); font-size: calc(11px * var(--z, 1)); }
+#setnav button.on .c { color: inherit; opacity: .8; }
 #setnav button.uns .c::before { content: "● "; color: var(--accent); }
 #setnav button[disabled] { opacity: .35; cursor: default; }
 #setnav button.top { font-weight: 600; }
@@ -502,14 +509,19 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 #setlist .sec:first-child { padding-top: 0; }
 #setlist .none { grid-column: 1 / -1; color: var(--muted); padding: 12px 0; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  #setbody { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: min(65vh, calc(var(--vvh, 100dvh) - 250px)); min-height: 110px; }  /* the rest of the dialog stays on a phone on its side */
+  #dset form { grid-template-columns: minmax(0, 1fr); }  /* five buttons wider than the phone pushed the window's content past its edge: two rows */
+  #dset .btns { flex-wrap: wrap; }
+  #setlist { grid-template-columns: minmax(0, auto) minmax(150px, 1fr); }
+  #setbody #setlist select { min-width: 0; max-width: 100%; }  /* #setbody: over the desktop rules further down */
+  #setbody #setlist .sw { gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+  #setbody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; height: min(60vh, calc(var(--vvh, 100dvh) - 320px)); min-height: 110px; }  /* the rest of the dialog stays on a phone on its side */
   #setnav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 6px; }
   #setnav button { flex: none; }
 }
 #setlist .k { font-size: calc(13px * var(--z, 1)); overflow-wrap: anywhere; }
 #setlist .k.uns::after { content: " ●"; color: var(--accent); }
 #setlist input.chg { border-color: var(--accent2); }
-#setlist select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); justify-self: start; min-width: 160px; }
+#setlist select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: calc(13px * var(--z, 1)); justify-self: start; min-width: 160px; }
 /* on/off: a switch */
 #setlist .sw { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--fg); font-size: calc(13px * var(--z, 1)); padding: 4px 0; }  /* relative: the hidden checkbox stays in it, or focusing it scrolls the whole dialog */
 #setlist .sw input { position: absolute; opacity: 0; pointer-events: none; }
@@ -591,7 +603,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 /* box drawing lines up only in a monospaced font: a theme's sans-serif one (lounge) would break the banner's letters */
 .l.art .tx, .l.names .tx, #abanner { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }  /* ponytail: one fixed stack, not the theme's even when it is monospaced (mirc's Fixedsys) */  /* the banner's block letters (██╗): rows touch, as in the terminal, instead of one gap of line spacing between them */
 .l:hover { background: #ffffff06; }
-.l .ts { color: var(--timestamp-fg, var(--muted)); }
+.l .ts { color: var(--timestamp-fg, var(--muted)); font-variant-numeric: tabular-nums; }  /* a sans font (lounge): 19:11 as wide as 19:09, or the columns move from line to line */
 .l .nk { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-right: 1px solid var(--separator-fg, var(--line)); padding-right: 10px; }
 .l .tx { white-space: pre-wrap; }
@@ -694,12 +706,14 @@ video.md { width: min(320px, 100%); max-height: 260px; } video.lg { width: min(4
 .l .badge { background: var(--note-bg, var(--hilight-bg, var(--hl-bg))); color: var(--note-fg, var(--hilight-fg, #fff)); font-weight: 700; padding: 0 6px; border-radius: 4px; }
 .l .badge.p { background: var(--plugin-bg, var(--accent)); color: var(--plugin-fg, #000); }
 .k-notice .nk { color: var(--notice-fg, var(--notice)); }
-.k-action .tx, .k-action .nk { color: var(--action-fg, var(--action)); font-style: italic; }
+.k-action .tx, .k-action .nk { color: var(--action-fg, var(--action)); font-style: var(--action-it, italic); }  /* not for a theme that has it upright (bitchx, mirc) */
 .l .self { color: var(--msg_self-fg, var(--accent2)); }
-.tx a { color: var(--accent2); }
+.tx a { color: var(--link, var(--accent2)); }  /* the theme's link color, as the terminal's (link_style), made to read on the row it's on */
+.l.hl .tx a { color: var(--link-hl, var(--link, var(--accent2))); }
+#topic .t a { color: var(--link-topic, inherit); }
 a.chan { cursor: context-menu; text-decoration: underline; }
 .who { cursor: context-menu; } .who:hover { text-decoration: underline; }
-#nicks, #nicks2 { grid-area: nicks; width: 190px; background: var(--nicklist-bg, var(--panel)); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 0; }
+#nicks, #nicks2 { grid-area: nicks; width: 190px; background: var(--nicklist-bg, var(--panel)); color: var(--nicklist-fg, var(--fg)); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 0; }
 :is(#nicks, #nicks2) .hd { color: var(--muted); padding: 2px 12px 6px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1)); }
 :is(#nicks, #nicks2) .hd :is(button, input) { font: inherit; border: 1px solid transparent; border-radius: 6px; padding: 1px 0; }
 :is(#nicks, #nicks2) .hd button { flex: 1; min-width: 0; text-align: left; background: none; color: inherit; cursor: pointer; }  /* the glass at the right edge, where it is with the field open */
@@ -868,11 +882,13 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   #topic #menu { display: inline-flex; }
   #topic button { padding: 4px 10px; }  /* a finger, not a mouse */
   #prompt { max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  #status { font-size: calc(12px * var(--z, 1)); }  /* not grown with the theme's font: the activity would be cut off */
   .l { display: block; padding: 2px 10px; }
   .l .ts { display: none; }
   .l .nk { display: inline; border: 0; padding: 0 6px 0 0; font-weight: 700; }
   .l.names .nk { padding: 0; }  /* /names' grid has no marker: no gap before its first cell */
   .l.hl .nk { padding: 0 4px; margin-right: 6px; border-radius: 4px; }
+  .hlflat .l.hl .nk { padding: 0 6px 0 0; margin-right: 0; }  /* the nick has its row's background (bitchx, lounge): no chip to see, so no room for one */
 }
 
 /* window = win95 (mirc, mirc-dark): the dialogs and the lock window as Windows 95/98 ones. Gray face, raised frame,
@@ -1839,7 +1855,8 @@ function setSplit(id) {  // null: one pane again
 }
 function note(text, err, badge) {  // a line only this browser sees, like the terminal's own messages; badge: the INFO one of Core::info_note
   const b = bufs.get(active); if (!b) return;
-  $("#msgs").append(lineEl(b, {ts: Date.now() / 1000, k: err ? "error" : "info", n: "", x: text, s: 0, h: 0, ...(badge ? {bd: "INFO", bk: "i"} : {})}));
+  const w = /^(\W*)\d\d:\d\d(\W*)$/.exec([...$("#msgs").querySelectorAll(".l .ts")].pop()?.textContent || "");  // what the lines' times are wrapped in (bitchx: [19:10])
+  $("#msgs").append(lineEl(b, {ts: Date.now() / 1000, tf: w && w[1] + new Date().toTimeString().slice(0, 5) + w[2], k: err ? "error" : "info", n: "", x: text, s: 0, h: 0, ...(badge ? {bd: "INFO", bk: "i"} : {})}));
   $("#msgs").scrollTop = $("#msgs").scrollHeight;
 }
 // a theme's own font (mirc: Fixedsys) that this browser doesn't have: the page falls back to plain monospace, so say which one to get and how to install it, once
@@ -1861,7 +1878,8 @@ function fontCheck(list) {
   fontTold.add(named[0]);
   // fonts a theme names that aren't installed anywhere by default: the name to show and where to get it
   const known = {fixedsys: ["Fixedsys Excelsior", "Download FSEX302.ttf from github.com/kika/fixedsys/releases"],
-    vt323: ["VT323", "Download it from fonts.google.com/specimen/VT323 (free, Open Font License)"]}[named[0].toLowerCase().replace(/\s+/g, "")];
+    vt323: ["VT323", "Download it from fonts.google.com/specimen/VT323 (free, Open Font License)"],
+    px437ibmvga8x16: ["Px437 IBM VGA 8x16", "Download the font pack from int10h.org/oldschool-pc-fonts (free, CC BY-SA), take that font out of it"]}[named[0].toLowerCase().replace(/\s+/g, "")];
   const name = known ? known[0] : named[0], get = known ? known[1] : "Get it";
   const how = /Win/.test(navigator.platform) ? ", right-click it and choose Install, then close the browser completely (every window) and open it again."
     : /Mac/.test(navigator.platform) ? ", open it and click Install Font, then quit the browser completely (Cmd+Q) and open it again."
@@ -1993,6 +2011,11 @@ function applyTheme() {
   set("--muted", (el.timestamp || {}).fg);
   set("--accent", (el.input_prompt || {}).fg);
   set("--accent2", (el.msg_self || {}).fg);
+  // links: the theme's color (its own, or link_style's), readable on the chat, on a highlighted row and on the topic bar
+  const lk = rgb((el.link || {}).fg), hlbg = (el.hilight_line || {}).bg || d.bg, linkOn = bg => lk && rgb(bg) ? hexc(readOn([lk], rgb(bg))) : "";
+  set("--link", linkOn(d.bg)), set("--link-hl", linkOn(hlbg)), set("--link-topic", linkOn((el.topic || {}).bg || d.bg));
+  set("--action-it", el.action && !(el.action.a & 2) ? "normal" : "");  // 2: A_ITALIC
+  document.documentElement.classList.toggle("hlflat", !!(el.hilight && el.hilight.bg && el.hilight.bg === hlbg));
   const oa = onAccent((el.input_prompt || {}).fg, (el.msg_self || {}).fg);
   for (const k of ["--dlg-err", "--dlg-bg", "--dlg-dim", "--dlg-sel-fg", "--dlg-sel-bg", "--dlg-title", "--more-fg", "--sth-fg"]) r.removeProperty(k);  // measured on the theme's own
   const dc = dialogColors();
@@ -2042,6 +2065,8 @@ function applyTheme() {
   document.documentElement.classList.toggle("vt323", !uf && /^\s*["']?vt323/i.test(lay.font || ""));
   set("--frad", frad ? frad + "px" : ""); set("--fgap", fgap ? fgap + "px" : ""); set("--fshadow", fsh ? "0 0 25px rgb(0 0 0 / " + (lum > 140 ? 50 : 75) + "%)" : "");  // The Lounge's: 50% on a light chat, 75% on a dark one
   const fs = parseInt(theme.fsize); set("--fsize", fs >= 8 && fs <= 40 ? fs + "px" : "");
+  const big = fs > 14 && fs <= 40; set("--tz", big ? fs / 14 : ""); document.documentElement.classList.toggle("bigfs", big);
+  if (typeof pwFit === "function") pwFit();
   const tw = parseInt(theme.treew); set("--treew", tw >= 120 && tw <= 600 ? tw + "px" : "");  // /set web_tree_width
   $("#side").classList.toggle("tree", /^(on|true|yes)$/i.test(theme.tree || ""));  // /set web_tree_lines on
   const ah = /^(on|true|yes|1)$/i.test(theme.ah || "");  // /set web_tree_autohide on: folded, slides out at the left edge
