@@ -193,10 +193,15 @@ static const std::vector<CmdInfo> CMDS = {
      "Prints the newest message in this tab that hides text black on black (a /spoiler), or nick's newest, as a line only you see. "
      "It isn't written to the log.",
      {"/reveal", "/reveal alice"}},
-    {"sv", "Chat", "", "Show off your iSekur version",
-     "Sends \"* yournick is using iSekur <version> :: <OS> :: ... :: <website>\" as an action in the channel "
-     "or query, the same text a CTCP VERSION reply gives.",
-     {"/sv"}},
+    {"sv", "Chat", "[-yes]", "Show your iSekur version, or show it off",
+     "Prints the text a CTCP VERSION reply gives (iSekur <version> :: <OS> :: ... :: <website>) as a line only "
+     "you see. With -yes it is sent to the channel or query, as \"* yournick is using iSekur ...\".",
+     {"/sv", "/sv -yes"}},
+    {"tabstats", "Chat", "[-yes]", "Count your tabs and plugins",
+     "Prints a line such as \"iSekur Stats: 12 tabs: 8 channels, 2 servers, 1 query, 1 main; 3 plugins\" that only "
+     "you see; -yes sends it to the channel or query. \"special\" counts iSekur's own tabs (*raw, *channels ...). "
+     "/stats is IRC's own command and still goes to the server.",
+     {"/tabstats", "/tabstats -yes"}},
     {"notice", "Chat", "target text", "Send a notice",
      "Notices never trigger automatic replies, which is why bots use them.",
      {"/notice alice the build is green"}},

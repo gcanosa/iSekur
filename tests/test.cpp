@@ -3077,14 +3077,24 @@ int main() {
     }
     core.select(chb);
 
-    {  // /sv: the CTCP VERSION text as an action
+    {  // /sv and /tabstats: local, -yes sends
         int fl = ts->flood_ms;
         ts->flood_ms = 0, ts->sendq.clear(), sent();
-        core.exec(chb, "/sv");  // send version: the CTCP VERSION text as an action
+        core.exec(chb, "/sv");
+        assert(sent().empty() && chb->lines.back().text.rfind("iSekur " ISEKUR_VERSION, 0) == 0);
+        core.exec(chb, "/sv -yes");
         std::string sv = sent();
         assert(sv.rfind("PRIVMSG #c :\x01" "ACTION is using iSekur " ISEKUR_VERSION, 0) == 0 && sv.find("isekur-site") != std::string::npos);
-        core.exec(home, "/sv");
+        core.exec(home, "/sv -yes");
         assert(sent().empty() && home->lines.back().kind == LK::ERROR);
+        core.exec(chb, "/tabstats");
+        std::string st = chb->lines.back().text;
+        assert(sent().empty() && st.rfind("iSekur Stats: " + std::to_string(core.bufs.size()) + " tab", 0) == 0);
+        assert(st.find("channel") != std::string::npos && st.find("1 main") != std::string::npos && st.find("plugin") != std::string::npos);
+        core.exec(chb, "/tabstats -yes");
+        assert(sent().rfind("PRIVMSG #c :" + st, 0) == 0);
+        core.exec(chb, "/stats u");  // IRC's own, still the server's
+        assert(sent().rfind("STATS u", 0) == 0);
         ts->flood_ms = fl;
     }
     core.exec(home, "/detach");  // nothing attached (the webchat typed it)

@@ -3080,7 +3080,32 @@ void Core::exec(Buffer* b, const std::string& input) {
         print(b, LK::ERROR, argv.empty() ? "No spoiler in this tab" : "No spoiler from " + argv[0] + " in this tab");
         return;
     }
-    if (cmd == "sv") { say(b, "is using " + ctcp_version(), true); return; }  // send version: the CTCP VERSION text, for all to see
+    if (cmd == "sv") {  // the CTCP VERSION text: a line for you, -yes says it to the tab
+        if (!argv.empty() && argv[0] == "-yes") say(b, "is using " + ctcp_version(), true);
+        else info_note(b, ctcp_version());
+        return;
+    }
+    if (cmd == "tabstats") {  // not /stats: that is IRC's, and goes to the server
+        int chans = 0, srvs = 0, queries = 0, own = 0, main = 0;
+        for (auto& t : bufs) {
+            if (t->type == BT::CHANNEL) chans++;
+            else if (t->type == BT::STATUS) (t->srv ? srvs : main)++;
+            else (t->name[0] == '*' ? own : queries)++;  // *raw, *channels, *about...
+        }
+        auto count = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+        std::string text = "iSekur Stats: " + count(bufs.size(), "tab", "tabs");
+        const char* sep = ": ";
+        auto part = [&](int n, const char* one, const char* many) { if (n) text += sep + count(n, one, many), sep = ", "; };
+        part(chans, "channel", "channels");
+        part(srvs, "server", "servers");
+        part(queries, "query", "queries");
+        part(own, "special", "special");
+        part(main, "main", "main");
+        text += "; " + count(plugins.size(), "plugin", "plugins");
+        if (!argv.empty() && argv[0] == "-yes") say(b, text);
+        else info_note(b, text);
+        return;
+    }
     if (cmd == "autojoin" && !argv.empty() && argv[0] == "snap") {
         // autojoin = the open channel tabs (with their keys), every server or "here"; written now
         bool here = argv.size() > 1 && argv[1] == "here";
