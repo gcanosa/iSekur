@@ -2296,6 +2296,19 @@ int main() {
         ts->cfg.join_wait = false;
         feed(":srv 001 me :Welcome");
         assert(!ts->join_hold && sent().find("JOIN #K,#c,") != std::string::npos);
+        {  // an always-on session resumed: the server's JOIN came first, its 443 to our autojoin isn't shown
+            feed(":me!u@h JOIN #resumed");
+            Buffer* rb = core.find(ts, "#resumed");
+            size_t n = rb->lines.size();
+            feed(":srv 443 me #resumed :You're already on that channel");
+            assert(rb->lines.size() == n);
+            feed(":srv 443 me bob #resumed :is already on channel");  // an /invite's: shown, wherever it lands
+            assert(std::any_of(core.bufs.begin(), core.bufs.end(), [](auto& b) { return !b->lines.empty() && b->lines.back().text.find("is already on channel") != std::string::npos; }));
+            rb->sync_until = 0;  // long after the join: shown
+            feed(":srv 443 me #resumed :You're already on that channel");
+            assert(rb->lines.back().text == "You're already on that channel");
+            core.close(rb), sent();
+        }
         {  // many channels: comma-joined JOINs (one flood token each), keyed channels first so the keys line up
             auto aj = ts->cfg.autojoin;
             ts->cfg.autojoin = {"#a", "#k1 key1", "#b"};

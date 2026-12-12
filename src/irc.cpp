@@ -1845,6 +1845,10 @@ void Core::handle(Server* s, const Msg& m) {
     }
 
     if (ban_reply(s, m)) return;  // a /bans list coming in
+    // autojoin met the server's own JOINs (SekurIRCd: an always-on session resumed, NickServ AJOIN): we're in, nothing to
+    // say. Not the answer to a typed /join (labeled), nor the 443 of an /invite (it names the nick: 4 parameters)
+    if (cmd == "443" && m.params.size() == 3 && !label_id)
+        if (Buffer* jb = find(s, m.p(1)); jb && jb->joined && jb->sync_until > time(nullptr)) return;
     // generic numerics: route to a channel buffer if the reply names one
     if (cmd.size() == 3 && isdigit((unsigned char)cmd[0])) {
         Buffer* b = nullptr;
