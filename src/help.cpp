@@ -1105,6 +1105,7 @@ static const std::vector<GuidePage> GUIDE = {
         "",
         G_HEAD("Its looks"),
         "  " G_CMD("/set web_font sans") ", " G_CMD("/set web_font_size 16"),
+        "  " G_KEY("Alt+[") " " G_KEY("Alt+]") "   smaller / bigger text, saved at once",
         "  " G_CMD("/set web_tree_width 280") "      the tab list's width (120 to 600)",
         "  " G_CMD("/set web_tree_lines on") "       lines joining a network to its channels",
         "  " G_CMD("/set web_tree_autohide on") "    the list slides out at the left edge",

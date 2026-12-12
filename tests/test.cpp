@@ -100,6 +100,16 @@ struct TuiTest {
         tui.key(0, 0, 'd');
         tui.key(TB_MOD_CTRL, TB_KEY_ENTER, 0);
         assert(tui.kw.act.empty() && tui.kw.open && disk("detach") == "C-b>d");
+        // the webchat's Alt+[ / Alt+]: one px from the size shown, saved, within 8-40
+        auto size = [&] { Ini i; ini_load(path, i); return i["general"]["web_font_size"]; };
+        std::string fs = core.cfg["general"]["web_font_size"];
+        core.cfg["general"]["web_font_size"] = "", core.theme.layout["font_size"] = "18";
+        assert(core.web_font_step(1) == 19 && size() == "19" && core.web_font_step(-1) == 18 && size() == "18");
+        core.cfg["general"]["web_font_size"] = "", core.theme.layout.erase("font_size");
+        assert(core.web_font_step(-1) == 13 && size() == "13");
+        core.cfg["general"]["web_font_size"] = "40";
+        assert(core.web_font_step(1) == 40 && !(core.unsaved.count("general") && core.unsaved["general"].count("web_font_size")));
+        core.cfg["general"]["web_font_size"] = fs;
         unlink(path.c_str());
         core.cfg_path = was, core.cfg.erase("keys"), core.unsaved.erase("keys");
         // "/set key value": the key's value and hint stay up while the value is typed, its choices under them,

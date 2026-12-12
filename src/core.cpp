@@ -795,6 +795,21 @@ void Core::keys_cmd(Buffer* b, const std::vector<std::string>& argv) {
     print(b, LK::INFO, "keys." + act + " = " + (v.empty() ? "(default)" : v) + "  (saved)");
 }
 
+// from the size the webchat shows now (yours, else the theme's, else 14); 8-40 is what the page takes
+int Core::web_font_step(int d) {
+    int was = atoi(ini_get(cfg, "general", "web_font_size", look(true).lay("font_size", "")).c_str());
+    if (was < 8 || was > 40) was = 14;
+    int n = std::clamp(was + d, 8, 40);
+    if (n == was) return n;
+    std::string v = cfg["general"]["web_font_size"] = std::to_string(n), err;
+    unsaved["general"].erase("web_font_size"), set_was["general"].erase("web_font_size");
+    if (cfg_path.empty() || !ini_save(cfg_path, Ini{{"general", {{"web_font_size", v}}}}, err)) unsaved["general"]["web_font_size"] = v;
+    if (unsaved["general"].empty()) unsaved.erase("general");
+    if (set_was["general"].empty()) set_was.erase("general");
+    notify(Ev::THEME, nullptr);
+    return n;
+}
+
 std::vector<std::string> conf_check(const std::string& path) {
     std::ifstream f(path);
     if (!f) return {"can't read " + path};

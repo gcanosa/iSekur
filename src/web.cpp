@@ -886,6 +886,7 @@ void Web::ws_frames(Client& cl) {
             else c.ban_list(b, mode, 2);
         }
         else if (m["t"] == "readall") c.mark_all_read();  // Cmd+R / Alt+R in the webchat
+        else if (m["t"] == "font") c.web_font_step(m["d"] == "-1" ? -1 : 1);  // Alt+[ / Alt+] in the webchat
         else if (m["t"] == "typing") c.typed(b, m["text"]);  // +typing from the browser's input line
         else if (m["t"] == "read" && b->activity) { b->activity = 0; c.dirty = true; c.notify(Ev::BUFFER, b); }
         else if (m["t"] == "seen" && b->unread && b != c.active) { b->unread = 0; c.notify(Ev::BUFFER, b); }

@@ -39,7 +39,7 @@ mouse     = on               ; click tabs/nicks, wheel scrolls, drag copies; F3 
 cursor    = blink            ; the text cursor, drawn by iSekur so it shows over SSH too: blink | block (steady) | off (invisible)
 
 web_font      = theme      ; webchat font: theme (its font, else mono) | mono | sans | serif | classic (Courier) | terminal (Lucida/Monaco) | humanist (Verdana)
-web_font_size = 14         ; webchat text size in px
+web_font_size = 14         ; webchat text size in px (Alt+[ and Alt+] there change it)
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 220       ; the webchat's tab list width in px (120-600)
@@ -298,6 +298,7 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 # Actions: next_tab prev_tab next_active mark_all_read next_server prev_server close_tab scroll_up
 #          scroll_down toggle_nicklist toggle_topic detach toggle_mouse other_pane find_tab
 #          quit (asks first) keys (the key list, F1 M-k)
+#          font_smaller font_bigger (the webchat's text size, web_font_size; not in the terminal)
 #          tab_1 .. tab_10
 [aliases]
 ; Your own commands: /alias name /command, or one line each here; && runs several in order.
@@ -335,6 +336,8 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 ; toggle_topic = C-t M-t
 ; toggle_mouse = F3
 ; copy_input = M-c
+; font_smaller = M-[
+; font_bigger = M-]
 ; keys = F1 M-k
 ; lock = M-s
 ; detach = M-d C-z

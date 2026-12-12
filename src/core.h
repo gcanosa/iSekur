@@ -524,6 +524,7 @@ struct Core {
     std::string settings_srv;       // /servers name: that window, at this network
     bool keys_win = false;      // /keys in the terminal: the TUI opens its key list
     void keys_cmd(Buffer* b, const std::vector<std::string>& argv);  // /keys set|add|default: [keys], written at once
+    int web_font_step(int d);  // the webchat's Alt+[ and Alt+]: web_font_size d px bigger, saved; the new size
     bool logs_win = false;      // /logs in the terminal: the TUI opens its log browser
     std::string logs_at, logs_q;  // ...at this tab's logs ("net" or "net\tname" as on disk), searching logs_q
     std::vector<LogFile> log_files() const;  // every log on disk (logs.cpp), by network, name, newest day first
