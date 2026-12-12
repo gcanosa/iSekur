@@ -246,7 +246,7 @@ static const std::vector<CmdInfo> CMDS = {
      "without it. Alone it lists them, online first. add / del write the network's notify setting at once.",
      {"/notify", "/notify add alice bob", "/notify del bob"}},
     {"statusbar", "Chat", "[on|off] | item... [on|off]", "Show uptime, CPU, memory, load, battery or lag in the status bar",
-     "Right of the status bar (under the nick list). The items: up = how long iSekur has run, cpu = this "
+     "Right of the status bar. The items: up = how long iSekur has run, cpu = this "
      "machine's CPU use, mem = memory free/total, load = load average (1, 5, 15 min), bat = battery as 3 bars (green, yellow, orange, red "
      "below 15%) and its %, only on machines that have one. "
      "lag = the current tab's network, always shown next to the tab name (without it, only from 1s on); measured every 30s. "

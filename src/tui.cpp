@@ -1230,7 +1230,6 @@ void Tui::draw() {
         draw_pane(sb, other, false);
     }
     if (!hover_in) hover_set(nullptr);  // the mouse over no chat: the last line's time fades out
-    int cw = !two && nl_x >= 0 && !nl_left ? nl_x : chat_end, nlw = !two && nl_x >= 0 && !nl_left;  // the status line lines up with a lone nicklist
     if (sel_x0 >= 0) {  // the selection, reversed in place
         tb_cell* cb = tb_cell_buffer();
         for (int yy = top; yy < top + ch; yy++)
@@ -1358,7 +1357,7 @@ void Tui::draw() {
         }
         if (!chord.empty()) seg(key_label(chord) + " …", sh);  // waiting for the second key
         if (!c.flash.empty()) seg(c.flash, sh);
-        {  // status_info (uptime, cpu, ...), under the nick list (right edge without one); the last ones drop when it won't fit
+        {  // status_info (uptime, cpu, ...), at the right edge like the webchat; the last ones drop when it won't fit
             Style is = sty(T, "status_info", "status_hi");
             auto parts = status_info(c, is);
             for (; !parts.empty(); parts.pop_back()) {
@@ -1367,7 +1366,7 @@ void Tui::draw() {
                     if (!u.empty()) cells(u, " ", is, false);
                     u.insert(u.end(), p2.begin(), p2.end());
                 }
-                int uw = width(u), ux = nlw && cw + 2 + uw <= W ? cw + 2 : W - uw - 1;
+                int ux = W - width(u) - 1;
                 if (ux > x) { draw_row(ux, y, W, u); break; }
             }
         }
