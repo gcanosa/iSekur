@@ -117,6 +117,8 @@ e2e_effect = on
 
 # Chat logs: channels and queries go to <log_dir>/<server>/<name>.log
 # (private files, formatting stripped). Any of these can also be set per server.
+# Every line has its date and time; "--- Log opened", "--- Log closed" (with the UTC offset) and, with
+# log_rotate = off, "--- Day changed" lines mark the rest.
 log       = off
 log_dir   =                  ; default: "logs" next to this file, e.g. ~/irclogs
 log_history = 200            ; lines restored into a tab from its log (0 = off)

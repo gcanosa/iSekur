@@ -85,7 +85,7 @@ int Core::log_remove(const std::string& net, const std::string& name, const std:
     for (auto& f : log_files()) {
         if (!net.empty() && (f.net != net || (!name.empty() && f.name != name) || (!day.empty() && (f.day != day || f.current != current)))) continue;
         for (auto& b : bufs)  // today's file, still open: the next line opens a new one
-            if (b->log && log_path(b.get()) == f.path) fclose(b->log), b->log = nullptr;
+            if (b->log && b->log_file == f.path) fclose(b->log), b->log = nullptr;
         if (unlink(f.path.c_str()) == 0) n++, dirs.insert(f.path.substr(0, f.path.rfind('/')));
     }
     for (auto& d : dirs) rmdir(d.c_str());  // a network's folder left empty; one with anything else in it stays
@@ -132,7 +132,7 @@ static void classify(Line& l) {
     else if (has(" changed host to ") || has(" changed real name to ")) l.kind = LK::HOST;
     else if (has(" changed the topic to: ") || has(" removed the topic") || t.rfind("Topic: ", 0) == 0 || t.rfind("Topic (", 0) == 0) l.kind = LK::TOPIC;
     else return;
-    if (first != "You" && first != "Topic:") l.nick = first;
+    if (first != "You" && first != "Topic:" && !(first == "Topic" && l.kind == LK::TOPIC)) l.nick = first;  // "Topic (#c): ..." is bitchx's
 }
 
 // ponytail: a whole file in memory, its last 32 MB at most (log_rotate = off grows one forever); stream it if that bites

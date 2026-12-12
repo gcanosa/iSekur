@@ -3953,7 +3953,8 @@ size_t Tui::input_at(int x) const {
 }
 
 // the selection to the terminal's clipboard: chat lines as their text, "00:08 nick text" (the time first even when
-// drawn at the right, no padding, a wrapped line joined back up); other rows as their cells
+// drawn at the right, no padding, a wrapped line joined back up); other rows as their cells. Of several lines each one
+// with its nick has its time: a drag from the first one's nick left out only that one's (at the right: the last one's)
 void Tui::copy_sel() {
     tb_cell* cb = tb_cell_buffer();
     int W = tb_width();
@@ -3968,7 +3969,7 @@ void Tui::copy_sel() {
             if (in_sel(x, y)) return true;
         return false;
     };
-    std::vector<std::string> lines;
+    std::vector<std::string> lines, times;  // times: what a line lacks of its time
     int last = -1;
     for (int y = std::min(sel_y0, sel_y1); y <= std::max(sel_y0, sel_y1); y++) {
         bool chat = false;
@@ -3981,12 +3982,16 @@ void Tui::copy_sel() {
             std::string head;
             if (r.tsx0 >= 0 && any(y, r.tsx0, r.tsx1)) head = r.ts + " ";
             int nx = r.tsx0 == r.x0 ? r.tsx1 : r.x0;  // the nick column, past a time drawn at the left
-            if (r.first && !r.marker.empty() && any(y, nx, r.bx)) head += r.marker + " ";
+            bool nick = r.first && any(y, nx, r.bx);
+            times.push_back(nick && head.empty() && !r.ts.empty() ? r.ts + " " : "");
+            if (nick && !r.marker.empty()) head += r.marker + " ";
             lines.push_back(head + text), last = r.id;
         }
-        if (!chat) lines.push_back(take(y, sel_lo, sel_hi)), last = -1;
+        if (!chat) lines.push_back(take(y, sel_lo, sel_hi)), times.push_back(""), last = -1;
     }
     std::string out;
+    if (lines.size() > 1)
+        for (size_t i = 0; i < lines.size(); i++) lines[i] = times[i] + lines[i];
     for (auto& l : lines) {
         while (!l.empty() && l.back() == ' ') l.pop_back();
         out += (&l == &lines[0] ? "" : "\n") + l;

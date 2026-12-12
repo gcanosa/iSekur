@@ -748,6 +748,7 @@ int main(int argc, char** argv) {
     }
     c.radio_stop();  // its ffmpeg and player go with us
     c.save_history();
+    for (auto& b : c.bufs) c.log_close(b.get());
     c.fifo_close();
     if (c.tty) tui.shutdown();
     ses.close();  // the socket first: an attach client told 'R' waits for the new iSekur's, not this one's

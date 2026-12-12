@@ -444,7 +444,8 @@ int main() {
         mkdir_p(net);
         auto put = [&](const std::string& f, const char* body) { FILE* o = fopen((net + "/" + f).c_str(), "w"); fputs(body, o), fclose(o); };
         put("#c.2026-11-01.log", "--- Log opened 2026-11-01 09:00:00\n2026-11-01 09:00:01 -!- alice (u@h) has joined #c\n"
-                                 "2026-11-01 09:00:02 <alice> Green light\n2026-11-01 09:00:03 -!- mode/#c [+o bob] by alice\n");
+                                 "2026-11-01 09:00:02 <alice> Green light\n2026-11-01 09:00:03 -!- mode/#c [+o bob] by alice\n"
+                                 "2026-11-01 09:00:04 -!- Topic (#c): set by alice at noon\n");
         put("#c.2026-11-03.log", "2026-11-03 10:00:00 <bob> no green here? \"green light\"\n2026-11-03 10:00:01 -!- bob (u@h) has quit (bye)\n");
         put("#c.log", "2026-11-06 08:00:00 <carol> today\n");
         put("notes.txt", "not a log\n");
@@ -453,7 +454,8 @@ int main() {
         auto files = lc.log_files();  // a network no longer configured: still under log_dir
         assert(files.size() == 3 && files[0].net == "gone" && files[0].name == "#c" && files[0].current && files[1].day == "2026-11-03" && files[2].day == "2026-11-01");
         auto v = log_read(files[2].path);
-        assert(v.size() == 3 && v[0].kind == LK::JOIN && v[0].nick == "alice" && v[2].kind == LK::MODE && v[2].nick == "alice");
+        assert(v.size() == 4 && v[0].kind == LK::JOIN && v[0].nick == "alice" && v[2].kind == LK::MODE && v[2].nick == "alice");
+        assert(v[3].kind == LK::TOPIC && v[3].nick.empty());  // bitchx's wording: "Topic" is nobody's nick
         assert(log_read(files[1].path)[1].kind == LK::QUIT);
         auto q = log_query("Green nick:Alice \"a phrase\"");
         assert(q.nick == "alice" && q.words.size() == 2 && q.words[1] == "a phrase");
@@ -1706,8 +1708,26 @@ int main() {
         core.add(lb, Line{time(nullptr), LK::MSG, "bob", "hi"});
         assert(get("build/logtest/t/#lr." + day + ".log") == "OLD\nLEFT\n");
         assert(get("build/logtest/t/#lr.log").find("<bob> hi") != std::string::npos && get("build/logtest/t/#lr.log").find("LEFT") == std::string::npos);
-        core.close(lb);
-        core.cfg["general"].erase("log"), core.cfg["general"].erase("log_dir");
+        const std::string cur = "build/logtest/t/#lr.log", off = fmt_time(time(nullptr), "%z");
+        assert(get(cur).rfind("--- Log opened ", 0) == 0 && get(cur).find(" " + off + "\n") != std::string::npos);
+        auto yesterday = [&] { lb->log_day = "2020-01-03", lb->log_end = 1578092400; };  // as if the file was opened that day
+        yesterday(), core.add(lb, Line{time(nullptr), LK::MSG, "bob", "next day"});  // closed at its midnight, under its date
+        std::string was = get("build/logtest/t/#lr.2020-01-03.log"), closed = "--- Log closed " + fmt_time(1578092400, "%Y-%m-%d %H:%M:%S %z") + "\n";
+        assert(was.find("<bob> hi\n" + closed) != std::string::npos && get(cur).find("next day") != std::string::npos && get(cur).find("> hi") == std::string::npos);
+        core.cfg["general"]["log_rotate"] = "off";  // one file: it says where the day changes
+        yesterday(), core.add(lb, Line{time(nullptr), LK::MSG, "bob", "same file"});
+        assert(get(cur).find("next day\n--- Day changed " + fmt_time(time(nullptr), "%Y-%m-%d") + "\n") != std::string::npos);
+        core.cfg["general"].erase("log_rotate");
+        auto tscfg = ts->cfg;  // /set reads every server's again, its flood limits too
+        auto fms = ts->flood_ms;
+        auto fburst = ts->flood_burst;
+        core.exec(lb, "/set log off");
+        assert(!lb->log && get(cur).find("same file\n--- Log closed ") != std::string::npos && log_read(cur).size() == 2);
+        core.exec(lb, "/set log on"), core.add(lb, Line{time(nullptr), LK::MSG, "bob", "again"});
+        ts->cfg = tscfg, ts->flood_ms = fms, ts->flood_burst = fburst;
+        yesterday(), core.close(lb);  // closed on a later day: its date too, or the next start would go on in it
+        assert(access(cur.c_str(), F_OK) != 0 && get("build/logtest/t/#lr.2020-01-03.log").find("<bob> again\n--- Log closed ") != std::string::npos);
+        core.cfg["general"].erase("log"), core.cfg["general"].erase("log_dir"), core.unsaved["general"].erase("log");
         std::filesystem::remove_all("build/logtest");
     }
     core.chan_timers(ts, t0 + 999);

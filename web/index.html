@@ -1926,8 +1926,11 @@ document.addEventListener("copy", e => {
   const br = [...(theme.lay?.nick_brackets || "")].length === 2, out = [], f = r.cloneContents(), one = el.closest(".l");
   // within one line the clone holds bits of its columns but no .l: put them back in one
   let ls = f.querySelectorAll(".l"); if (one) { const d = one.cloneNode(false); d.append(f); ls = [d]; }
+  // several lines from the first one's nick on: its time and whole nick too, as the others have (the terminal does the same)
+  const sc = r.startContainer, first = ls.length > 1 && (sc.nodeType === 1 ? sc : sc.parentElement).closest(".l");
   for (const d of ls) {
-    const [ts, nk, tx] = [".ts", ".nk", ".tx"].map(q => d.querySelector(q)?.textContent || "");
+    const from = first && d === ls[0] && d.querySelector(".nk")?.textContent ? first : d;
+    const [ts, nk] = [".ts", ".nk"].map(q => from.querySelector(q)?.textContent || ""), tx = d.querySelector(".tx")?.textContent || "";
     out.push([ts, nk && d.classList.contains("k-msg") && !br ? "<" + nk + ">" : nk, tx].filter(Boolean).join(" "));
   }
   if (!out.length) return;

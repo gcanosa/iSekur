@@ -1069,6 +1069,8 @@ bool Core::rename_server(Buffer* b, const std::string& from, const std::string& 
     if (taken) { print(b, LK::ERROR, "There's a server named " + to + " already"); return false; }
     if (!cfg_path.empty() && !ini_rename_section(cfg_path, os, ns, err)) { print(b, LK::ERROR, err); return false; }
     std::string old_logs = t ? log_folder(t) : "";
+    for (auto& p : bufs)
+        if (t && p->srv == t) log_close(p.get());  // reopened in the new folder
     for (Ini* m : {&cfg, &unsaved, &set_was})
         if (m->count(os)) (*m)[ns] = std::move((*m)[os]), m->erase(os);
     if (temp_servers.erase(from)) temp_servers.insert(to);
@@ -1096,7 +1098,6 @@ bool Core::rename_server(Buffer* b, const std::string& from, const std::string& 
         t->cfg.name = to;
         for (auto& p : bufs)
             if (p->srv == t) {
-                if (p->log) fclose(p->log), p->log = nullptr;  // reopened in the new folder
                 if (p->type == BT::STATUS) p->name = to;
                 notify(Ev::BUFFER, p.get());
             }
@@ -1348,6 +1349,7 @@ void Core::close(Buffer* b, const std::string& part_msg) {
     if (s && b->type == BT::QUERY && b->name[0] != '*' && !s->closing) query_shut(*this, s, b);
     if (pass_buf == b) pass_buf = nullptr, pass_done = nullptr;
     if (s && b->name == "*raw" && b->type == BT::QUERY) s->raw_hook = nullptr;  // /rawlog stops with its tab
+    log_close(b);
     bool drop_server = s && b->type == BT::STATUS;
     crumb("close", b->type == BT::STATUS ? "status" : b->type == BT::CHANNEL ? "channel" : "query");
     int i = index_of(b);
@@ -1649,15 +1651,17 @@ void log_prune(const std::string& dir, int keep) {
 }
 
 // [general] log = on writes channels and queries to <log_dir>/<server>/<name>.log
+// its "---" lines are for whoever reads the file (log_read skips them): opened and closed with the UTC offset the times
+// between them are in, so one opened and never closed is a crash. The date changing in a file says so too (log_rotate = off)
 void Core::log_line(Buffer* b, const Line& l) {
-    if (l.nolog || !b->srv || b->type == BT::STATUS || !opt_on(b->srv, "log", false)) return;
+    if (l.nolog || !b->srv || b->type == BT::STATUS) return;
+    if (!opt_on(b->srv, "log", false)) { log_close(b); return; }
     // log_rotate (default on): yesterday's lines move to <name>.YYYY-MM-DD.log
     bool rotate = opt_on(b->srv, "log_rotate", true);
     std::string today = fmt_time(time(nullptr), "%Y-%m-%d");
-    if (b->log && rotate && b->log_day != today) {
-        fclose(b->log), b->log = nullptr;
-        std::string path = log_path(b);
-        rotate_log(path, path.substr(0, path.size() - 4) + "." + b->log_day + ".log");
+    if (b->log && b->log_day != today) {
+        if (rotate) log_close(b);
+        else fprintf(b->log, "--- Day changed %s\n", today.c_str()), b->log_day = today, b->log_end = day_of(time(nullptr)).end;
     }
     if (!b->log) {
         std::string path = log_path(b);
@@ -1667,16 +1671,27 @@ void Core::log_line(Buffer* b, const Line& l) {
             std::string day = fmt_time(st.st_mtime, "%Y-%m-%d");
             if (day != today) rotate_log(path, path.substr(0, path.size() - 4) + "." + day + ".log");
         }
-        b->log_day = today;
+        b->log_day = today, b->log_end = day_of(time(nullptr)).end, b->log_file = path;
         if (rotate) log_prune(path.substr(0, path.rfind('/')), keep_days(opt(b->srv, "log_keep", "0")));
         mode_t old = umask(077);  // chat logs are private
         b->log = fopen(path.c_str(), "a");
         umask(old);
         if (!b->log) return;
-        fprintf(b->log, "--- Log opened %s\n", fmt_time(time(nullptr), "%Y-%m-%d %H:%M:%S").c_str());
+        fprintf(b->log, "--- Log opened %s\n", fmt_time(time(nullptr), "%Y-%m-%d %H:%M:%S %z").c_str());
     }
     fprintf(b->log, "%s\n", log_fmt(l).c_str());
     fflush(b->log);
+}
+
+void Core::log_close(Buffer* b) {
+    if (!b->log) return;
+    time_t now = time(nullptr);
+    // a day that's over: closed at its midnight, not at the first line after it. It's moved here too, or what this writes
+    // would date the file today and the next start would go on in it
+    bool over = now >= b->log_end && b->srv && opt_on(b->srv, "log_rotate", true);
+    fprintf(b->log, "--- Log closed %s\n", fmt_time(over ? b->log_end : now, "%Y-%m-%d %H:%M:%S %z").c_str());
+    fclose(b->log), b->log = nullptr;
+    if (over) rotate_log(b->log_file, b->log_file.substr(0, b->log_file.size() - 4) + "." + b->log_day + ".log");
 }
 
 // A Line as one log row (what parse_log_line reads back): "2026-10-27 19:09:42 <nick> text"
@@ -2506,6 +2521,9 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (sec == "general" && key == "scrollback") max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
         if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_font", 0) == 0 || key.rfind("web_tree", 0) == 0 || key == "web_unread_badge")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
         if (sec == "general" && (key == "own_nick_color" || key == "theme")) plugins_reshow();  // what nickcolors painted follows the new colors
+        if (key == "log" || key == "log_dir")  // off, or another folder: the next line opens the one there
+            for (auto& t : bufs)
+                if (t->log && (!opt_on(t->srv, "log", false) || log_path(t.get()) != t->log_file)) log_close(t.get());
         if (key == "log") notify(Ev::THEME, nullptr);  // the webchat shows its Logs button only while logging
         if (sec == "general" && key == "typing_effect") typing_quiet(opt_on(nullptr, "typing_effect", false));  // like /typing
         if (sec == "general" && (key == "fifo" || key == "fifo_path")) fifo_open();  // the pipe opens, moves or closes at once

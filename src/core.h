@@ -250,6 +250,8 @@ struct Buffer {
     bool placed = false;                     // /move (or a drag) put it here: isekur.sort_tabs leaves it where it is
     FILE* log = nullptr;                     // opened lazily when logging is on
     std::string log_day;                     // YYYY-MM-DD the open log belongs to
+    time_t log_end = 0;                      // the midnight that ends log_day
+    std::string log_file;                    // its path: log_dir or the network's name may change under it
     // /topicrotate: topics set in turn every rot_min minutes
     std::vector<std::string> rot;
     int rot_min = 0;
@@ -781,6 +783,7 @@ struct Core {
     bool muted(const Buffer* b) const;  // in [server.X] mute: no hilights, alerts or copies to window 1 from it
     bool opt_on(const Server* s, const std::string& key, bool def) const;
     void log_line(Buffer* b, const Line& l);
+    void log_close(Buffer* b);  // "--- Log closed ...", and yesterday's file gets its date
     std::string log_path(Buffer* b) const;
     std::string log_folder(const Server* s) const;  // <log_dir>/<network>
     bool rename_server(Buffer* b, const std::string& from, const std::string& to);  // /server rename
