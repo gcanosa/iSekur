@@ -505,7 +505,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'},
     {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'}, {"ctcp_version", "Messages", 'b'},
     {"ctcp_time", "Messages", 'b'}, {"ctcp_ping", "Messages", 'b'},
-    {"autojoin", "Channels", 'n'}, {"autojoin_sync", "Channels", 'b'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'},
+    {"autojoin", "Channels", 'n'}, {"autojoin_sync", "Channels", 'b'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'}, {"no_implicit_names", "Channels", 'n'},
     {"e2e_keys", "Channels", 'n'}, {"e2e_effect", "Channels", 'b'},
     {"log", "Logs", 'b'}, {"log_dir", "Logs", 'b'}, {"log_history", "Logs", 'b'}, {"log_rotate", "Logs", 'b'}, {"log_keep", "Logs", 'b'}, {"keep_history", "Logs", 'b'},
     {"flood_burst", "Network", 'b'}, {"flood_interval_ms", "Network", 'b'}, {"pre_away", "Network", 'b'},
@@ -624,7 +624,7 @@ static const std::map<std::string, std::vector<std::string>> CHOICES = {
     {"cursor", {"blink", "block", "off"}}, {"timestamp_align", {"left", "right"}}, {"timestamp_hover", {"off", "web", "term", "both"}},
     {"web_font", WEB_FONTS}, {"tab_bar_position", {"top", "left", "right"}}, {"nicklist_side", {"right", "left"}}, {"colors", {"auto", "truecolor", "256"}},
     {"join_filter", {"off", "smart", "all"}}, {"ip_version", {"auto", "4", "6"}},
-    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}};
+    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}};
 
 // what key in [sec] takes when that is a few words: v is its value (or default), lowercased. Empty: a number or free text
 static std::vector<std::string> choices_of(const std::string& sec, const std::string& k, const std::string& v) {
@@ -975,7 +975,7 @@ std::vector<Core::SetRow> Core::setting_rows() const {
             {"name", d.name}, {"host", d.host}, {"port", std::to_string(d.port)}, {"tls", d.tls ? "true" : "false"},
             {"tls_verify", d.tls_verify ? "true" : "false"}, {"autoconnect", d.autoconnect ? "true" : "false"}, {"cap", d.cap ? "true" : "false"}, {"noproxy", d.noproxy ? "true" : "false"}, {"ip_version", d.ipv ? std::to_string(d.ipv) : "auto"},
             {"ws_protocol", d.ws_proto == 1 ? "text" : d.ws_proto == 2 ? "binary" : "auto"},
-            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}, {"bouncer_networks", d.bouncer_networks ? "on" : "off"}};
+            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}, {"bouncer_networks", d.bouncer_networks ? "on" : "off"}, {"no_implicit_names", d.no_names ? "on" : "off"}};
         for (auto& k : KEYS) {
             if (k.scope == 'g') continue;
             auto u = uses.find(k.key);
@@ -1159,6 +1159,7 @@ ServerCfg Core::server_cfg(const std::string& name) const {
     sc.vhost = get("vhost");
     if (sc.vhost.size() > 2 && sc.vhost.front() == '[' && sc.vhost.back() == ']') sc.vhost = sc.vhost.substr(1, sc.vhost.size() - 2);  // [2001:db8::1] as in /server
     sc.cap = is_on(get("cap", "true"));
+    sc.no_names = is_on(get("no_implicit_names", "off"));
     sc.noproxy = is_on(get("noproxy", "false"));
     sc.ipv = get("ip_version") == "4" ? 4 : get("ip_version") == "6" ? 6 : 0;
     std::string wsp = get("ws_protocol");

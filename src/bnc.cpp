@@ -756,6 +756,11 @@ void Bnc::from_server(Server* s, const std::string& line) {
                                                              : out;
         bool mine = to && cl.get() == to->cl;
         send(*cl, l, ts, mine && ref.empty() ? tags + (tags.empty() ? "" : ";") + "label=" + escape_tag(to->label) : tags, mine ? ref : "");
+        if (cmd == "JOIN" && me && s->names_off()) {  // the client didn't ask for no-implicit-names: end its join as NAMES would, /names has the rest
+            std::string num = std::string(":") + SRV + " ";
+            send(*cl, num + "353 " + cl->nick + " = " + m.p(0) + " :" + cl->nick);
+            send(*cl, num + "366 " + cl->nick + " " + m.p(0) + " :End of /NAMES list.");
+        }
     }
 }
 

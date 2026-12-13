@@ -621,7 +621,11 @@ static const std::vector<CmdInfo> CMDS = {
      "Unknown commands are sent to the server as typed, so everything your server supports works.",
      {"/whois alice"}},
     {"names", "Server", "[#channel]", "Who is in the channel",
-     "A count, then the nicks in columns, ops and voiced first, in the theme's nick list colors. Without a channel: the one in this tab.",
+     "A count, then the nicks in columns, ops and voiced first, in the theme's nick list colors. Without a channel: the one in this tab. "
+     "/set server.sekurnet.no_implicit_names on (then reconnect) joins channels without their member list, on servers with IRCv3 "
+     "no-implicit-names: faster with many channels. A channel's list loads when you first open its tab (or with /names); until then quits and nick "
+     "changes of those who were already there aren't shown in it, or logged. Off by default, per network. "
+     "Suggested by Koragg.",
      {"/names", "/n #sekurnet"}, "n"},
     {"away", "Server", "[message]", "Set or clear away",
      "With a message marks you away, without one (or /back) clears it. Away by itself when you're idle or detached: /plugin install autoaway (a manual /away is left alone). "

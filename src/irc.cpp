@@ -15,7 +15,8 @@ static const char* WANT_CAPS[] = {
     "invite-notify", "setname", "cap-notify", "account-tag", "sasl", "draft/chathistory",
     "draft/event-playback", "labeled-response", "draft/multiline", "extended-monitor", "draft/read-marker", "draft/message-redaction",
     "draft/channel-rename", "draft/account-registration", "standard-replies", "draft/pre-away",
-    // not asked for: sts (never requested, only read), no-implicit-names (the nick list needs NAMES)
+    "no-implicit-names", "draft/no-implicit-names",  // only with the network's no_implicit_names on: the nick list needs NAMES
+    // not asked for: sts (never requested, only read)
     // ZNC: other clients' messages (self-message), backlog on request (playback, see 001),
     // and the pre-IRCv3 names of server-time and batch that ZNC 1.6 still offers
     "znc.in/self-message", "znc.in/playback", "znc.in/server-time-iso", "znc.in/batch"};
@@ -537,6 +538,10 @@ void Core::tick(time_t now) {
                 autojoin_now(s);
             }
             chan_timers(s, now);
+            // no_implicit_names: the channel on screen (either pane), however it got there, loads its list once per join
+            if (s->names_off())
+                for (Buffer* b : {active, split_buf})
+                    if (b && b->srv == s && b->type == BT::CHANNEL && b->joined && !b->names_got) b->names_got = true, s->send("NAMES " + b->name);  // ahead of the joins' MODEs: you are looking at it
             mark_read(s, now);
             // /notify without MONITOR: ISON once a minute, from the end of the MOTD on
             auto watch = s->ison_at && now >= s->ison_at && !s->isupport.count("MONITOR") ? watch_list(s) : std::vector<std::string>();
@@ -889,7 +894,7 @@ void Core::handle(Server* s, const Msg& m) {
             std::string req;
             for (const char* w : WANT_CAPS)
                 if (s->caps_ls.count(w) && !s->caps.count(w) &&
-                    (strcmp(w, "sasl") || sasl_wanted(s)))
+                    (strcmp(w, "sasl") || sasl_wanted(s)) && (s->cfg.no_names || !strstr(w, "no-implicit-names")))
                     req += (req.empty() ? "" : " ") + std::string(w);
             // soju: a network of the bouncer binds to it; a login without one asks for the list
             bool list = s->discovers();
@@ -1069,6 +1074,8 @@ void Core::handle(Server* s, const Msg& m) {
             print(reply_buf(), LK::INFO, "No users to show in " + m.p(1));
         if (b) notify(Ev::BUFFER, b), dirty = true;
         // WHOX after our own join: accounts, real names, away and bots for the nick list (not for huge channels)
+        // (no_implicit_names: after any NAMES, the join had none)
+        if (b && b->joined && s->names_off()) b->names_got = true, s->who_auto.insert(s->lower(b->name));
         if (b && s->who_auto.count(s->lower(b->name))) {
             if (s->isupport.count("WHOX") && b->nicks.size() <= 500) s->send("WHO " + b->name + " %tcuhnfar,777", true);
             else s->who_auto.erase(s->lower(b->name));
@@ -1170,7 +1177,10 @@ void Core::handle(Server* s, const Msg& m) {
             catch_up(s, b, ch);
             quiet_add = true, line(b, LK::JOIN, m.nick, "You have joined " + ch, true), quiet_add = false;
             b->join_line = b->added - 1;
-            if (!s->twitch()) s->send("MODE " + ch, true), s->who_auto.insert(s->lower(ch));  // Twitch: 421 unknown command
+            if (!s->twitch()) s->send("MODE " + ch, true);  // Twitch: 421 unknown command
+            b->names_got = false;
+            if (s->names_off()) add_nick(b, m.nick, "", host_of(m));  // no NAMES comes: us, and who joins from now on, until tick() or /names asks
+            else if (!s->twitch()) s->who_auto.insert(s->lower(ch));
             if (fresh) select(b);  // the webchat follows too
             plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", true}});
             return;

@@ -99,7 +99,8 @@ bool Core::chanop(Buffer* b, const std::string& cmd, const std::string& args) {
     bool full_op = cmd == "massop" || cmd == "massdeop" || cmd == "lockdown" || cmd == "unlock";
     if (!rank_ok(s, my, full_op ? '@' : '%')) {
         print(b, LK::ERROR, "You need to be a channel " + std::string(full_op ? "operator" : "operator or halfop") +
-                                " in " + b->name + " for /" + cmd);
+                                " in " + b->name + " for /" + cmd +
+                                (s->names_off() ? " (no_implicit_names is on: if you are one, try again once the nick list is in)" : ""));
         return true;
     }
     if (cmd == "lockdown") {

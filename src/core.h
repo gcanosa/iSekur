@@ -241,6 +241,7 @@ struct Buffer {
     int scroll = 0;                          // rows scrolled back (tui)
     int scroll_new = 0;                      // lines added while scrolled back: the tui adds their rows to scroll
     bool joined = false;
+    bool names_got = false;  // no_implicit_names: this join's member list was asked for or came (tick)
     long long join_line = -1, replay_from = 0;  // line numbers (see added): "You have joined", and where the replay after it starts
     bool quiet = false;                      // /quiet: hide joins, parts, quits, nick changes
     bool smart = false;                      // /quiet smart: hide those of people who haven't spoken in SMART_SECS (Line::idle); quiet wins
@@ -280,6 +281,7 @@ struct ServerCfg {
     int ipv = 0;           // 4 or 6: connect over that IP version only (/server -4, -6), 0 = whichever the lookup gives
     int ws_proto = 0;      // WebSocket only, Conn::ws_proto (/server -wsproto): 1 text, 2 binary, 0 = the server picks
     std::string sasl_user, sasl_pass, sasl_mech, cert, key, nickserv_pass;
+    bool no_names = false;         // no_implicit_names: joins don't bring the member list, /names does
     bool bouncer_networks = true;  // soju: a login without a network name adds the bouncer's networks
     std::string bouncer, netid;    // such a network: the [server.x] it came from (its login and address) and its id there
     std::vector<std::string> autojoin;  // "#chan" or "#chan key"
@@ -464,6 +466,7 @@ struct Server {
     bool is_chan(const std::string& t) const;
     // Twitch chat is IRC with its own CAPs, tags and commands: irc.chat.twitch.tv
     bool twitch() const { return twitch_host(cfg.host); }
+    bool names_off() const { return caps.count("no-implicit-names") || caps.count("draft/no-implicit-names"); }  // no NAMES after a JOIN
     int prefix_rank(const std::string& pfx) const;  // lower = higher rank
     // the BNC's view of every connection (bnc.cpp): a line from the server before it's handled (out false),
     // and one to it as it's sent or queued (out true); empty while the BNC is stopped

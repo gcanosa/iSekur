@@ -2720,6 +2720,51 @@ int main() {
         core.cfg["server." + ts->cfg.name].erase("sasl_fail_disconnect");
         ts->user_quit = false, ts->state = SS::CONNECTED, ts->cap_done = true, sent();
     }
+    {  // no_implicit_names (Koragg): asked for only when the network has it on; then a join has no NAMES and /names fills the list
+        auto keep_ls = ts->caps_ls, keep_caps = ts->caps;
+        auto keep_is = ts->isupport;
+        ts->state = SS::CONNECTED, ts->cap_done = true, ts->flood_ms = 0, ts->isupport["WHOX"] = "", sent();
+        feed(":srv CAP me NEW :no-implicit-names");
+        assert(sent().empty() && !ts->cfg.no_names);
+        core.cfg["server.nn"]["no_implicit_names"] = "on";
+        assert(core.server_cfg("nn").no_names);
+        core.cfg.erase("server.nn");
+        ts->cfg.no_names = true;
+        feed(":srv CAP me NEW :no-implicit-names");
+        assert(sent() == "CAP REQ :no-implicit-names\r\n");
+        feed(":srv CAP me ACK :no-implicit-names");
+        feed(":" + ts->nick + "!u@h JOIN #nin");
+        Buffer* nb = core.find(ts, "#nin");
+        assert(nb && nb->joined && nb->nicks.size() == 1 && nb->nicks.count(ts->lower(ts->nick)));
+        assert(!ts->who_auto.count("#nin"));  // nothing ends it: a /who's own 315 would be swallowed
+        sent();
+        core.exec(nb, "/names");
+        assert(sent().find("NAMES #nin\r\n") != std::string::npos);
+        feed(":srv 353 me = #nin :@" + ts->nick + " +bob");
+        feed(":srv 366 me #nin :End of /NAMES list.");
+        assert(nb->nicks.size() == 2 && nb->nicks[ts->lower(ts->nick)].prefix == "@" && nb->nicks["bob"].prefix == "+");
+        assert(sent().find("WHO #nin %tcuhnfar,777") != std::string::npos && ts->who_auto.count("#nin"));
+        feed(":srv 315 me #nin :End of WHO");
+        {  // the channel on screen asks by itself, once per join, in either pane
+            Buffer *was = core.active, *was_split = core.split_buf;
+            auto asks = [&] { core.upd_at = time(nullptr) + 9999, ts->last_rx = time(nullptr), sent(); core.tick(time(nullptr)); return sent().find("NAMES #nin\r\n") != std::string::npos; };
+            core.split_buf = nullptr, core.select(nb);
+            assert(!asks());  // /names had it already
+            core.select(chb), feed(":" + ts->nick + "!u@h JOIN #nin");
+            assert(!asks());  // joined again, not on screen
+            core.select(nb);
+            assert(asks() && !asks());
+            feed(":" + ts->nick + "!u@h JOIN #nin");  // a rejoin while it is on screen
+            assert(asks() && !asks());
+            core.select(chb), core.split_buf = nb, feed(":" + ts->nick + "!u@h JOIN #nin");
+            assert(asks());
+            ts->caps.erase("no-implicit-names"), feed(":" + ts->nick + "!u@h JOIN #nin");
+            assert(!asks());  // without the cap the join brings it
+            core.active = was, core.split_buf = was_split;
+        }
+        core.close(nb);
+        ts->cfg.no_names = false, ts->caps_ls = keep_ls, ts->caps = keep_caps, ts->isupport = keep_is, sent();
+    }
     {  // late SASL (Koragg): connected without it, CAP NEW sasl -> REQ -> ACK logs in by itself; /auth does it by hand
         ts->state = SS::CONNECTED, ts->cap_done = true, ts->sasl_ok = false, ts->caps.erase("sasl"), ts->caps_ls.erase("sasl");
         ts->cfg.auto_identify = true, ts->cfg.sasl_user = "me", ts->cfg.sasl_pass = "pw", ts->cfg.sasl_mech = "PLAIN", ts->flood_ms = 0, sent();
@@ -3736,6 +3781,11 @@ int main() {
             assert(g.find(" 353 me = #c :@+bob carol") != std::string::npos);
             got = io(fd, "PING :a\r\n", "PONG");
             assert(got.find("AWAY") == std::string::npos && got.find(":carol!c@h JOIN #c\r\n") != std::string::npos && got.find(" 353 me = #c :@bob carol") != std::string::npos);
+            ts->caps.insert("no-implicit-names");  // ours upstream, not the client's: its join still ends
+            bnc.from_server(ts, ":me!m@h JOIN #nin");
+            g = io(y, "", " 366 ");
+            assert(g.find(" 353 me = #nin :me\r\n") != std::string::npos && g.find(" 366 me #nin :") != std::string::npos);
+            ts->caps.erase("no-implicit-names");
             ts->caps.insert("labeled-response"), ts->conn.out.clear(), ts->sendq.clear();
             io(y, "@label=L1 WHOIS bob\r\n@label=L2 MODE #c\r\n", "\n");
             std::string up3 = ts->conn.out;
