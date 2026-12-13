@@ -406,6 +406,7 @@ void Web::process(const std::vector<pollfd>& v) {
     }
     for (auto& cl : clients) {
         if (cl->ws && !cl->conn.closing) ws_seen = now, ws_ips[cl->ip].second = now;
+        if (cl->ws && !cl->conn.closing && !cl->phone.empty() && !c.locked) phone_seen[cl->phone] = now;
         if (!cl->ws) {  // idle HTTP connections; a download only once it stops moving
             if (now - cl->since > 30) dead.push_back(cl.get());
             continue;
@@ -587,7 +588,13 @@ void Web::http(Client& cl) {
         cl.conn.out += "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                        "Sec-WebSocket-Accept: " + b64(std::string((char*)sha, 20)) + "\r\n\r\n";
         // a browser coming back (not a reload or a dropped connection) is an attach: lock, like the terminal
-        if (!attached() && now - ws_seen > 30 && c.lock_on() && !c.locked) c.set_lock(true, false);
+        // a phone drops the connection whenever the page is put away: the one that was unlocked has lock_web_grace minutes.
+        // Only that login: any other browser still locks
+        std::string phone = rl[1] == "/ws?touch=1" ? sit->first : "";
+        auto seen = phone_seen.find(phone);
+        bool grace = seen != phone_seen.end() && now - seen->second < atoi(c.opt(nullptr, "lock_web_grace", "180").c_str()) * 60L;
+        if (!attached() && now - ws_seen > 30 && !grace && c.lock_on() && !c.locked) c.set_lock(true, false);
+        cl.phone = phone;
         cl.ws = true, cl.ip = ip, cl.origin = origin, cl.ua = ua;
         if (!origin.empty()) c.web_origin = origin;  // where the link to a shared file points, unless the plugin is told
         if (!ws_ips.count(ip)) c.print(c.bufs.front().get(), LK::INFO, "\u25b6 Webchat attached: " + from);
@@ -1209,7 +1216,6 @@ void Web::snapshot(Client& cl) {
     sent_nicks.clear();  // the next update of each goes out whole to everyone, whatever this one got
     for (auto& b : c.bufs) {
         send(buf_json(b.get(), true));
-        send(lines_json(b.get()));
         known.insert(b->id);
     }
     send(order_json());
@@ -1219,7 +1225,15 @@ void Web::snapshot(Client& cl) {
     if (c.active) send("{\"t\":\"active\",\"buf\":" + std::to_string(c.active->id) + "}");
     send(split_json());
     send(dcc_json());
-    send(update_json());
+    // the lines last, the tab on screen first: the page is usable while a slow link still brings the rest. The other tabs
+    // get their newest ones and all the unread (the page counts those); it asks for older ones when it shows them
+    auto lines = [&](Buffer* b) {
+        size_t have = b->lines.size(), n = b == c.active || b->name[0] == '*' ? BACKLOG : std::min(BACKLOG, std::max<size_t>(100, b->unread + 20));
+        send(lines_json(b, "lines", have > n ? have - n : 0, have));
+    };
+    if (c.active) lines(c.active);
+    for (auto& b : c.bufs) if (b.get() != c.active) lines(b.get());
+    send(update_json());  // the page takes it as the end of all this
     if (c.pwin.open) send(pwin_json());
     if (!c.choices.empty()) send(choice_json());
 }
@@ -1484,6 +1498,7 @@ void Web::flush() {
 }
 
 void Web::on_event(Ev e, Buffer* b, const Line* l) {
+    if (e == Ev::LOCK && c.locked) phone_seen.clear();  // before the return: it may lock with no browser attached
     if (lfds.empty() || clients.empty()) return;
     if (e == Ev::SCREEN) {
         broadcast(std::string("{\"t\":\"ss\",\"on\":") + (c.screen_by.empty() ? "false" : "true") + "}");

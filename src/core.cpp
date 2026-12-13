@@ -510,7 +510,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"log", "Logs", 'b'}, {"log_dir", "Logs", 'b'}, {"log_history", "Logs", 'b'}, {"log_rotate", "Logs", 'b'}, {"log_keep", "Logs", 'b'}, {"keep_history", "Logs", 'b'},
     {"flood_burst", "Network", 'b'}, {"flood_interval_ms", "Network", 'b'}, {"pre_away", "Network", 'b'},
     {"dcc", "Files", 'g'}, {"dcc_dir", "Files", 'b'}, {"dcc_ip", "Files", 'b'}, {"dcc_ports", "Files", 'b'}, {"dcc_web", "Files", 'g'},
-    {"lock", "Security", 'g'}, {"lock_password_hash", "Security", 'g'}, {"lock_idle", "Security", 'g'}, {"lock_grace", "Security", 'g'}, {"lock_prompt_timeout", "Security", 'g'}, {"lock_biometric", "Security", 'g'},
+    {"lock", "Security", 'g'}, {"lock_password_hash", "Security", 'g'}, {"lock_idle", "Security", 'g'}, {"lock_grace", "Security", 'g'}, {"lock_web_grace", "Security", 'g'}, {"lock_prompt_timeout", "Security", 'g'}, {"lock_biometric", "Security", 'g'},
     {"exec_timeout", "Security", 'g'}, {"exec_web", "Security", 'g'},
     {"fifo", "Session", 'g'}, {"fifo_path", "Session", 'g'},
     {"check_updates", "Updates", 'g'},
@@ -535,7 +535,7 @@ const char* key_unit(const std::string& key) {
     static const std::map<std::string, const char*> U = {
         {"log_history", "lines"}, {"log_keep", "days, or 2w 6m 1y"}, {"scrollback", "lines"}, {"paste_confirm", "lines"}, {"history_fetch", "lines"},
         {"flood_burst", "lines"}, {"flood_interval_ms", "ms"}, {"exec_timeout", "seconds"}, {"lock_prompt_timeout", "seconds"},
-        {"lock_idle", "minutes"}, {"lock_grace", "minutes"}, {"nick_width", "chars"}, {"tab_bar_width", "columns"}, {"nicklist_width", "columns"},
+        {"lock_idle", "minutes"}, {"lock_grace", "minutes"}, {"lock_web_grace", "minutes"}, {"nick_width", "chars"}, {"tab_bar_width", "columns"}, {"nicklist_width", "columns"},
         {"web_font_size", "px"}, {"web_tree_width", "px"}, {"cpu_levels", "%"}, {"mem_levels", "%"}};
     auto it = U.find(key);
     return it == U.end() ? "" : it->second;
@@ -710,7 +710,7 @@ std::string bad_value(const std::string& sec, const std::string& key, const std:
     // numbers with a range (what the code would clamp to anyway), and the ones whose default is empty (the theme's)
     static const std::map<std::string, std::pair<long, long>> RANGE = {
         {"tab_bar_width", {10, 60}}, {"nicklist_width", {8, 40}}, {"web_tree_width", {120, 600}}, {"history_fetch", {0, 500}},
-        {"scrollback", {100, 0}}, {"nick_width", {0, 0}}, {"lock_grace", {0, 60}}};
+        {"scrollback", {100, 0}}, {"nick_width", {0, 0}}, {"lock_grace", {0, 60}}, {"lock_web_grace", {0, 1440}}};
     auto rg = RANGE.find(key);
     bool num = rg != RANGE.end() || (!d.empty() && d.find_first_not_of("0123456789") == std::string::npos);
     if (!num) return "";

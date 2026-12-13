@@ -164,6 +164,11 @@ lock_idle = 0
 # and locking ends it. lock, lock_password_hash and lock_biometric always ask
 lock_grace = 2
 
+# A phone or tablet that unlocked the webchat and comes back within this many minutes (0-1440) isn't asked
+# for the password again; 0 = as any other browser, which is asked after 30 seconds away. /lock, lock_idle,
+# an --attach, another browser and a restart lock it all the same
+lock_web_grace = 180
+
 # Locked under a screensaver, a key shows the password box over it: it goes away
 # again after this many seconds without a key (0 = only Esc or its X)
 lock_prompt_timeout = 30

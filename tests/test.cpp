@@ -4272,7 +4272,45 @@ int main() {
                 w2.process(pf), w2.flush();
             }
             assert(w2.attached() && !core.locked);
-            close(fd), w2.stop();
+            close(fd);
+            // lock_web_grace: a phone that was unlocked comes back without the password, any other browser doesn't
+            core.listener = [&](Ev e, Buffer* b, const Line* l) { w2.on_event(e, b, l); };
+            auto visit = [&](const std::string& path, long away) {  // connect after `away` seconds, leave again; did it lock?
+                w2.ws_seen -= away;
+                for (auto& p : w2.phone_seen) p.second -= away;
+                int s = socket(AF_INET, SOCK_STREAM, 0);
+                std::string q = "GET " + path + req.substr(7);
+                assert(connect(s, (sockaddr*)&a, sizeof a) == 0 && write(s, q.data(), q.size()) == (ssize_t)q.size());
+                auto spin = [&] {
+                    for (int i = 0; i < 30; i++) {
+                        std::vector<pollfd> pf;
+                        w2.add_fds(pf);
+                        poll(pf.data(), pf.size(), 10);
+                        w2.process(pf), w2.flush();
+                    }
+                };
+                spin();
+                assert(w2.attached());
+                bool was = core.locked;
+                if (was) core.set_lock(false), spin();  // the password typed on it
+                close(s), spin();
+                assert(!w2.attached());
+                return was;
+            };
+            visit("/ws", 0);
+            assert(visit("/ws", 60));                  // a desktop: 30 seconds, as ever
+            assert(visit("/ws?touch=1", 60));          // a phone not unlocked before
+            assert(!visit("/ws?touch=1", 179 * 60));   // and then for 3 hours...
+            assert(!visit("/ws?touch=1", 179 * 60));   // ...from the last time
+            assert(visit("/ws?touch=1", 181 * 60));
+            assert(visit("/ws", 60) && visit("/ws?touch=1", 60));  // another browser locked it: the phone asks too
+            core.set_lock(true), core.set_lock(false);  // locked with no browser attached, unlocked at the terminal
+            assert(visit("/ws?touch=1", 60));
+            core.cfg["general"]["lock_web_grace"] = "0";
+            assert(visit("/ws?touch=1", 60));
+            core.cfg["general"].erase("lock_web_grace");
+            core.listener = nullptr;
+            w2.stop();
             core.cfg["general"].erase("lock"), core.cfg["general"].erase("lock_password_hash");
         }
         unlink("build/test-web.web.sessions");

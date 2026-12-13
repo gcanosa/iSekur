@@ -29,6 +29,9 @@ struct Web {
     std::string themecat_json();  // the page's theme message: the theme (in the tint's colors, if one is on), its layout, the themes' names
     void radio_data(const char* d, size_t n);  // the radio's MP3 to every /radio/stream; (nullptr, 0): it ended, they close
     std::map<std::string, std::pair<int, time_t>> fails;  // failed logins: ip (or "via <proxy peer>") -> (count, locked until)
+    time_t ws_seen = 0;  // last time a browser was attached
+    // phones: login -> last time it was attached and unlocked (lock_web_grace); any lock empties it
+    std::map<std::string, time_t> phone_seen;
 
 private:
     struct Client {
@@ -41,6 +44,7 @@ private:
         time_t pinged = 0;   // a WebSocket: our last ping
         std::string ip;      // a WebSocket: the browser's address (client_ip)
         std::string origin, ua;  // a WebSocket: its page's origin (https://host[:port]) and browser, for Face ID
+        std::string phone;       // a WebSocket from a phone or tablet: its login (a key of sessions), for lock_web_grace
         std::string bio_chal;    // the Face ID challenge it was given (raw), single use
         time_t bio_until = 0;
         bool bio_new = false;    // bio_chal is for setting up a device (the password was right)
@@ -101,7 +105,6 @@ private:
     std::string last_keys, last_stat, last_cmds;
     std::string cmds_json();  // the commands for Tab and the suggestions: iSekur's, then your /alias ones
     time_t last_stat_at = 0;
-    time_t ws_seen = 0;  // last time a browser was attached
     // the audit lines: ip -> (attached, last seen); gone once 30s pass without it (a reload or a blip isn't)
     std::map<std::string, std::pair<time_t, time_t>> ws_ips;
     void files(Client& cl, const std::string& path, const std::map<std::string, std::string>& h);  // dcc_web

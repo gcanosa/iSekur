@@ -1811,6 +1811,11 @@ function renderNicks(el = $("#nicks"), id = active) {  // #nicks2: the other /sp
   }
 }
 
+// near the top, or too few lines to scroll: ask iSekur for older ones (a tab starts with its newest)
+function moreLines() {
+  const b = bufs.get(active);
+  if (b && $("#msgs").scrollTop < 300 && !b.loading && !b.noMore && b.first) b.loading = true, send({t: "more", buf: active, before: b.first});
+}
 let shownId = null;  // the tab #msgs shows: leaving it keeps where it was scrolled (null = at the bottom)
 function renderMsgs() {
   const m = $("#msgs"), b = bufs.get(active), was = bufs.get(shownId);
@@ -1826,6 +1831,7 @@ function renderMsgs() {
   });
   if (!topTab(b)) dayMark(frag);
   m.append(frag); m.scrollTop = b.top != null ? b.top : topTab(b) ? 0 : m.scrollHeight;  // the /list table and the guide open at their top
+  moreLines();
   renderPane2();
 }
 
@@ -1988,8 +1994,11 @@ const live = () => !!ws && ws.readyState === 1;
 function send(o) { if (live()) { ws.send(JSON.stringify(o)); if (!waiting) probe(); } }
 // Is anyone there? A phone back from sleep, or a network that changed, can leave a socket that says it is open and brings
 // nothing: every send is followed by a ping, as are 15 quiet seconds, and no message at all in `wait` ms means a new connection
-let beatT = 0, waiting = false;
+// While the session itself is coming (syncing) a big message on a slow link can take longer than that, and a new connection
+// would start it all over, for ever: 30 seconds then
+let beatT = 0, waiting = false, syncing = false;
 function probe(wait = 10000) {
+  if (syncing) wait = Math.max(wait, 30000);
   clearTimeout(beatT);
   if (!ws) return;
   if (live()) ws.send('{"t":"ping"}');  // still connecting: only the wait
@@ -1999,7 +2008,7 @@ function probe(wait = 10000) {
 }
 function heard() { waiting = false; clearTimeout(beatT); beatT = setTimeout(probe, 15000); }
 function drop() {  // its close may never be told, so it isn't waited for
-  clearTimeout(beatT); waiting = false;
+  clearTimeout(beatT); waiting = syncing = false;
   if (ws) ws.onopen = ws.onmessage = ws.onclose = null, ws.close(), ws = null;
   ssOn(false);
   if (locked) $("#lockerr").textContent = "No answer from iSekur: reconnecting…";
@@ -2214,7 +2223,7 @@ function onMsg(ev) {
     if (m.id === split && (fresh || !old || !old.nc !== !m.nc)) later(renderNicks2);
     if (m.id === split && refold) renderPane2();
   } else if (m.t === "lines") {
-    const b = bufs.get(m.buf); if (b) b.lines = m.lines, b.first = m.first, b.noMore = b.loading = false;
+    const b = bufs.get(m.buf); if (b) b.lines = m.lines, b.first = m.first, b.noMore = b.loading = false, later(renderSide);  // its unread count is made of them
     if (m.buf === active) renderMsgs(); else if (m.buf === split) renderPane2();
   } else if (m.t === "older") {  // scrolled to the top: the lines before ours
     const b = bufs.get(m.buf); if (!b) return;
@@ -2228,6 +2237,7 @@ function onMsg(ev) {
     if (box.firstElementChild?.classList.contains("daymark")) box.firstElementChild.remove();  // its first line is no longer the first
     dayMark(frag, b.lines[m.lines.length]);  // between them and the ones shown
     box.prepend(frag); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
+    moreLines();  // still too few to scroll (a run of hidden joins)
   } else if (m.t === "line") {
     const b = bufs.get(m.buf); if (!b) return;
     b.lines.push(m.line); b.unread = m.u;
@@ -2268,6 +2278,7 @@ function onMsg(ev) {
   } else if (m.t === "active") {
     select(m.buf, true);
   } else if (m.t === "update") {  // check_updates: a newer release, "" = none
+    syncing = false;  // it ends what a new connection (or an unlock) brings
     const b = $("#aboutbtn");
     b.classList.toggle("upd", !!m.ver);
     b.title = b.ariaLabel = m.ver ? "About iSekur · " + m.ver + " is out" : "About iSekur";
@@ -2351,6 +2362,7 @@ let locked = false, lockSent = false;  // lockSent: a password went out, no answ
 function lockMsg(m) {
   if (m.peek !== undefined) SS.peekS = m.peek;  // lock_prompt_timeout
   const L = $("#lock"), restart = c => { L.classList.remove(c); void L.offsetWidth; L.classList.add(c); };
+  syncing = !m.on;  // unlocked: the session comes now
   if (m.on) {
     const back = locked && bioArm;  // reconnected, still locked
     if (!locked) {
@@ -2577,10 +2589,11 @@ $("#lockf").onsubmit = e => { e.preventDefault(); const p = $("#lockp").value;
 
 function connect() {
   if (ws) return;  // two boots at once: one connection, or every line shows twice
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" +
+    (matchMedia("(hover: none) and (pointer: coarse)").matches ? "?touch=1" : ""));  // a phone or tablet: lock_web_grace
   ws.onmessage = e => { heard(); onMsg(e); };
-  ws.onopen = () => { bufs.clear(); bioArm = true; };  // the snapshot brings them all again: tabs closed while away must not linger
-  ws.onclose = () => { ws = null; clearTimeout(beatT); waiting = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
+  ws.onopen = () => { bufs.clear(); bioArm = syncing = true; probe(); };  // the snapshot brings them all again: tabs closed while away must not linger
+  ws.onclose = () => { ws = null; clearTimeout(beatT); waiting = syncing = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
   probe();
 }
 
@@ -4645,9 +4658,7 @@ for (const ev of ["keydown", "keyup"]) document.addEventListener(ev, e => { if (
 addEventListener("blur", () => { altRight = false; });
 $("#msgs").addEventListener("scroll", () => {
   if (moreShown === atBottom()) renderStatus();
-  // near the top: ask iSekur for older lines (its scrollback holds more than the 500 a tab starts with)
-  const b = bufs.get(active), box = $("#msgs");
-  if (b && box.scrollTop < 300 && !b.loading && !b.noMore && b.first !== undefined) b.loading = true, send({t: "more", buf: active, before: b.first});
+  moreLines();
 });
 // a resize (the nick list shown or hidden, the window, /split's divider) rewraps the lines: a pane that was
 // at the bottom stays there, no -- MORE -- for a line pushed off by the rewrap
