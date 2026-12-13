@@ -2943,7 +2943,7 @@ void Tui::plugin_key(int k, uint32_t ch) {
     if (k == TB_KEY_ESC || ch == 'q') { pw.open = false; return; }
     if (k == TB_KEY_TAB || k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT) {
         pw.avail = !pw.avail, pw.sel = pw.top = 0;
-        if (pw.avail && !c.catalog_have && !c.catalog) c.plugin_refresh(c.active);
+        if (pw.avail) c.plugin_refresh(c.active);
         return;
     }
     int n = pw.avail ? (int)c.catalog_rows().size() : (int)info.size();

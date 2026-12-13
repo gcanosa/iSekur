@@ -5246,6 +5246,17 @@ end)
         assert(!rc.radio_on() && ended >= 1);
         pump(3000, [&] { return rc.radio.dying.empty(); });
         assert(rc.radio.dying.empty());  // ffmpeg and the player are gone, reaped
+        // the player dies: with a webchat open only that plays on, with none the radio is off and says why
+        script("mpv", "exit 1");
+        for (bool web : {true, false}) {
+            rc.web_up = web;
+            assert(rc.radio_start("t", url, "A", true).empty());
+            pump(5000, [&] { return web ? !rc.radio.host : !rc.radio_on(); });
+            assert(rc.radio_on() == web && !rc.radio.host == web && (web || rc.radio.err == "mpv stopped, and no webchat is open to hear it"));
+            rc.radio_stop();
+            pump(3000, [&] { return rc.radio.dying.empty(); });
+        }
+        rc.web_up = false;
         // direct: nothing runs here, the browsers connect; a refused one leaves the one that plays alone
         assert(rc.radio_start("t", "https://example.org/live", "D", false, true).empty());
         assert(rc.radio.direct && rc.radio.st == Core::Radio::PLAYING && rc.radio.ff < 0 && rc.radio.res < 0);
@@ -5741,6 +5752,31 @@ print("loaded")
             bool up = false;
             for (auto& r : pc.catalog_rows()) up |= r.name == "t2" && r.update && r.local == "1";
             assert(up && said("Catalog fetched: 1 plugin"));
+            {  // the daily check says so in the console, once per version, also after a restart
+                auto notes = [&](Core& c) {
+                    c.plugin_updates_check();
+                    for (int i = 0; i < 500 && c.plug_check; i++) c.plugins_poll(), usleep(10000);
+                    assert(!c.plug_check);
+                    int n = 0;
+                    for (auto& l : c.bufs.front()->lines) n += l.text.find("Plugin update:\x02 t2 1 \u2192 2 \u00b7 /plugin update") != std::string::npos;
+                    return n;
+                };
+                assert(notes(pc) == 1 && notes(pc) == 1);
+                Core p3;
+                p3.cfg_path = pc.cfg_path;
+                p3.open(nullptr, BT::STATUS, "isekur");
+                assert(notes(p3) == 0);
+                unlink((pdir + "/.catalog.told").c_str());
+                // an old copy on disk is fetched again, and the note waits for it
+                { std::ofstream f(pdir + "/.catalog.json"); f << "[]"; }
+                struct timeval old[2] = {{1, 0}, {1, 0}};
+                assert(utimes((pdir + "/.catalog.json").c_str(), old) == 0);
+                Core p4;
+                p4.cfg_path = pc.cfg_path;
+                p4.open(nullptr, BT::STATUS, "isekur");
+                assert(notes(p4) == 1);
+                unlink((pdir + "/.catalog.told").c_str());
+            }
             pc.exec(ph, "/plugin update");
             wait_catalog();
             assert(said("t2 2 updated from 1"));

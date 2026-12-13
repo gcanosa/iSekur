@@ -191,6 +191,7 @@ void Core::check_update(time_t now) {
     }
     if (upd || now < upd_at || !opt_on(nullptr, "check_updates", true)) return;
     upd_at = now + 86400;
+    plugin_updates_check();
     upd = std::make_shared<UpdateCheck>();
     std::thread([u = upd] {
         u->ver = release_tag(https_head("github.com", "/gcanosa/iSekur/releases/latest"));

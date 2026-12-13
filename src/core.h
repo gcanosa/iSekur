@@ -952,6 +952,9 @@ struct Core {
     // at most once a minute. Not forced: quiet, and after a failed fetch not again for 10 minutes
     void plugin_refresh(Buffer* b, bool force = false);
     time_t catalog_at = 0, catalog_tried = 0;  // when the cached index was fetched; the last fetch started (index only)
+    bool plug_check = false;      // the daily check asked for the catalog: plugin_updates_note() once it's here
+    void plugin_updates_check();  // check_updates, once a day: only with plugins installed, only tells
+    void plugin_updates_note();   // the console line naming newer versions, each said once (kept in <plugins>/.catalog.told)
     void catalog_load();  // .catalog.json into catalog_cache, once
     std::vector<std::string> plugin_scopes() const;  // "", every network, every joined channel ("net/#chan"), every scope in the config
     // a plugin's key in that scope: as set exactly there ("" = not), or with what it falls back to (channel, network, global, def)

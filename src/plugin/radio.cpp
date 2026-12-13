@@ -298,10 +298,13 @@ void Core::radio_poll(const std::vector<pollfd>& fds, size_t from) {
         radio_fail(radio.res > 0 ? "yt-dlp took too long" : "no sound came from the stream");
         return;
     }
-    if (radio.pl > 0 && waitpid(radio.pl, nullptr, WNOHANG) != 0) {  // the player was closed: the web still plays
+    if (radio.pl > 0 && waitpid(radio.pl, nullptr, WNOHANG) != 0) {  // the player was closed or couldn't play (no sound device)
         radio.pl = -1;
         if (radio.pl_fd >= 0) ::close(radio.pl_fd), radio.pl_fd = -1;
         radio.pl_buf.clear();
+        if (!web_up) { radio_fail(radio.player + " stopped, and no webchat is open to hear it"); return; }
+        radio.host = false, dirty = true;  // the webchat still plays: only it, from now on
+        notify(Ev::RADIO, nullptr);
     }
     for (size_t i = 0; i < radio.dying.size();) {
         auto& [pid, at] = radio.dying[i];

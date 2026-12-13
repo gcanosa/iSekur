@@ -250,6 +250,7 @@ void Core::plugins_poll() {
     time_t now = time(nullptr);
     for (auto& p : plugins)
         if (p->store_dirty && now - p->store_at >= STORE_EVERY) store_flush(p.get());
+    if (plug_check && !catalog) plug_check = false, plugin_updates_note();
     if (!catalog || !catalog->done.load(std::memory_order_acquire)) return;
     auto j = catalog;
     catalog.reset();
@@ -358,6 +359,27 @@ void Core::plugin_refresh(Buffer* b, bool force) {
     }
     catalog_tried = now;
     catalog_start(*this, b, force ? "fetch" : "refresh", {});
+}
+
+void Core::plugin_updates_check() {
+    if (cfg_path.empty() || plugin_files(plugin_dir()).empty()) return;
+    plug_check = true;
+    plugin_refresh(bufs.front().get());  // none started (a copy under 12h old): the note comes from that copy
+}
+
+void Core::plugin_updates_note() {
+    std::string path = plugin_dir() + "/.catalog.told", told = "\n" + read_all(path), all, list;
+    int n = 0;
+    bool fresh = false;
+    for (auto& r : catalog_rows()) {
+        if (!r.update || r.too_new || r.local.empty()) continue;  // no version of its own: maybe the user's file, not an old copy
+        std::string ver = clean_text(r.version), key = r.name + " " + ver + "\n";
+        fresh |= told.find("\n" + key) == std::string::npos;
+        all += key, list += (n++ ? ", " : "") + r.name + " " + clean_text(r.local) + " \u2192 " + ver;
+    }
+    if (!fresh) return;
+    info_note(nullptr, "\x02\u2191 Plugin update" + std::string(n > 1 ? "s" : "") + ":\x02 " + list + " \u00b7 /plugin update");
+    std::ofstream(path, std::ios::binary) << all;
 }
 
 std::string plugin_sec(const std::string& name, const std::string& scope) { return "plugin." + name + (scope.empty() ? "" : "@" + scope); }

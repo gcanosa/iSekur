@@ -3744,7 +3744,7 @@ $("#plugref").onclick = () => plugRun("/plugin refresh");  // at most once a min
 $("#plugback").onclick = () => { plugCfg = ""; renderPlugCfg.sig = ""; renderPlugins(); };
 for (const b of $("#plugtabs").children) b.onclick = () => {
   plugTab = b.dataset.tab; renderPlugins();
-  if (plugTab === "cat" && plug && !plug.have && !plug.fetching) send({t: "plugref", buf: active});
+  if (plugTab === "cat" && plug && !plug.fetching) send({t: "plugref", buf: active});
 };
 function plugRun(cmd) { if (plug) plugMark = plug.added; send({t: "input", buf: active, text: cmd}); setTimeout(plugAsk, 150); }
 const truthy = v => ["on", "true", "yes", "1"].includes(v);
