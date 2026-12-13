@@ -6605,6 +6605,52 @@ end)
         assert(!there(user + "ocean.theme") && tc.theme.name == "default" && ini_get(tc.cfg, "general", "theme") == "default" &&
                tc.flash == "Theme ocean removed: switched to default" && has(tc.theme_available(), "ocean"));
 
+        {  // updates: an installed copy that is an older version of the catalog's is marked, told once and updated; an edited one is left alone
+            const std::string v1 = good + "# 1\n", v2 = good + "# 2\n", edited = v1 + "# mine\n";
+            put(cat + "themes/kelp.theme", v2), put(cat + "themes/broken.theme", broken);
+            auto idx = [&](const std::string& n, const std::string& now, const std::string& old) {
+                return "{\"name\": \"" + n + "\", \"author\": \"Ann\", \"sha256\": \"" + sha256_of(now) + "\", \"old_sha256\": \"" + sha256_of("x") + " " + sha256_of(old) + "\"}";
+            };
+            put(cat + "index.json", "[" + idx("kelp", v2, v1) + "," + idx("reef", v2, v1) + "," + idx("broken", broken, v1) + "," + idx("dracula", v2, "[colors]\ndefault = white black\n") + "]");
+            put(user + "kelp.theme", v1), put(user + "reef.theme", edited);
+            auto notes = [&](Core& c) {
+                c.theme_updates_check();
+                for (int i = 0; i < 500 && !c.tcat.jobs.empty(); i++) usleep(10000), c.themes_poll();
+                int n = 0;
+                for (auto& l : c.bufs.front()->lines) n += l.text == "\x02\u2191 Theme update:\x02 kelp \u00b7 /theme update";
+                return n;
+            };
+            assert(notes(tc) == 1 && notes(tc) == 1);
+            Core t2;
+            t2.cfg_path = tc.cfg_path;
+            t2.open(nullptr, BT::STATUS, "isekur");
+            assert(notes(t2) == 0);  // said before, by another start
+            assert(tc.theme_outdated("kelp") && !tc.theme_outdated("reef") && !tc.theme_outdated("dracula") && !tc.theme_outdated("nope"));
+            assert(tc.theme_info("kelp")["author"] == "Ann" && tc.theme_info("reef").empty());
+            assert(Web(tc).themecat_json().find("\"upd\":[\"kelp\"]") != std::string::npos);
+            assert(tc.use_theme("kelp", terr));
+            put(user + "broken.theme", v1);
+            tc.theme_alert = {};
+            tc.exec(th, "/theme update"), wait();
+            assert(slurp(user + "kelp.theme") == v2 && slurp(user + "reef.theme") == edited && slurp(user + "broken.theme") == v1 && !there(user + "kelp.theme.tmp"));
+            assert(tc.theme_alert.first == "Can't update broken" && tc.theme_alert.second.find("needs a newer iSekur") != std::string::npos && tc.tcat.updating.empty());
+            assert(tc.theme.name == "kelp" && !tc.theme_outdated("kelp") && ini_get(tc.cfg, "general", "theme") == "default");  // only previewed: not kept by it
+            auto says = [&](const std::string& cmd, const std::string& what) { tc.exec(th, cmd), wait(); return th->lines.back().text == what; };
+            assert(says("/theme update kelp", "kelp is up to date") && says("/theme update reef", "reef is your own or you changed it: left as it is"));
+            assert(says("/theme update nord", "nord comes with iSekur: it is updated with it") && says("/theme update nope", "No theme named nope is installed"));
+            put(user + "kelp.theme", v1);  // a linked file: the link stays
+            assert(rename((user + "kelp.theme").c_str(), (dir + "real.theme").c_str()) == 0 && symlink((dir + "real.theme").c_str(), (user + "kelp.theme").c_str()) == 0);
+            assert(says("/theme update kelp", "Theme kelp updated") && slurp(dir + "real.theme") == v2 && std::filesystem::is_symlink(user + "kelp.theme"));
+            setenv("ISEKUR_THEME_URL", ("file://" + dir + "nowhere/").c_str(), 1);
+            tc.exec(th, "/theme update"), wait();
+            assert(tc.theme_alert.first == "Can't update themes");
+            setenv("ISEKUR_THEME_URL", ("file://" + cat).c_str(), 1);
+            for (const char* n : {"kelp", "reef", "broken"}) unlink((user + n + ".theme").c_str());
+            assert(tc.use_theme("default", terr));
+            tc.theme_alert = {};
+            put(cat + "index.json", index + "]"), put(cat + "themes/kelp.theme", good);
+            tc.tcat.at = 0, tc.theme_catalog(), wait();
+        }
         {  // a theme_dir of your own: installs go there, and one installed beside the config can still be removed
             std::string was = theme_dir, own = std::string(d) + "/own";
             theme_dir = own;

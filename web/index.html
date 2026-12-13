@@ -457,6 +457,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 #dset { width: min(900px, calc(100vw - 32px)); overflow: hidden; }
 /* /theme alone: the installed themes, a filter on top; moving previews them (the terminal too) */
 #dtheme { width: min(380px, calc(100vw - 32px)); }
+#dtheme form { grid-template-columns: minmax(0, 1fr); }
+#dtheme .btns { flex-wrap: wrap; }  /* Uninstall, Update, Cancel and Keep: two rows on a phone */
 #thbody, #thpick, #thside { display: contents; }  /* narrow: one column; wide: see the media query below */
 #thlist { max-height: clamp(90px, calc(var(--vvh, 100dvh) - 470px * var(--z, 1)), 360px); overflow-y: auto;  /* what the screenshot and buttons leave */
   display: flex; flex-direction: column; gap: 2px; }
@@ -1112,7 +1114,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
     <div id="thside"><div id="thshot"></div><div id="thinfo"></div></div>
   </div>
   <div class="hint" id="thhint"></div>
-  <div class="btns"><button type="button" id="thrm" class="left" title="Delete this theme's file (Alt+U)">Uninstall…</button><button value="cancel" formnovalidate>Cancel</button><button class="go" id="thok" value="ok">Keep</button></div>
+  <div class="btns"><button type="button" id="thrm" class="left" title="Delete this theme's file (Alt+U)">Uninstall…</button><button type="button" id="thup" hidden>Update</button><button value="cancel" formnovalidate>Cancel</button><button class="go" id="thok" value="ok">Keep</button></div>
 </form></dialog>
 <dialog id="dbans"><form method="dialog">
   <h2 id="dbans-h">Bans</h2>
@@ -3171,6 +3173,7 @@ function renderThemes() {
       b.type = "button"; b.textContent = n; b.className = i === thSel ? "on" : ""; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === thSel);
       const c = document.createElement("span"); c.className = "ck"; c.textContent = !a && n === thOrig ? "✓" : ""; b.prepend(c);  // ✓ the theme in use, in its accent
       if (!a && thCat.mine.includes(n)) { const m = document.createElement("span"); m.className = "mine"; m.textContent = "◆"; m.title = "Added: not part of iSekur"; m.setAttribute("aria-label", m.title); b.append(m); }
+      if (!a && thCat.upd?.includes(n)) b.append(el("span", "mine", "↑ update"));
       b.onclick = () => { thSel = i; thPick(); deskFocus($("#thq")); };
       b.ondblclick = () => dtheme.close("ok");
       box.append(b);
@@ -3184,6 +3187,7 @@ function renderThemes() {
   $("#thok").textContent = a ? "Install" : "Keep";
   const rm = n && !a && thCat.rm[n];
   $("#thrm").hidden = !rm;
+  $("#thup").hidden = a || !thCat.upd?.includes(n);
   $("#thhint").textContent = "↑↓ or a click previews · Enter " + (a ? "installs" : "keeps") + (rm ? " · Alt+U uninstalls" : "") + " · Esc goes back";
   thShot(n);
   thInfo(n, a);
@@ -3194,7 +3198,7 @@ function thInfo(n, avail) {
   box.textContent = "";
   if (!n) return;
   const i = thCat.info[n] || {}, listed = n in thCat.info, mine = thCat.mine.includes(n);
-  const from = !mine && !avail ? "Comes with iSekur" : listed ? "From the catalog · " + (avail ? "not installed" : "installed")
+  const from = !mine && !avail ? "Comes with iSekur" : listed ? "From the catalog · " + (avail ? "not installed" : thCat.upd?.includes(n) ? "installed, a newer version is available" : "installed")
     : thCat.st === "ok" ? "Yours: not the catalog's" : "Added (no details: the catalog " + (thCat.st === "off" ? "can't be reached)" : "is loading)");
   box.append(el("b", "", n), el("div", "from", from));
   if (avail && (thCat.newer || []).includes(n)) box.append(el("div", "", "Needs a newer iSekur than this one: update it, /restart, then install."));
@@ -3248,6 +3252,7 @@ async function thRemove() {
   deskFocus($("#thq"));
 }
 $("#thrm").onclick = thRemove;
+$("#thup").onclick = () => { const [n] = thList()[thSel] || []; if (n) send({t: "theme_update", buf: active, name: n}); deskFocus($("#thq")); };
 $("#thq").oninput = () => { thSel = 0; thPick(); };
 dtheme.onkeydown = e => {
   const q = $("#thq");
@@ -4257,6 +4262,7 @@ function suggest(s) {
   }
   if (cmd === "theme") {  // installed themes containing what's typed
     for (const n of theme.themes || []) if (n.toLowerCase().includes(arg.toLowerCase())) out.push([n, "  ", n === theme.name ? "(current)" : ""]);
+    if (arg && "update".startsWith(arg.toLowerCase())) out.push(["update", "  ", "the catalog's themes you have, to their newest version"]);
     return [sp + 1, out];
   }
   if (cmd === "help") { cm(arg, false); return [sp + 1, out]; }

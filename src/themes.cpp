@@ -1,5 +1,5 @@
 // The community theme catalog (github.com/gcanosa/isekur-themes): index.json and themes/<name>.theme, fetched once per
-// session, checked against sha256 and the repo's own rules, installed into ~/.config/isekur/themes (or your theme_dir) and removed again.
+// session, checked against sha256 and the repo's own rules, installed into ~/.config/isekur/themes (or your theme_dir), updated and removed again.
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -8,9 +8,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 #include "core.h"
 #include "shipped_themes.h"  // SHIPPED_THEMES: from themes/*.theme at build time
@@ -247,11 +249,24 @@ std::string Core::theme_removable(const std::string& name) const {
     return "";
 }
 
+static bool old_copy(const std::map<std::string, std::string>& e, const std::string& sha) {  // an earlier version of the catalog's
+    auto o = e.find("old_sha256");
+    return o != e.end() && sha.size() == 64 && (" " + o->second + " ").find(" " + sha + " ") != std::string::npos;
+}
+
+bool Core::theme_outdated(const std::string& name) const {
+    auto e = tcat.index.find(name);
+    std::string path = e == tcat.index.end() ? "" : theme_removable(name);
+    if (path.empty()) return false;
+    std::string sha = sha256_of(read_file(path));
+    return sha != e->second.at("sha256") && old_copy(e->second, sha);
+}
+
 std::map<std::string, std::string> Core::theme_info(const std::string& name) const {
     auto e = tcat.index.find(name);
     if (e == tcat.index.end() || theme_shipped(name)) return {};
     auto info = e->second;
-    if (installed(name) && (theme_removable(name).empty() || sha256_of(read_file(theme_removable(name))) != info["sha256"])) return {};
+    if (installed(name) && !theme_outdated(name) && (theme_removable(name).empty() || sha256_of(read_file(theme_removable(name))) != info["sha256"])) return {};
     return info;
 }
 
@@ -287,6 +302,75 @@ static void finish_install(Core& c, const std::string& name) {
     c.print(b, LK::INFO, "Theme " + name + " installed");
     keep(c, b, name);
     c.notify(Ev::THEMES, nullptr);
+}
+
+// tcat.files[name] over the installed copy
+static void finish_update(Core& c, const std::string& name) {
+    auto& w = c.tcat.want_update;
+    c.tcat.updating.erase(name);
+    if (!c.theme_outdated(name)) return;  // changed or uninstalled while it was on its way
+    const std::string& body = c.tcat.files[name];
+    std::error_code ec;
+    std::string path = std::filesystem::canonical(c.theme_removable(name), ec).string(), tmp = path + ".tmp";  // a link stays one: its file is written
+    FILE* f = ec ? nullptr : fopen(tmp.c_str(), "wb");
+    bool ok = f && fwrite(body.data(), 1, body.size(), f) == body.size();
+    ok = f && fclose(f) == 0 && ok && rename(tmp.c_str(), path.c_str()) == 0;
+    if (!ok) {
+        if (f) unlink(tmp.c_str());
+        theme_fail(c, w.buf, w.web, "Can't update " + name, "can't write " + c.theme_removable(name));
+        return;
+    }
+    Buffer* b = c.bufs.front().get();
+    for (auto& x : c.bufs)
+        if (x->id == w.buf) b = x.get();
+    c.print(b, LK::INFO, "Theme " + name + " updated");
+    std::string err;
+    if (c.theme.name == name && c.use_theme(name, err)) c.plugins_reshow();
+    c.notify(Ev::THEMES, nullptr);
+    c.dirty = true;
+}
+
+void Core::theme_update(Buffer* b, const std::string& name, bool web) {
+    tcat.want_update = {true, name, b->id, web};
+    theme_fetch(*this, "");
+}
+
+// the index came (ok) or didn't: the updates that wait for it
+static void start_update(Core& c, bool ok) {
+    auto& w = c.tcat.want_update;
+    w.on = false;
+    const std::string what = w.name.empty() ? "themes" : w.name;
+    if (!ok) { theme_fail(c, w.buf, w.web, "Can't update " + what, "The catalog can't be reached."); return; }
+    std::vector<std::string> names;
+    for (auto& [n, e] : c.tcat.index)
+        if ((w.name.empty() || n == w.name) && c.theme_outdated(n)) names.push_back(n);
+    if (names.empty()) {
+        Buffer* b = c.bufs.front().get();
+        for (auto& x : c.bufs)
+            if (x->id == w.buf) b = x.get();
+        const std::string& n = w.name;
+        c.print(b, LK::INFO, n.empty() ? "Your themes are up to date with the catalog" : theme_shipped(n) ? n + " comes with iSekur: it is updated with it" :
+                             !installed(n) ? "No theme named " + n + " is installed" : c.theme_info(n).empty() ? n + " is your own or you changed it: left as it is" : n + " is up to date");
+        return;
+    }
+    for (auto& n : names) {
+        c.tcat.updating.insert(n);
+        if (c.tcat.files.count(n)) finish_update(c, n);
+        else theme_fetch(c, n);
+    }
+}
+
+void Core::theme_updates_check() {
+    if (cfg_path.empty()) return;
+    for (auto& n : theme_names())
+        if (!theme_removable(n).empty()) { tcat.note = true, theme_fetch(*this, ""); return; }
+}
+
+void Core::theme_updates_note() {
+    std::vector<std::pair<std::string, std::string>> ups;
+    for (auto& [n, e] : tcat.index)
+        if (theme_outdated(n)) ups.push_back({n + " " + e.at("sha256"), n});
+    updates_note(theme_user_dir() + "/.catalog.told", "Theme", ups, "/theme update");
 }
 
 void Core::theme_preview(const std::string& name) {
@@ -351,11 +435,14 @@ void Core::themes_poll() {
         if (j->name.empty()) {
             bool ok = false;
             auto idx = j->err.empty() ? plugin_index(j->body, &ok) : std::vector<std::map<std::string, std::string>>{};
+            bool note = std::exchange(tcat.note, false) && ok;
+            if (!ok && tcat.want_update.on) start_update(*this, false);
             if (!ok && tcat.state == ThemeCatalog::HAVE) continue;  // a refresh that failed: the list we have stays
             tcat.index.clear();
             for (auto& e : idx)
                 if (theme_name_ok(e["name"])) {
                     for (auto& [k, v] : e) v = clean_text(v);
+                    e["sha256"];  // there, if only empty
                     tcat.index[e["name"]] = e;
                 }
             for (auto f = tcat.files.begin(); f != tcat.files.end();) {  // a theme changed since: its file is fetched again
@@ -366,6 +453,8 @@ void Core::themes_poll() {
             tcat.state = ok ? ThemeCatalog::HAVE : ThemeCatalog::OFFLINE;
             if (ok) tcat.at = time(nullptr);
             tcat.base = j->base;
+            if (note) theme_updates_note();
+            if (tcat.want_update.on) start_update(*this, true);
             notify(Ev::THEMES, nullptr);
             continue;
         }
@@ -374,15 +463,17 @@ void Core::themes_poll() {
         if (why.empty() && (e == tcat.index.end() || sha256_of(j->body) != e->second["sha256"])) why = "refused: its checksum doesn't match the catalog's";
         if (why.empty()) {
             if (std::string bad = theme_check(j->body); !bad.empty()) {
-                why = "It needs a newer iSekur than this one. Update iSekur (git pull && make, or your package manager), /restart, then install it. (" + bad + ")";
+                why = "It needs a newer iSekur than this one. Update iSekur (git pull && make, or your package manager), /restart, then try again. (" + bad + ")";
                 if (tcat.newer.insert(j->name).second) notify(Ev::THEMES, nullptr);  // the pickers say so before Enter
             } else tcat.newer.erase(j->name);
         }
         if (why.empty()) {
             tcat.files[j->name] = j->body;  // only checked ones are kept: a bad one is asked for again
             themes_ready(j->name);
+            if (tcat.updating.count(j->name)) finish_update(*this, j->name);
             continue;
         }
+        if (tcat.updating.erase(j->name)) theme_fail(*this, tcat.want_update.buf, tcat.want_update.web, "Can't update " + j->name, why);
         if (tcat.want == j->name) tcat.want.clear();
         if (auto w = tcat.want_install; w.name == j->name) {
             tcat.want_install = {};

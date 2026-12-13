@@ -197,9 +197,10 @@ fifo         = off
 fifo_path    =
 
 # Once a day, ask github.com for the latest iSekur release; a newer one shows in /about
-# and lights the webchat's ⓘ. With plugins installed it also fetches their catalog (from
-# raw.githubusercontent.com), and the console tab says once when one has a newer version:
-# nothing is updated until you run /plugin update. The requests carry nothing about you.
+# and lights the webchat's ⓘ. With plugins or catalog themes installed it also fetches
+# their lists (from raw.githubusercontent.com), and the console tab says once when one has a
+# newer version: nothing is updated until you run /plugin update or /theme update. The requests
+# carry nothing about you.
 check_updates = on
 
 # Away by yourself when idle or detached: the autoaway plugin (/plugin install autoaway).

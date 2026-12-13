@@ -104,6 +104,9 @@ struct ThemeCatalog {
     std::vector<std::shared_ptr<struct ThemeJob>> jobs;
     std::string want;                          // a theme to preview once its file is here
     struct { std::string name; int buf = 0; bool web = false; } want_install;
+    struct { bool on = false; std::string name; int buf = 0; bool web = false; } want_update;  // /theme update [name]: waits for the index
+    std::set<std::string> updating;            // the updates whose file is on its way
+    bool note = false;                         // the daily check asked for the index: theme_updates_note() once it's here
 };
 Style note_style(const Theme& t);  // the INFO badge on iSekur's own notices: [colors] note, else made from hilight
 Style plugin_style(const Theme& t);  // a plugin's badge: [colors] plugin, else made from tab_active
@@ -543,6 +546,12 @@ struct Core {
     void theme_preview(const std::string& name);       // show it, installed or from the catalog, without keeping it
     void theme_install(Buffer* b, const std::string& name, bool web = false);  // fetch, check, write, /set theme
     void theme_remove(Buffer* b, const std::string& name, bool web = false);
+    bool theme_outdated(const std::string& name) const;  // installed from the catalog, which has a newer version. A file you edited isn't
+    void theme_update(Buffer* b, const std::string& name, bool web = false);  // "": all of them. The index first, then their files
+    void theme_updates_check();                        // check_updates, once a day: only with catalog themes installed, only tells
+    void theme_updates_note();
+    // one console line about updates, (key, text) each, unless every key was said before: the keys are kept in path
+    void updates_note(const std::string& path, const std::string& what, const std::vector<std::pair<std::string, std::string>>& ups, const std::string& cmd);
     // what the catalog says about it (author, description...); empty: nothing, or your file under that name isn't the catalog's
     std::map<std::string, std::string> theme_info(const std::string& name) const;
     void themes_poll();                                // tick(): finished fetches

@@ -368,18 +368,13 @@ void Core::plugin_updates_check() {
 }
 
 void Core::plugin_updates_note() {
-    std::string path = plugin_dir() + "/.catalog.told", told = "\n" + read_all(path), all, list;
-    int n = 0;
-    bool fresh = false;
+    std::vector<std::pair<std::string, std::string>> ups;
     for (auto& r : catalog_rows()) {
         if (!r.update || r.too_new || r.local.empty()) continue;  // no version of its own: maybe the user's file, not an old copy
-        std::string ver = clean_text(r.version), key = r.name + " " + ver + "\n";
-        fresh |= told.find("\n" + key) == std::string::npos;
-        all += key, list += (n++ ? ", " : "") + r.name + " " + clean_text(r.local) + " \u2192 " + ver;
+        std::string ver = clean_text(r.version);
+        ups.push_back({r.name + " " + ver, r.name + " " + clean_text(r.local) + " \u2192 " + ver});
     }
-    if (!fresh) return;
-    info_note(nullptr, "\x02\u2191 Plugin update" + std::string(n > 1 ? "s" : "") + ":\x02 " + list + " \u00b7 /plugin update");
-    std::ofstream(path, std::ios::binary) << all;
+    updates_note(plugin_dir() + "/.catalog.told", "Plugin", ups, "/plugin update");
 }
 
 std::string plugin_sec(const std::string& name, const std::string& scope) { return "plugin." + name + (scope.empty() ? "" : "@" + scope); }

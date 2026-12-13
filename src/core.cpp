@@ -192,11 +192,26 @@ void Core::check_update(time_t now) {
     if (upd || now < upd_at || !opt_on(nullptr, "check_updates", true)) return;
     upd_at = now + 86400;
     plugin_updates_check();
+    theme_updates_check();
     upd = std::make_shared<UpdateCheck>();
     std::thread([u = upd] {
         u->ver = release_tag(https_head("github.com", "/gcanosa/iSekur/releases/latest"));
         u->done.store(true, std::memory_order_release);
     }).detach();
+}
+
+void Core::updates_note(const std::string& path, const std::string& what, const std::vector<std::pair<std::string, std::string>>& ups, const std::string& cmd) {
+    std::stringstream told;
+    told << "\n" << std::ifstream(path, std::ios::binary).rdbuf();
+    std::string all, list;
+    bool fresh = false;
+    for (auto& [key, text] : ups) {
+        fresh |= told.str().find("\n" + key + "\n") == std::string::npos;
+        all += key + "\n", list += (list.empty() ? "" : ", ") + text;
+    }
+    if (!fresh) return;
+    info_note(nullptr, "\x02\u2191 " + what + " update" + (ups.size() > 1 ? "s" : "") + ":\x02 " + list + " \u00b7 " + cmd);
+    std::ofstream(path, std::ios::binary) << all;
 }
 
 std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std::vector<int>* typed, const std::string& update) {
@@ -3069,6 +3084,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (cmd == "theme") {
         std::string err;
         while (!args.empty() && isspace((unsigned char)args.back())) args.pop_back();  // a picked suggestion leaves "ayu "
+        if (argv.size() && argv[0] == "update") { theme_update(b, argv.size() > 1 ? theme_name(argv[1]) : "", from_web); return; }
         if (args.empty() && tty && !from_web) { theme_win = dirty = true; return; }  // the terminal's theme picker
         if (args.empty()) {
             std::string l;

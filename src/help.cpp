@@ -392,11 +392,14 @@ static const std::vector<CmdInfo> CMDS = {
      "twice for each one. The same by hand: /keys set <action> <key> (C-b, M-Right, F5; C-b>d for two keys), "
      "/keys add, /keys default <action>. Both UIs share the keys; they are the [keys] section of the config.",
      {"/keys", "/keys set detach C-b>d", "/keys add find_tab F5", "/keys default detach"}},
-    {"theme", "Windows", "[name]", "Show or switch the color theme",
+    {"theme", "Windows", "[name | update [name]]", "Show or switch the color theme",
      "Alone: a picker in the terminal and the webchat; type to filter, Up/Down previews live (both), Enter keeps (as /set theme, so /save writes it), Esc goes back. "
      "Under Installed it lists the community catalog's themes (Available, from github.com/gcanosa/isekur-themes, fetched when the picker opens, again once that copy is 5 minutes old): "
      "Enter installs one into ~/.config/isekur/themes/ (your theme_dir, if you set one) and applies it. A \u25c6 marks a theme that didn't come with iSekur (+ without a UTF-8 locale); "
      "Alt+U (or Delete) uninstalls it after asking, naming the file. In the terminal Alt+U needs Option as Alt on macOS (Ghostty: macos-option-as-alt; Terminal: Use Option as Meta key); Delete always works. "
+     "\u2191 update marks one the catalog has a newer version of: F5 (the webchat: the Update button) updates it, /theme update all of them, "
+     "/theme update name one. A theme file you changed is yours: never marked or overwritten. The console tab tells you when there is an update, "
+     "checked once a day unless check_updates is off. "
      "Both show who made a catalog theme and when it was added; the webchat also shows a screenshot of each theme, built-in ones too, loaded by your browser from GitHub. "
      "$ISEKUR_THEME_URL (https:// or file://) points at another catalog. "
      "Themes are files in themes/*.theme (also ~/.config/isekur/themes/); /set theme_dir ~/mythemes looks in your own folder first, "
@@ -404,7 +407,7 @@ static const std::vector<CmdInfo> CMDS = {
      "so copying one is a full template for your own. The switch is live; /set theme name + /save keeps it. "
      "With $NO_COLOR set (no-color.org), the terminal draws the default theme without colors (it is the nocolor theme); "
      "a theme you chose and the webchat keep theirs. --attach brings the attaching shell's NO_COLOR.",
-     {"/theme", "/theme dracula", "/theme catppuccin-latte", "/set theme_dir ~/mythemes"}},
+     {"/theme", "/theme dracula", "/theme catppuccin-latte", "/theme update", "/set theme_dir ~/mythemes"}},
 
     // ---- Settings
     {"set", "Settings", "[[section.]key [value]]", "The settings window, or show or change one setting",

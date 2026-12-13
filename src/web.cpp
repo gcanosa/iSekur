@@ -905,6 +905,7 @@ void Web::ws_frames(Client& cl) {
         else if (m["t"] == "theme") c.theme_preview(m["name"]);  // the theme picker's live preview
         else if (m["t"] == "theme_cat") c.theme_catalog(), cl.conn.out += ws_frame(themecat_json());  // the picker opened
         else if (m["t"] == "theme_install") c.from_web = true, c.theme_install(b, m["name"], true), c.from_web = false;
+        else if (m["t"] == "theme_update" && !m["name"].empty()) c.theme_update(b, m["name"], true);
         else if (m["t"] == "theme_remove") c.from_web = true, c.theme_remove(b, m["name"], true), c.from_web = false;
         else if (m["t"] == "view_end" && c.view_on(true)) c.view_end();  // Esc in the zen plugin's focus view
         else if (m["t"] == "choice") c.choice_act(atoi(m["i"].c_str()), m["text"]);  // a plugin's question: the row picked, 0 cancelled
@@ -1169,8 +1170,10 @@ std::string Web::themecat_json() {
     };
     auto have = theme_names();
     std::vector<std::string> mine;
+    std::vector<std::string> upd;  // older than the catalog's
     std::string rm;
     for (auto& n : have) {
+        if (c.theme_outdated(n)) upd.push_back(n);
         if (!theme_shipped(n)) mine.push_back(n);
         if (std::string p = c.theme_removable(n); !p.empty()) rm += (rm.empty() ? "" : ",") + json_str(n) + ":" + json_str(p);
     }
@@ -1190,7 +1193,7 @@ std::string Web::themecat_json() {
     // screenshots come to the browser straight from the catalog's address: https only
     std::string shots = c.tcat.base.rfind("https://", 0) == 0 ? c.tcat.base + "screenshots/" : "";
     return "{\"t\":\"themecat\",\"themes\":" + arr(have) + ",\"mine\":" + arr(mine) + ",\"rm\":{" + rm + "},\"avail\":" + arr(c.theme_available()) +
-           ",\"info\":{" + info + "},\"cat\":[" + cat + "],\"newer\":[" + newer + "],\"shots\":" + json_str(shots) +
+           ",\"info\":{" + info + "},\"cat\":[" + cat + "],\"upd\":" + arr(upd) + ",\"newer\":[" + newer + "],\"shots\":" + json_str(shots) +
            ",\"st\":" + (c.tcat.state == ThemeCatalog::HAVE ? "\"ok\"" : c.tcat.state == ThemeCatalog::OFFLINE ? "\"off\"" : "\"loading\"") + "}";
 }
 

@@ -2180,11 +2180,13 @@ void Tui::draw_themes(int W, int H) {
         fill(yy, tw.x0 + 1, x1 - 1, st);
         int nx = text(tw.x0 + 2, yy, x1 - 2, (on ? "▸ " : "  ") + r.name, st, false);
         if (r.kind == 'i' && !theme_shipped(r.name)) nx = text(nx + 1, yy, x1 - 2, mark, st, false);
+        if (r.kind == 'i' && c.theme_outdated(r.name)) nx = text(nx + 1, yy, x1 - 2, *mark == '+' ? "update" : "\u2191 update", st, false);
         if (r.name == tw.orig) { Style d = dim; on_row(d, st); text(nx + 1, yy, x1 - 2, "(was)", d, false); }
     }
     std::string hint = "↑↓ preview · type: filter · Enter keep · Esc back";
     if (cur >= 0 && l[(size_t)cur].kind == 'a') hint = "↑↓ preview · Enter install · Esc back";
     else if (cur >= 0 && !c.theme_removable(l[(size_t)cur].name).empty()) hint = "↑↓ preview · Enter keep · " + key_label("M-u") + " uninstall · Esc back";
+    if (cur >= 0 && l[(size_t)cur].kind == 'i' && c.theme_outdated(l[(size_t)cur].name)) hint = "Enter keep · F5 update · " + key_label("M-u") + " uninstall · Esc back";
     if (cur >= 0) {  // three lines about it: the description, who made it, where and when
         const std::string& name = l[(size_t)cur].name;
         auto info = c.theme_info(name);
@@ -2192,7 +2194,7 @@ void Tui::draw_themes(int W, int H) {
         std::string about = info["description"], by = join(info["author"].empty() ? "" : "by " + info["author"], info["contact"]),
                     at = join(info["github"].empty() ? "" : "@" + info["github"], info["added"].empty() ? "" : "added " + info["added"]);
         if (info.empty() && l[(size_t)cur].kind == 'i') about = theme_shipped(name) ? "Comes with iSekur" : "Yours: no details";
-        if (c.tcat.newer.count(name)) about = "Needs a newer iSekur: update it, then install", hint = "↑↓ preview · Esc back";
+        if (c.tcat.newer.count(name)) about = "Needs a newer iSekur: update it first", hint = "↑↓ preview · Esc back";
         int w = tw.w - 4, yy = y0 + bh - 5;
         for (auto& line : {about, by, at}) {
             if (text(tw.x0 + 2, yy, x1 - 2, line, yy == y0 + bh - 5 ? bs : dim, false) >= x1 - 2 && (int)from_utf8(line).size() > w) cell(x1 - 3, yy, U'…', dim);
@@ -2231,6 +2233,10 @@ void Tui::theme_key(int k, uint32_t ch) {
         auto have = theme_names();
         if (std::find(have.begin(), have.end(), c.theme.name) == have.end()) c.theme_preview(tw.orig);
         if (c.theme.name != tw.orig) c.exec(c.active, "/set theme " + c.theme.name);  // /save keeps it
+        return;
+    }
+    if (k == TB_KEY_F5) {
+        if (cur >= 0 && l[(size_t)cur].kind == 'i' && c.theme_outdated(l[(size_t)cur].name)) c.theme_update(c.active, l[(size_t)cur].name);
         return;
     }
     if (k == TB_KEY_DELETE) {  // Alt+U comes here too
@@ -4543,6 +4549,7 @@ int Tui::suggest(std::vector<Sugg>& out) const {
         if (cmd == "theme") {  // installed themes containing what's typed
             for (auto& n : theme_names())
                 if (irc_lower(n).find(irc_lower(arg)) != std::string::npos) out.push_back({n, "  ", n == c.theme.name ? "(current)" : ""});
+            if (!arg.empty() && std::string("update").rfind(irc_lower(arg), 0) == 0) out.push_back({"update", "  ", "the catalog's themes you have, to their newest version"});
             return (int)sp + 1;
         }
         if (cmd == "help") { cmds(arg, false); return (int)sp + 1; }
