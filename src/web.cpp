@@ -863,6 +863,7 @@ void Web::ws_frames(Client& cl) {
         }
         if (op != 1) continue;
         auto m = json_flat(p);
+        if (m["t"] == "ping") { cl.conn.out += ws_frame("{\"t\":\"pong\"}"); continue; }  // locked too: the page can't see the protocol's own pings
         if (m["t"] != "wake" && m["t"] != "ssize" && m["t"] != "typing" && m["t"] != "read" && m["t"] != "seen") crumb("web", m["t"].c_str());
         if (m["t"] == "wake") { c.wake(!m["move"].empty()); continue; }  // a key, click or mouse move: someone's here (nothing of the session)
         if (m["t"] == "ssize") {

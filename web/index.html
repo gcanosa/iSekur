@@ -1984,7 +1984,29 @@ function select(id, follow) {
   if (!narrow.matches) $("#line").focus();
 }
 
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+const live = () => !!ws && ws.readyState === 1;
+function send(o) { if (live()) { ws.send(JSON.stringify(o)); if (!waiting) probe(); } }
+// Is anyone there? A phone back from sleep, or a network that changed, can leave a socket that says it is open and brings
+// nothing: every send is followed by a ping, as are 15 quiet seconds, and no message at all in `wait` ms means a new connection
+let beatT = 0, waiting = false;
+function probe(wait = 10000) {
+  clearTimeout(beatT);
+  if (!ws) return;
+  if (live()) ws.send('{"t":"ping"}');  // still connecting: only the wait
+  waiting = true;
+  const t0 = Date.now();
+  beatT = setTimeout(() => Date.now() - t0 > wait + 2000 ? probe(wait) : drop(), wait);  // the page itself slept: ask again
+}
+function heard() { waiting = false; clearTimeout(beatT); beatT = setTimeout(probe, 15000); }
+function drop() {  // its close may never be told, so it isn't waited for
+  clearTimeout(beatT); waiting = false;
+  if (ws) ws.onopen = ws.onmessage = ws.onclose = null, ws.close(), ws = null;
+  ssOn(false);
+  if (locked) $("#lockerr").textContent = "No answer from iSekur: reconnecting…";
+  boot();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) probe(4000); });
+addEventListener("online", () => probe(4000));
 
 function applyTheme() {
   const r = document.documentElement.style;
@@ -2325,11 +2347,12 @@ function onMsg(ev) {
 
 // /lock: while locked the server sends none of the session and takes only the password; this page
 // drops what it had, and gets it all again on unlock (in the terminal or here)
-let locked = false;
+let locked = false, lockSent = false;  // lockSent: a password went out, no answer yet
 function lockMsg(m) {
   if (m.peek !== undefined) SS.peekS = m.peek;  // lock_prompt_timeout
   const L = $("#lock"), restart = c => { L.classList.remove(c); void L.offsetWidth; L.classList.add(c); };
   if (m.on) {
+    const back = locked && bioArm;  // reconnected, still locked
     if (!locked) {
       locked = true;
       bufs.clear(); order = []; split = null; $("#app").classList.remove("split", "flip");
@@ -2339,11 +2362,12 @@ function lockMsg(m) {
       L.className = ""; restart("on");
       setTimeout(() => $("#lockp").focus(), 60);
       bioLock(m.bio, true);
-    }
-    $("#lockerr").textContent = m.msg || "";
+    } else if (back) bioLock(m.bio, true), bioArm = false;  // the old connection's challenge is no good here
+    $("#lockerr").textContent = m.msg || (back && lockSent ? "The connection was lost. Reconnected: type the password again" : "");
+    lockSent = false;
     if (m.msg) restart("fail"), $("#lockp").select();
   } else if (locked) {
-    locked = false; $("#lockerr").textContent = ""; bioLock(false);
+    locked = lockSent = false; $("#lockerr").textContent = ""; bioLock(false);
     L.classList.remove("fail"); L.classList.add("open"); $("#lockp").blur();
     setTimeout(() => { if (!locked) L.className = ""; if (!locked && !narrow.matches) $("#line").focus(); }, 1000);
   }
@@ -2419,7 +2443,7 @@ let bioC = null, bioAt = 0, bioBusy = false, bioTried = false, bioT = 0;  // bio
 // by itself only when someone comes to a locked page: it opens or reconnects locked, the tab comes back, a key over the
 // screensaver. Not right after locking it here (Alt+S): looking at the phone would unlock it again at once
 let bioArm = true;
-document.addEventListener("visibilitychange", () => { if (!document.hidden && locked) bioTried = false, bioAuto(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && locked && !bioBusy) bioTried = false, send({t: "bio_chal"}); });  // its answer asks the device: never on a dead connection
 function bioLock(on, fresh) {
   clearInterval(bioT); bioC = null; $("#lockbio").hidden = true;
   if (!on || !bioCan) return;
@@ -2546,19 +2570,25 @@ function ssPoke(e) {
 }
 for (const t of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(t, ssPoke, {capture: true, passive: false});
 addEventListener("resize", () => { if (SS.on) ssSize(); });
-$("#lockf").onsubmit = e => { e.preventDefault(); const p = $("#lockp").value; if (p) send({t: "unlock", pass: p}); $("#lockp").value = ""; };
+$("#lockf").onsubmit = e => { e.preventDefault(); const p = $("#lockp").value;
+  if (!p) return;
+  if (!live()) { $("#lockerr").textContent = "Not connected: reconnecting…"; return; }  // the password stays for the next Enter
+  lockSent = true; send({t: "unlock", pass: p}); probe(5000); $("#lockp").value = ""; };
 
 function connect() {
+  if (ws) return;  // two boots at once: one connection, or every line shows twice
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-  ws.onmessage = onMsg;
+  ws.onmessage = e => { heard(); onMsg(e); };
   ws.onopen = () => { bufs.clear(); bioArm = true; };  // the snapshot brings them all again: tabs closed while away must not linger
-  ws.onclose = () => { ws = null; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
+  ws.onclose = () => { ws = null; clearTimeout(beatT); waiting = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
+  probe();
 }
 
 let srvBuild = "";  // the server's build at the first look: another one later (iSekur restarted after an upgrade) means this page is old
 async function boot() {
-  const r = await fetch("/session", {credentials: "same-origin"}).catch(() => null);
-  if (!r) { setTimeout(boot, 3000); return; }
+  const r = await fetch("/session", {credentials: "same-origin", signal: AbortSignal.timeout?.(8000)}).catch(() => null);
+  if (!r || r.status >= 500) {  // 502: a proxy in front, iSekur restarting: not logged out
+    setTimeout(boot, 3000); return; }
   const bld = r.headers.get("X-Build") || "";
   if (srvBuild && bld && bld !== srvBuild) { location.reload(); return; }
   srvBuild = srvBuild || bld;
@@ -2568,8 +2598,10 @@ async function boot() {
 
 $("#lf").onsubmit = async e => {
   e.preventDefault();
+  $("#loginerr").textContent = "";
   const r = await fetch("/login", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({user: $("#lu").value, pass: $("#lp").value})});
+    body: JSON.stringify({user: $("#lu").value, pass: $("#lp").value}), signal: AbortSignal.timeout?.(15000)}).catch(() => null);
+  if (!r || r.status >= 500) { $("#loginerr").textContent = "No answer from iSekur. Try again."; return; }
   if (r.ok) { $("#lp").value = ""; $("#loginerr").textContent = ""; boot(); return; }
   const j = await r.json().catch(() => ({}));
   $("#loginerr").textContent = r.status === 429 ? "Too many attempts. Try again in " + j.wait + "s." : "Wrong user or password.";
@@ -2578,7 +2610,7 @@ $("#lf").onsubmit = async e => {
 function zoomSet(z) { z = Math.round(z * 10) / 10; document.documentElement.style.setProperty("--z", z); if (typeof pwFit === "function") pwFit(); try { z !== 1 ? localStorage.setItem("fz", z) : localStorage.removeItem("fz"); } catch (e) {} }
 for (const b of document.querySelectorAll("#zoom .zm")) b.onclick = () => zoomSet(Math.min(2, Math.max(.7, (+document.documentElement.style.getPropertyValue("--z") || 1) + b.dataset.z / 10)));
 try { const z = +localStorage.getItem("fz"); if (z >= .7 && z <= 2) zoomSet(z); } catch (e) {}
-$("#logout").onclick = async () => { await fetch("/logout", {method: "POST", credentials: "same-origin"}); if (ws) { ws.onclose = null; ws.close(); } boot(); };
+$("#logout").onclick = async () => { await fetch("/logout", {method: "POST", credentials: "same-origin"}); drop(); };
 $("#menu").onclick = () => { $("#nicks").classList.remove("open"); $("#side").classList.toggle("open"); };  // the two overlays cover each other on a phone: one at a time
 const sidebtn = document.createElement("button"); sidebtn.id = "sidebtn";
 const sidetop = document.createElement("div"); sidetop.id = "sidetop";
@@ -4467,6 +4499,7 @@ line.addEventListener("keydown", e => {
 $("#input").onsubmit = async e => {
   e.preventDefault();
   const raw = line.value, v = dec(raw), b = bufs.get(active);
+  if (v && !live()) { note("Not connected to iSekur: reconnecting. Your line is still here", true); return; }
   if (asking()) { line.value = ""; send({t: "input", buf: active, text: v}); return; }  // a password: never in the history
   if (!v || !b) return;
   // paste_confirm = N (default 5, 0 = off): ask before sending more lines than that
