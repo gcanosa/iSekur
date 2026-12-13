@@ -4705,6 +4705,26 @@ int main() {
                          "ssh://me:pw@h", "socks5://h x", "http://@h"})
             assert(!parse_proxy(bad, px, e) && !e.empty());
     }
+    {  // isekur.proxy with a bad url: the connection fails and says why, every time (no Lua error: 5 unload the plugin), never direct
+        char d[] = "/tmp/isekur-proxy-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = d;
+        Core pc;
+        pc.cfg_path = dir + "/isekur.conf";
+        mkdir((dir + "/plugins").c_str(), 0700);
+        std::ofstream(dir + "/plugins/px.lua") << "isekur.on('connect', function(e) isekur.proxy(e.srv, 'sock5://127.0.0.1:9050') end)\n";
+        pc.cfg["plugin.px"]["enabled"] = "on";
+        pc.plugins_sync();
+        ServerCfg sc;
+        sc.name = "n", sc.host = "127.0.0.1", sc.port = 1;
+        Server* s = pc.add_server(sc);
+        for (int i = 0; i < 7; i++) {
+            pc.connect(s);
+            assert(s->state == SS::DISCONNECTED && s->conn.st == Conn::NONE && s->conn.err.rfind("a proxy is socks5://", 0) == 0);
+        }
+        assert(pc.plugins.size() == 1);
+        unlink((dir + "/plugins/px.lua").c_str()), rmdir((dir + "/plugins").c_str()), unlink(pc.cfg_path.c_str()), rmdir(d);
+    }
     {  // isekur.sort_tabs: a network's tabs together in its place, status first, the rest by name; the console stays first
         char d[] = "/tmp/isekur-sort-XXXXXX";
         assert(mkdtemp(d));

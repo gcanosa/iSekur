@@ -58,6 +58,7 @@ bool Conn::connect(const std::string& h, int port, int t, const std::string& c,
     host = h, tls = t, cert = c, key = k, err.clear(), out.clear();
     addrs.clear(), from.clear(), vfail.clear(), vbind_failed = false, ai = 0;
     thost = h, tport = port, pin.clear(), pstep = 0;
+    if (px.kind == Proxy::BAD) { err = px.host; return false; }
     if (px.kind == Proxy::SSH) return spawn_ssh();
     if (px.kind) port = px.port;  // resolve and connect to the proxy, it reaches h for us
     const std::string& rh = px.kind ? px.host : h;
@@ -931,7 +932,7 @@ bool parse_proxy(const std::string& url, Proxy& px, std::string& err) {
     else if (sch == "ssh") px.kind = Proxy::SSH, px.port = 22;
     else { err = "a proxy is socks5://, socks4://, http:// or ssh://, then [user[:password]@]host[:port]"; return false; }
     while (!rest.empty() && rest.back() == '/') rest.pop_back();
-    size_t at = rest.rfind('@');  // ponytail: no %-escapes, a password can't hold an '@'
+    size_t at = rest.rfind('@');  // the last one: a password can hold an '@'. ponytail: no %-escapes
     if (at != std::string::npos) {
         std::string up = rest.substr(0, at);
         rest.erase(0, at + 1);
@@ -966,6 +967,7 @@ bool parse_proxy(const std::string& url, Proxy& px, std::string& err) {
 }
 
 std::string proxy_desc(const Proxy& px) {
+    if (px.kind == Proxy::BAD) return "a proxy that isn't set right";
     static const char* k[] = {"", "socks4", "socks5", "http proxy", "ssh"};
     std::string h = px.host.find(':') != std::string::npos ? "[" + px.host + "]" : px.host;
     return std::string(k[px.kind]) + " " + (px.user.empty() || px.kind != Proxy::SSH ? "" : px.user + "@") + h + ":" + std::to_string(px.port);
@@ -1021,7 +1023,7 @@ bool Conn::proxy_read(std::string& in) {
         if (e == std::string::npos) return true;
         std::string first = pin.substr(0, pin.find("\r\n"));
         int code = 0;
-        if (sscanf(first.c_str(), "HTTP/%*s %d", &code) != 1 || code != 200) {
+        if (sscanf(first.c_str(), "HTTP/%*s %d", &code) != 1 || code / 100 != 2) {
             err = who + first;
             return false;
         }
@@ -1037,10 +1039,11 @@ bool Conn::proxy_read(std::string& in) {
         pin.clear();
         return proxy_send();
     } else {
-        if (pin.size() < 5) return true;
+        if (pin.size() < 2) return true;  // a refusal may be cut short: its code is enough
         static const char* why[] = {"", "general failure", "not allowed by its rules", "network unreachable", "host unreachable",
                                     "connection refused", "TTL expired", "command not supported", "address type not supported"};
-        if (u[0] != 5 || u[1] != 0) { err = who + (u[1] < 9 ? why[u[1]] : "refused"); return false; }
+        if (u[0] != 5 || u[1] != 0) { err = who + (u[0] != 5 ? "not a socks5 answer" : u[1] < 9 ? why[u[1]] : "refused"); return false; }
+        if (pin.size() < 5) return true;
         used = u[3] == 1 ? 10 : u[3] == 4 ? 22 : 7 + (size_t)u[4];
         if (pin.size() < used) return true;
     }

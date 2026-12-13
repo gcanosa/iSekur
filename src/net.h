@@ -18,8 +18,8 @@ struct Resolve {
 
 // connect through: socks4(a), socks5 (the proxy resolves names), http CONNECT, or ssh -W on a jump host
 struct Proxy {
-    enum Kind { NONE, SOCKS4, SOCKS5, HTTP, SSH } kind = NONE;
-    std::string host, user, pass;
+    enum Kind { NONE, SOCKS4, SOCKS5, HTTP, SSH, BAD } kind = NONE;
+    std::string host, user, pass;  // BAD: a URL that didn't parse, host says why: connect() fails, it never goes direct
     int port = 0;
 };
 // socks5://[user:pass@]host[:1080], socks4://, http://[user:pass@]host[:8080], ssh://[user@]host[:22]; false: why in err

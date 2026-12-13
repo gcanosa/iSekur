@@ -207,14 +207,15 @@ static int l_channels(lua_State* L) {  // the joined channels on srv
         if (s && b->srv == s && b->type == BT::CHANNEL && b->joined) lua_pushstring(L, b->name.c_str()), lua_rawseti(L, -2, i++);
     return 1;
 }
-// proxy(srv, url): in a "connect" handler, the connection being made goes through url (nil or "": direct)
+// proxy(srv, url): in a "connect" handler, the connection being made goes through url (nil or "": direct).
+// A bad url isn't a Lua error: the handler would stop there and the connection go direct, showing the address the proxy hides
 static int l_proxy(lua_State* L) {
     Server* s = srv_arg(L, 1);
     std::string url = opt_str(L, 2), err;
     if (!s) luaL_error(L, "proxy: no such network");
     if (url.empty()) { s->conn.px = {}; return 0; }
     Proxy px;
-    if (!parse_proxy(url, px, err)) luaL_error(L, "%s", err.c_str());
+    if (!parse_proxy(url, px, err)) px = {}, px.kind = Proxy::BAD, px.host = err;
     s->conn.px = px;
     return 0;
 }
