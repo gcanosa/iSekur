@@ -824,9 +824,9 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #clip { display: none; flex: none; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--muted); font-size: calc(16px * var(--z, 1)); cursor: pointer; }
 @media (pointer: coarse) { #clip.on { display: block; } }
 /* a file (or text) is being dragged over the page: a frame that breathes, and what letting go does */
-#dropzone { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: grid; place-items: center; opacity: 0; transition: opacity .12s;
+#dropzone { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: grid; place-items: center; opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s;
   background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(3px); }
-#dropzone.on { opacity: 1; }
+#dropzone.on { opacity: 1; visibility: visible; }
 #dropzone .dz-frame { position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 16px; animation: dzpulse 1.4s ease-in-out infinite; }
 #dropzone .dz-card { --muted: var(--dlg-dim, #8a8ea8); position: relative; display: grid; justify-items: center; gap: 4px; padding: 18px 28px; max-width: min(440px, calc(100vw - 48px)); text-align: center;
   background: var(--dlg-bg, var(--menu-bg, var(--panel))); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 40px #0008; }
@@ -835,6 +835,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #dropzone .dz-s { font-size: calc(12px * var(--z, 1)); color: var(--muted); overflow-wrap: anywhere; }
 #dropzone.no .dz-frame { border-color: var(--error-fg, #ff5f5f); animation: none; }
 #dropzone.no .dz-ic, #dropzone.no .dz-t { color: var(--error-fg, #ff5f5f); animation: none; }
+#dropzone:not(.on) * { animation: none; }  /* unseen, they still redrew the page every frame: half a CPU core on a 144 Hz screen */
 @keyframes dzpulse { 50% { inset: 18px; border-color: var(--accent2, var(--accent)); } }
 @keyframes dzbob { 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { #dropzone, #dropzone .dz-frame, #dropzone .dz-ic { animation: none; transition: none; } }
