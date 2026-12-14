@@ -2535,6 +2535,14 @@ int main() {
         ts->motd_done = motd, ts->typed_at = 0;
         feed(":srv 265 me 5 9 :Current local users 5, max 9");  // the numbers once
         assert(ts->status->lines.back().text == "Current local users 5, max 9");
+        // MOTD, rules and oper MOTD are marked for the webchat's monospaced font, with or without the "- " (InspIRCd has none)
+        for (const char* num : {"375", "372", "232", "308", "720", "721"}) {
+            feed(std::string(":srv ") + num + " me :  /\\_/\\");
+            bool here = false;
+            for (auto& o : core.bufs) here |= !o->lines.empty() && o->lines.back().badge_kind == 'm' && o->lines.back().text == "  /\\_/\\";
+            assert(here);
+            for (auto& o : core.bufs) if (!o->lines.empty() && o->lines.back().badge_kind == 'm') o->lines.pop_back();
+        }
         // a join's NAMES is silent; a /names shows it, bare: this channel
         bool joined = chb->joined;
         chb->joined = true, n = chb->lines.size();

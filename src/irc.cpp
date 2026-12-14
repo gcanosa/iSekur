@@ -1876,7 +1876,12 @@ void Core::handle(Server* s, const Msg& m) {
         size_t from = b->type == BT::CHANNEL && b->name == m.p(1) ? 2 : 1;  // channel is implied
         if ((cmd == "265" || cmd == "266") && m.params.size() > 1) from = m.params.size() - 1;  // the text says the numbers again
         for (size_t i = from; i < m.params.size(); i++) txt += (i > from ? " " : "") + m.params[i];
-        print(b, cmd[0] == '4' || cmd[0] == '5' ? LK::ERROR : LK::INFO, txt);
+        // MOTD, rules, oper MOTD: the webchat shows them in a monospaced font whatever the theme's, for their ASCII art
+        static const std::set<std::string> art = {"372", "375", "232", "308", "720", "721"};
+        Line l{time(nullptr), LK::INFO, "", txt};
+        l.badge_kind = 'm';
+        if (art.count(cmd)) add(b, l);
+        else print(b, cmd[0] == '4' || cmd[0] == '5' ? LK::ERROR : LK::INFO, txt);
         return;
     }
     // anything else: as it came, every parameter (the last one used to be cut off past the second)

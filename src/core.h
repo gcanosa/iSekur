@@ -167,7 +167,7 @@ struct Line {
     // a badge before the text, in its own theme colors: "INFO" on iSekur's notices (kind 'i'), a plugin's name on what it
     // prints and "plugin" on /plugin's messages (kind 'p'); "" = none
     std::string badge = {};
-    char badge_kind = 0;
+    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
     bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
