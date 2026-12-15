@@ -4176,6 +4176,21 @@ const touch = matchMedia("(pointer: coarse)").matches;  // phones/tablets: no Ta
 // nicks starting with word, as suggestion rows [nick + suffix, "", where, entry]: the tab's own; with wide, in a tab
 // without a nicklist (the server tab, a query), the network's other tabs' with the tab they're in.
 // entry ([prefix, nick, away]) marks a nick row, drawn as one
+// nick completion's order, from the tab's lines: ircLower(nick) -> rank, smaller first. Those you named in your messages, newest first,
+// then those who highlighted you, then the others who spoke; one not in it after them, by name. Like nick_rank() in src/core.cpp
+function nickRank(b) {
+  const r = new Map(), ls = b.lines || [];
+  const put = (n, tier, age) => { const l = ircLower(n); if (!r.has(l)) r.set(l, tier * 1e9 + age); };
+  for (let tier = 0; tier < 3; tier++)
+    for (let i = ls.length - 1, age = 0; i >= 0; i--, age++) {
+      const l = ls[i];
+      if (l.k !== "msg" && l.k !== "action") continue;
+      if (tier === 0 && l.s) { for (const w of (l.x || "").split(/[^A-Za-z0-9[\]\\`_^{|}-]+/)) if (w) put(w, 0, age); }
+      else if (!l.s && (tier === 2 || (tier === 1 && l.h))) put(l.n, tier, age);
+    }
+  return r;
+}
+const rankOf = (rk, n) => rk.get(ircLower(n)) ?? Infinity;
 function nickRows(b, word, wide, suffix = "") {
   const pfx = ircLower(word), me = ircLower(b.me || ""), seen = new Set(), out = [];
   const add = (e, where) => { const l = ircLower(e[1]); if (l.startsWith(pfx) && l !== me && !seen.has(l)) seen.add(l), out.push([e[1] + suffix, "", where, e]); };
@@ -4184,6 +4199,8 @@ function nickRows(b, word, wide, suffix = "") {
     if (x.type === "query" && x.name[0] !== "*") add(["", x.name, 0], x === b ? "" : "query");
   };
   scan(b);
+  const rk = nickRank(b);  // this tab's: those you talk with first, the other tabs' after them as they were
+  out.sort((x, y) => rankOf(rk, x[3][1]) - rankOf(rk, y[3][1]) || 0);
   if (wide && b.type !== "channel") for (const x of bufs.values()) if (x !== b && x.net && x.net === b.net) scan(x);
   return out.slice(0, 40);
 }
@@ -4498,10 +4515,10 @@ line.addEventListener("keydown", e => {
       let start = v.lastIndexOf(" ", end - 1) + 1, list;
       if (from >= 0) start = from, list = sg.filter(g => !g[4]).map(g => g[0] + " ");  // a command, a config key
       else {
-        const pfx = ircLower(v.slice(start, end));
+        const pfx = ircLower(v.slice(start, end)), rk = nickRank(b);  // those you talk with first, then by name
         if (!pfx) return;
         list = b.nicks.map(n => n[1]).concat(b.type === "query" ? [b.name] : []).filter(n => ircLower(n).startsWith(pfx))
-          .sort((x, y) => ircLower(x).localeCompare(ircLower(y))).map(n => n + (start === 0 ? csuffix() + " " : " "));
+          .sort((x, y) => ((rankOf(rk, x) - rankOf(rk, y)) || 0) || ircLower(x).localeCompare(ircLower(y))).map(n => n + (start === 0 ? csuffix() + " " : " "));
       }
       if (!list.length) return;
       comp = {list, i: -1, start, end, v};

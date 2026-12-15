@@ -2,6 +2,7 @@
 #include "tui.h"
 #include <langinfo.h>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -4508,6 +4509,9 @@ int Tui::suggest(std::vector<Sugg>& out) const {
             if (x->type == BT::QUERY && x->name[0] != '*') add(x->name, x == b ? "" : "query");
         };
         scan(b);
+        auto rk = nick_rank(*b);  // this tab's: those you talk with first, the other tabs' after them as they were
+        auto at = [&](const Sugg& g) { auto i = rk.find(b->srv->lower(g.word)); return i == rk.end() ? LLONG_MAX : i->second; };
+        std::stable_sort(out.begin(), out.end(), [&](auto& x, auto& y) { return at(x) < at(y); });
         if (b->type != BT::CHANNEL)
             for (auto& x : c.bufs)
                 if (x->srv == b->srv && x.get() != b) scan(x.get());
@@ -4581,8 +4585,9 @@ void Tui::complete() {
             for (auto& kv : b->nicks)
                 if (kv.first.rfind(pfx, 0) == 0) comp.push_back(kv.second.nick);
             if (b->type == BT::QUERY && irc_lower(b->name).rfind(pfx, 0) == 0) comp.push_back(b->name);
-            std::sort(comp.begin(), comp.end(),
-                      [](auto& x, auto& y) { return irc_lower(x) < irc_lower(y); });
+            auto rk = nick_rank(*b);  // those you talk with first, then by name
+            auto key = [&](const std::string& n) { std::string l = b->srv ? b->srv->lower(n) : irc_lower(n); auto i = rk.find(l); return std::make_pair(i == rk.end() ? LLONG_MAX : i->second, l); };
+            std::sort(comp.begin(), comp.end(), [&](auto& x, auto& y) { return key(x) < key(y); });
             for (auto& n : comp) n += st == 0 ? c.complete_suffix() + " " : " ";  // "bob: " at the line's start
         }
         if (comp.empty()) return;

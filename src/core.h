@@ -269,6 +269,9 @@ struct Buffer {
 constexpr time_t SMART_SECS = 300;  // /quiet smart: someone who spoke in the last 5 minutes still shows their joins, parts, quits and nick changes
 // hidden in this tab by /quiet or /quiet smart?
 inline bool quieted(const Buffer& b, const Line& l) { return noise(l) && (b.quiet || (b.smart && l.idle)); }
+// nick completion's order, from the tab's lines: lower(nick) -> rank, smaller first. Those you named in your messages, newest first,
+// then those who highlighted you, then the others who spoke; a nick not in it goes after them, by name. The webchat's nickRank is the same
+std::map<std::string, long long> nick_rank(const Buffer& b);
 
 // ---- servers ---------------------------------------------------------------
 struct ServerCfg {

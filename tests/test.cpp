@@ -625,6 +625,20 @@ int main() {
         // a plugin's usage: /seen nick, /pmguard allow nick
         assert(nick_arg("nick", 0, "x") && nick_arg("[allow|deny|show|drop nick | allowed]", 1, "allow") && !nick_arg("send|retry", 0, "s") && !nick_arg("", 0, "x"));
     }
+    {  // nick completion's order: named by you (newest first), then who highlighted you, then who spoke; the rest go by name
+        Buffer nb{};
+        nb.type = BT::CHANNEL, nb.srv = nullptr;
+        auto say = [&](const char* n, const char* t, bool self, bool hl) { Line l{0, LK::MSG, n, t}; l.self = self, l.hilight = hl; nb.lines.push_back(l); };
+        say("Zed", "hi all", false, false);
+        say("me", "thanks Carol", true, false);
+        say("Bob", "me: look", false, true);
+        say("Amy", "lol", false, false);
+        say("me", "alice: sure", true, false);
+        say("Carol", "ok", false, false);
+        auto rk = nick_rank(nb);
+        assert(rk.at("alice") < rk.at("carol") && rk.at("carol") < rk.at("bob") && rk.at("bob") < rk.at("amy") && rk.at("amy") < rk.at("zed"));
+        assert(!rk.count("dave"));
+    }
     size_t before = home->lines.size();
     core.exec(home, "/help /join");  // usage, aliases, details, "Examples", 3 examples
     assert(home->lines.size() == before + 7 && home->lines.back().nolog);

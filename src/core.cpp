@@ -439,6 +439,26 @@ std::string Core::complete_suffix() const {
     return v == "off" || v == "none" ? "" : v;
 }
 
+// ponytail: a nick renamed since is ranked under its old name only, so it goes by name until it speaks again
+std::map<std::string, long long> nick_rank(const Buffer& b) {
+    std::map<std::string, long long> r;
+    auto low = [&](const std::string& n) { return b.srv ? b.srv->lower(n) : irc_lower(n); };
+    auto put = [&](const std::string& n, long long tier, long long age) { r.emplace(low(n), tier * 1000000000LL + age); };  // newest seen first: emplace keeps it
+    long long age = 0;
+    for (int tier = 0; tier < 3; tier++, age = 0)  // a nick takes its best tier: tier 0 is put first
+        for (auto it = b.lines.rbegin(); it != b.lines.rend(); ++it, age++) {
+            const Line& l = *it;
+            if (l.kind != LK::MSG && l.kind != LK::ACTION) continue;
+            if (tier == 0 && l.self) {  // "alice: hi", "thanks bob": every word of yours that could be a nick
+                std::string w;
+                for (char ch : l.text + " ")
+                    if (isalnum((unsigned char)ch) || (ch && strchr("[]\\`_^{|}-", ch))) w += ch;
+                    else if (!w.empty()) put(w, 0, age), w.clear();
+            } else if (!l.self && (tier == 2 || (tier == 1 && l.hilight))) put(l.nick, tier, age);
+        }
+    return r;
+}
+
 // [general] keys whose empty value means the theme's [layout] one: that, else this default ("": not one of them)
 static std::string theme_def(const Theme& t, const std::string& k) {
     static const std::map<std::string, std::string> D = {{"timestamp", "%H:%M"}, {"nick_width", "12"}, {"nicklist_width", "18"}, {"tab_bar_width", "20"}, {"tab_bar_position", "top"}};
