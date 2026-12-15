@@ -200,6 +200,7 @@ private:
         std::u32string seen;             // the code's digits as last read: typed ones move the highlight
     };
     Pal pal;
+    bool pal_more = false;               // the palette shows the extended colors too (16-98): kept for the next Ctrl+C
     bool isel_keep = false;              // a finished drag over the input line still selects it: Ctrl+C colors that part
     size_t pal_code() const;             // the \x03 the cursor is in the code of, npos if none
     bool pal_on();                       // shows (closed when the cursor left its code)

@@ -879,7 +879,15 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #pal-m > span { padding: 2px 10px; cursor: pointer; color: var(--muted); }
 #pal-m > .on { background: var(--tab_active-bg); color: var(--tab_active-fg); font-weight: 700; }
 #pal-pv { margin-left: auto; padding: 2px 10px; border: 1px dashed var(--line); border-radius: 3px; background: var(--bg); color: var(--fg); }
-#pal-sw.bgm span.on { border-style: dashed; }
+#pal-sw.bgm span.on, #pal-more.bgm span.on { border-style: dashed; }
+/* More colors: 16-87 six rows of 12 (one hue a column, dark to light), the greys 88-98; numbers in the line under them */
+#pal-more { display: grid; gap: 6px; } #pal-more[hidden] { display: none; }
+#pal-x { display: grid; grid-template-columns: repeat(12, 20px); gap: 2px; }
+#pal-g { display: grid; grid-template-columns: repeat(11, 20px); gap: 2px; }
+#pal-more span { height: 18px; cursor: pointer; border: 2px solid transparent; border-radius: 3px; box-sizing: border-box; }
+#pal-more span.on { border-color: var(--fg); outline: 1px solid var(--bg); }
+#pal-mt { justify-self: start; cursor: pointer; font-size: calc(12px * var(--z, 1)); color: var(--accent); }
+.win-95 #pal-more span { border-radius: 0; } .win-95 #pal-mt { color: #000080; text-decoration: underline; }
 .win-95 #pal-m, .win-95 #pal-pv { border-radius: 0; }
 #dpal .hint { color: var(--muted); font-size: calc(11px * var(--z, 1)); }
 .win-95 #dpal form { padding: 0 9px 8px; }
@@ -1229,8 +1237,10 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <h2>Color</h2>
   <div class="pal-row"><span id="pal-m"><span data-m="0">Text</span><span data-m="1">Background</span></span><span id="pal-pv">Sample</span></div>
   <div id="pal-sw" role="listbox"></div>
+  <div id="pal-more" hidden><div id="pal-x"></div><div id="pal-g"></div></div>
+  <span id="pal-mt" role="button">▾ More colors</span>
   <div class="pal-row"><span id="pal-t"><b data-t="b">B</b><u data-t="u">U</u><i data-t="i">I</i></span><span id="pal-n"></span></div>
-  <div class="hint">←→↑↓ · Tab text / background · Ctrl+B U I · Enter · Esc</div>
+  <div class="hint">←→↑↓ · Tab text / background · Ctrl+B U I · PgDn more · Enter · Esc</div>
 </form></dialog>
 <dialog id="dask" data-type><form method="dialog">
   <h2 id="dask-h">iSekur</h2>
@@ -4492,7 +4502,21 @@ line.addEventListener("input", () => { suggSel = -1; renderSugg(); sendTyping();
 // code back out. A selection: the ◆ button wraps it (Ctrl+C there is copy), so only that part is colored
 const dpal = $("#dpal"), palbtn = $("#palbtn"), PALN = ["white", "black", "navy", "green", "red", "maroon", "purple", "orange", "yellow", "lime", "teal", "cyan", "blue", "pink", "grey", "silver"];
 const C3 = "\u2403", isD = c => c >= "0" && c <= "9";
-let pal = {open: false};
+let pal = {open: false}, palMore = false;  // palMore: the extended colors shown, kept for the next Ctrl+C
+// the grid: the 16 in two rows of 8, More colors adds 16-87 in six rows of 12 and the greys 88-98; Up/Down go to the color
+// under the same spot in the next row (a basic square is about 4 units wide, an extended one 3, as in the terminal)
+function palStep(v, k) {
+  const n = palMore ? 99 : 16, rows = palMore ? 9 : 2;
+  if (v < 0 || v >= n) return 0;
+  if (k === "ArrowLeft") return (v + n - 1) % n;
+  if (k === "ArrowRight") return (v + 1) % n;
+  let row = v < 16 ? v / 8 | 0 : v < 88 ? 2 + ((v - 16) / 12 | 0) : 8;
+  const x = v < 16 ? v % 8 * 4 + 2 : v < 88 ? (v - 16) % 12 * 3 + 1 : (v - 88) * 3 + 1;
+  row = (row + (k === "ArrowDown" ? 1 : -1) + rows) % rows;
+  return row < 2 ? row * 8 + Math.min(x / 4 | 0, 7) : row < 8 ? 16 + (row - 2) * 12 + Math.min(x / 3 | 0, 11) : 88 + Math.min(x / 3 | 0, 10);
+}
+const palLight = n => { const c = rgb(MIRC[n]); return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000 > 140; };
+const palName = n => n < 16 ? PALN[n] : String(n);
 function palCode() {  // the index of the ␃ the cursor is in the code of, -1 if none
   const v = line.value, c = line.selectionStart, m = /\u2403(\d{0,2}(,\d{0,2})?)$/.exec(v.slice(Math.max(0, c - 6), c));
   return line.selectionStart === line.selectionEnd && m ? c - m[0].length : -1;
@@ -4504,8 +4528,9 @@ function palOn() {
   const d = line.value.slice(s + 1, line.selectionStart);
   if (d !== pal.seen) {  // digits typed: the highlight follows them
     pal.seen = d;
-    const [f, b] = d.split(","), num = t => t ? (+t < 16 ? +t : -1) : -1;
+    const [f, b] = d.split(","), num = t => t ? (+t < 99 ? +t : -1) : -1;
     pal.fg = num(f); if (b !== undefined) pal.bg = num(b), pal.onBg = true;
+    if (pal.fg >= 16 || pal.bg >= 16) palMore = true;  // an extended one typed: shown
   }
   return true;
 }
@@ -4536,7 +4561,7 @@ function palPut() {
   const m = /^\u2403\d{0,2}(,\d{1,2})?/.exec(v.slice(s)), two = n => String(n).padStart(2, "0");
   let rep = (pal.b ? "\u2402" : "") + (pal.u ? "\u241f" : "") + (pal.i ? "\u241d" : "");
   if (pal.fg >= 0 || pal.bg >= 0) {
-    const fg = pal.fg >= 0 ? pal.fg : [0, 8, 9, 11, 15].includes(pal.bg) ? 1 : 0;  // a background needs a color: black or white on it
+    const fg = pal.fg >= 0 ? pal.fg : palLight(pal.bg) ? 1 : 0;  // a background needs a color: black or white on it
     rep += C3 + two(fg) + (pal.bg >= 0 ? "," + two(pal.bg) : "");
   }
   const end = s + m[0].length;
@@ -4552,7 +4577,7 @@ function palPut() {
   palClose(); renderSugg();
 }
 function palKey(e) {
-  const k = e.key, f = pal.onBg ? "bg" : "fg", mv = d => { pal[f] = pal[f] < 0 ? 0 : (pal[f] + d + 16) % 16; };
+  const k = e.key, f = pal.onBg ? "bg" : "fg", mv = () => { pal[f] = palStep(pal[f], k); };
   if (k === "Escape" || (e.ctrlKey && k.toLowerCase() === "c")) {
     if (pal.onBg && k === "Escape") { pal.onBg = false; pal.bg = -1; }
     else { pal.fg = pal.bg = -1; pal.b = pal.u = pal.i = false; palPut(); }
@@ -4561,8 +4586,9 @@ function palKey(e) {
     if (!t) return false;
     pal[t] = !pal[t];
   }
-  else if (k === "ArrowLeft") mv(-1); else if (k === "ArrowRight") mv(1);
-  else if (k === "ArrowUp" || k === "ArrowDown") mv(8);
+  else if (/^Arrow(Left|Right|Up|Down)$/.test(k)) mv();
+  else if (k === "PageDown") palMore = true;  // More colors
+  else if (k === "PageUp") { palMore = false; if (pal.fg >= 16) pal.fg = -1; if (pal.bg >= 16) pal.bg = -1; }
   else if (k === "Tab") pal.onBg = !pal.onBg;
   else if (k === "Enter") palPut();
   else {
@@ -4578,28 +4604,32 @@ function renderPal() {
   palbtn.classList.toggle("on", line.selectionStart !== line.selectionEnd || matchMedia("(pointer: coarse)").matches);
   if (!palOn()) return;
   const sw = $("#pal-sw"), mark = pal.onBg ? pal.bg : pal.fg;
-  if (!sw.firstChild) for (let n = 0; n < 16; n++) {
-    const d = document.createElement("span"); d.textContent = String(n).padStart(2, "0"); d.title = PALN[n];
+  if (!sw.firstChild) for (let n = 0; n < 99; n++) {
+    const d = document.createElement("span"); d.textContent = n < 16 ? String(n).padStart(2, "0") : ""; d.title = palName(n);
     d.onmousedown = ev => { ev.preventDefault(); pal[pal.onBg ? "bg" : "fg"] = n; palPut(); };
-    sw.append(d);
+    (n < 16 ? sw : n < 88 ? $("#pal-x") : $("#pal-g")).append(d);
   }
-  [...sw.children].forEach((d, n) => {
-    d.style.background = tintc(MIRC[n]); d.style.color = [0, 7, 8, 9, 10, 11, 14, 15].includes(n) ? "#000" : "#fff";
+  $("#pal-more").hidden = !palMore;
+  $("#pal-mt").textContent = palMore ? "▴ Fewer colors" : "▾ More colors";
+  $("#pal-more").classList.toggle("bgm", pal.onBg);
+  [...sw.children, ...$("#pal-x").children, ...$("#pal-g").children].forEach((d, n) => {
+    d.style.background = tintc(MIRC[n]); d.style.color = palLight(n) ? "#000" : "#fff";
     d.classList.toggle("on", n === mark);
   });
   for (const t of $("#pal-t").children) t.classList.toggle("on", pal[t.dataset.t]);
-  const nm = v => v < 0 ? "none" : PALN[v];
+  const nm = v => v < 0 ? "none" : v < 16 ? PALN[v] : v + " " + tintc(MIRC[v]);
   $("#pal-n").textContent = `text ${nm(pal.fg)} · background ${nm(pal.bg)}`;
   for (const m of $("#pal-m").children) m.classList.toggle("on", +m.dataset.m === +pal.onBg);
   sw.classList.toggle("bgm", pal.onBg);
   const pv = $("#pal-pv").style;  // the sample: the colors and styles as picked, the chat's own where none is
-  pv.color = pal.fg >= 0 ? tintc(MIRC[pal.fg]) : pal.bg >= 0 ? ([0, 8, 9, 11, 15].includes(pal.bg) ? "#000" : "#fff") : "";
+  pv.color = pal.fg >= 0 ? tintc(MIRC[pal.fg]) : pal.bg >= 0 ? (palLight(pal.bg) ? "#000" : "#fff") : "";
   pv.background = pal.bg >= 0 ? tintc(MIRC[pal.bg]) : "";
   pv.fontWeight = pal.b ? "700" : ""; pv.fontStyle = pal.i ? "italic" : ""; pv.textDecoration = pal.u ? "underline" : "";
   const r = $("#input").getBoundingClientRect(), lr = line.getBoundingClientRect();
   dpal.style.left = Math.max(4, Math.min(lr.left, innerWidth - dpal.offsetWidth - 4)) + "px";
   dpal.style.bottom = (innerHeight - r.top + 4) + "px";
 }
+$("#pal-mt").onmousedown = ev => { ev.preventDefault(); palKey({key: palMore ? "PageUp" : "PageDown"}); };
 for (const m of $("#pal-m").children) m.onmousedown = ev => { ev.preventDefault(); pal.onBg = m.dataset.m === "1"; renderPal(); };
 for (const t of $("#pal-t").children) t.onmousedown = ev => { ev.preventDefault(); pal[t.dataset.t] = !pal[t.dataset.t]; renderPal(); };
 dpal.addEventListener("mousedown", ev => { if (!ev.target.closest(".wbtns")) ev.preventDefault(); });  // the line keeps the focus
