@@ -860,6 +860,30 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 .win-95 #dchoice .ci:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
 /* a NickServ password being typed: the line's text goes invisible and this copy, with *s, sits over it */
 #line.secret { color: transparent; caret-color: var(--input-fg, var(--fg)); }
+/* Ctrl+C's palette: a small window over the input line, the line keeps the keys */
+#palbtn { display: none; flex: none; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--muted); cursor: pointer; font-size: calc(14px * var(--z, 1)); }
+#palbtn.on { display: block; }
+#dpal { position: fixed; margin: 0; inset: auto auto 0 0; width: auto; z-index: 20; }
+#dpal form { gap: 6px; padding: 12px 14px; }
+#dpal h2 { font-size: calc(13px * var(--z, 1)); margin: 0; }
+#pal-sw { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+#pal-sw span { min-width: 30px; padding: 3px 0; text-align: center; cursor: pointer; font: 700 calc(11px * var(--z, 1)) var(--mono, ui-monospace, monospace); border: 2px solid transparent; border-radius: 3px; }
+#pal-sw span.on { border-color: var(--fg); outline: 1px solid var(--bg); }
+.pal-row { display: flex; gap: 10px; align-items: center; font-size: calc(12px * var(--z, 1)); }
+#pal-t { display: flex; gap: 3px; }
+#pal-t > * { min-width: 22px; text-align: center; padding: 1px 0; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
+#pal-t > .on { background: var(--tab_active-bg); color: var(--tab_active-fg); }
+#pal-n { color: var(--muted); }
+/* which color the squares set: Text or Background (Tab, or a click), and what the pick will look like */
+#pal-m { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+#pal-m > span { padding: 2px 10px; cursor: pointer; color: var(--muted); }
+#pal-m > .on { background: var(--tab_active-bg); color: var(--tab_active-fg); font-weight: 700; }
+#pal-pv { margin-left: auto; padding: 2px 10px; border: 1px dashed var(--line); border-radius: 3px; background: var(--bg); color: var(--fg); }
+#pal-sw.bgm span.on { border-style: dashed; }
+.win-95 #pal-m, .win-95 #pal-pv { border-radius: 0; }
+#dpal .hint { color: var(--muted); font-size: calc(11px * var(--z, 1)); }
+.win-95 #dpal form { padding: 0 9px 8px; }
+.win-95 #pal-sw span { border-radius: 0; } .win-95 #pal-t > * { border-radius: 0; }
 #mask { position: absolute; pointer-events: none; overflow: hidden; white-space: pre; border: 1px solid transparent; padding: 8px 10px; color: var(--input-fg, var(--fg)); display: none; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   #app { grid-template-columns: 1fr; grid-template-areas: "topic" "msgs" "status" "input"; }
@@ -1037,7 +1061,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <aside id="nicks2"></aside>
   <aside id="nicks"></aside>
   <div id="status"><span id="stl"></span><span id="sti"></span><span id="dccbar" title="Files and transfers"></span></div>
-  <form id="input"><div id="sugg"></div><span id="prompt"></span><button id="clip" type="button" aria-label="Send a file" title="Send a file">&#128206;&#xfe0e;</button><input id="pick" type="file" multiple hidden><input id="line" autocomplete="off" spellcheck="true" aria-label="Message"><div id="mask" aria-hidden="true"></div></form>
+  <form id="input"><div id="sugg"></div><span id="prompt"></span><button id="clip" type="button" aria-label="Send a file" title="Send a file">&#128206;&#xfe0e;</button><input id="pick" type="file" multiple hidden><input id="line" autocomplete="off" spellcheck="true" aria-label="Message"><button id="palbtn" type="button" tabindex="-1" aria-label="Colors" title="Colors, bold, underline (Ctrl+C)">&#9670;&#xfe0e;</button><div id="mask" aria-hidden="true"></div></form>
 </div>
 <canvas id="ss" aria-hidden="true"></canvas>
 <div id="lock" role="dialog" aria-modal="true" aria-label="iSekur is locked"><form class="card" id="lockf">
@@ -1200,6 +1224,13 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <dl><dt>Version</dt><dd id="dpab-v"></dd><dt>Author</dt><dd id="dpab-a"></dd><dt>Contact</dt><dd id="dpab-c"></dd></dl>
   <p id="dpab-d"></p>
   <div class="btns"><button class="go" value="ok" autofocus>Close</button></div>
+</form></dialog>
+<dialog id="dpal" aria-label="Color"><form method="dialog">
+  <h2>Color</h2>
+  <div class="pal-row"><span id="pal-m"><span data-m="0">Text</span><span data-m="1">Background</span></span><span id="pal-pv">Sample</span></div>
+  <div id="pal-sw" role="listbox"></div>
+  <div class="pal-row"><span id="pal-t"><b data-t="b">B</b><u data-t="u">U</u><i data-t="i">I</i></span><span id="pal-n"></span></div>
+  <div class="hint">←→↑↓ · Tab text / background · Ctrl+B U I · Enter · Esc</div>
 </form></dialog>
 <dialog id="dask" data-type><form method="dialog">
   <h2 id="dask-h">iSekur</h2>
@@ -3278,10 +3309,10 @@ const KEY_GROUPS = [
   ["Tabs", [["next_tab", "next tab"], ["prev_tab", "previous tab"], ["next_active", "the busiest tab"], ["mark_all_read", "mark every tab read"], ["next_server", "next server or console tab"], ["prev_server", "previous server or console tab"],
             ["find_tab", "find a tab by name"], ["other_pane", "the other /split pane"], ["close_tab", "close the tab"]]],
   ["View", [["scroll_up", "scroll up half a page"], ["scroll_down", "scroll down half a page"], ["toggle_nicklist", "show or hide the nick list"],
-            ["toggle_topic", "show or hide the topic bar"], ["toggle_tabs", "show or hide the tab list"], ["font_smaller", "smaller text"], ["font_bigger", "bigger text"], ["copy_input", "copy the line"], ["keys", "this list"]]],
+            ["toggle_topic", "show or hide the topic bar"], ["toggle_tabs", "show or hide the tab list"], ["font_smaller", "smaller text"], ["font_bigger", "bigger text"], ["copy_input", "copy the line"], ["color_palette", "colors, bold, underline (also C-c)"], ["keys", "this list"]]],
   ["Session", [["lock", "lock the screen now (/lock)"], ["quit", "exit iSekur (asks first)"]]],
   ["Typing", [["Enter", "send the line"], ["Tab", "complete nick or command"], ["Up Down", "earlier lines you typed"],
-              ["C-b C-c C-o", "bold, color, reset"], ["C-r C-i C-u", "reverse, italic, underline"], ["Esc", "cancel a password prompt"]], true]];
+              ["C-c", "colors, bold, underline (palette)"], ["C-b C-o", "bold, reset"], ["C-r C-i C-u", "reverse, italic, underline"], ["Esc", "cancel a password prompt"]], true]];
 const MAC = /Mac|iP(hone|ad)/.test(navigator.platform), escH = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 // [keys]: one key ("M-Right") or two in a row ("C-b>d"); a '>' that is the key itself comes after a '-', or ends it
 function chordSplit(sp) { const m = /^(.*?[^-])>(.+)$/.exec(sp); return m ? [m[1], m[2]] : [sp, ""]; }
@@ -4421,11 +4452,12 @@ function renderMask() {
   mk.scrollLeft = line.scrollLeft;
 }
 for (const [t, e] of [[line, "scroll"], [line, "keyup"], [line, "select"], [window, "resize"]]) t.addEventListener(e, renderMask);
+const browsing = () => hpos < hist.length && line.value === hist[hpos];  // the line is the history entry Up/Down brought back, unedited
 function renderSugg() {
   renderMask();
   const box = $("#sugg"), v = dec(line.value.slice(0, line.selectionStart));
   if (!/^\/set /i.test(v)) setAsked = false;  // the next /set asks for fresh values
-  const [, sg] = suggest(v);
+  const [, sg] = browsing() ? [-1, []] : suggest(v);  // going through history: no list (Up/Down are history's)
   if (suggSel >= sg.length) suggSel = -1;
   box.textContent = "";
   // nicks: in their colors with @/+, away ones dimmed; on a phone a row of chips that scrolls sideways
@@ -4453,7 +4485,127 @@ function take() {
   suggSel = -1, comp = null; renderSugg();
   return true;
 }
-line.addEventListener("input", () => { suggSel = -1; renderSugg(); sendTyping(); });
+line.addEventListener("input", () => { suggSel = -1; renderSugg(); sendTyping(); renderPal(); });
+// ---- Ctrl+C: the color palette, the same as the terminal's ----------------------------------------------------------
+// It shows while the cursor is in the color code it put in the line (␃, ␃NN, ␃NN,BB): arrows and a click pick one of the 16
+// colors every client shows, Tab the background, b u i bold / underline / italic before the code, Enter puts it, Esc takes the
+// code back out. A selection: the ◆ button wraps it (Ctrl+C there is copy), so only that part is colored
+const dpal = $("#dpal"), palbtn = $("#palbtn"), PALN = ["white", "black", "navy", "green", "red", "maroon", "purple", "orange", "yellow", "lime", "teal", "cyan", "blue", "pink", "grey", "silver"];
+const C3 = "\u2403", isD = c => c >= "0" && c <= "9";
+let pal = {open: false};
+function palCode() {  // the index of the ␃ the cursor is in the code of, -1 if none
+  const v = line.value, c = line.selectionStart, m = /\u2403(\d{0,2}(,\d{0,2})?)$/.exec(v.slice(Math.max(0, c - 6), c));
+  return line.selectionStart === line.selectionEnd && m ? c - m[0].length : -1;
+}
+function palOn() {
+  if (!pal.open) return false;
+  const s = palCode();
+  if (s < 0) { palClose(); return false; }
+  const d = line.value.slice(s + 1, line.selectionStart);
+  if (d !== pal.seen) {  // digits typed: the highlight follows them
+    pal.seen = d;
+    const [f, b] = d.split(","), num = t => t ? (+t < 16 ? +t : -1) : -1;
+    pal.fg = num(f); if (b !== undefined) pal.bg = num(b), pal.onBg = true;
+  }
+  return true;
+}
+function palOpen(wrap) {
+  const a = line.selectionStart, z = line.selectionEnd, v = line.value;
+  pal = {open: true, fg: -1, bg: -1, b: false, u: false, i: false, onBg: false, seen: "", close: -1, guard: false};
+  if (wrap && a !== z) {
+    pal.guard = isD(v[z] || "");
+    line.value = v.slice(0, a) + C3 + v.slice(a, z) + (pal.guard ? C3 + "\u2402\u2402" : C3) + v.slice(z);
+    pal.close = z + 1;
+    line.setSelectionRange(a + 1, a + 1);
+  } else insert(C3);
+  if (!dpal.open) { dpal.show(); line.focus(); }
+  renderPal();
+}
+function palClose() { pal.open = false; if (dpal.open) dpal.close(); }
+function palPut() {
+  const s = palCode();
+  if (s < 0) return;
+  let v = line.value;
+  const styled = pal.b || pal.u || pal.i;
+  pal.open = false;
+  if (pal.fg < 0 && pal.bg < 0 && !styled) {  // nothing picked: a wrap undone, a line that was only the code empty again
+    if (pal.close >= 0 && !pal.seen) { v = v.slice(0, pal.close) + v.slice(pal.close + (pal.guard ? 3 : 1)); line.value = v.slice(0, s) + v.slice(s + 1); line.setSelectionRange(s, s); }
+    else if (v === C3) line.value = "";
+    palClose(); renderSugg(); return;
+  }
+  const m = /^\u2403\d{0,2}(,\d{1,2})?/.exec(v.slice(s)), two = n => String(n).padStart(2, "0");
+  let rep = (pal.b ? "\u2402" : "") + (pal.u ? "\u241f" : "") + (pal.i ? "\u241d" : "");
+  if (pal.fg >= 0 || pal.bg >= 0) {
+    const fg = pal.fg >= 0 ? pal.fg : [0, 8, 9, 11, 15].includes(pal.bg) ? 1 : 0;  // a background needs a color: black or white on it
+    rep += C3 + two(fg) + (pal.bg >= 0 ? "," + two(pal.bg) : "");
+  }
+  const end = s + m[0].length;
+  let cur = s + rep.length;
+  if (pal.fg >= 0 && pal.bg < 0 && /^,\d/.test(v.slice(end))) rep += "\u2402\u2402";  // ",5" after it isn't a background
+  v = v.slice(0, s) + rep + v.slice(end);
+  if (pal.close >= 0) {  // the wrapped part: its end resets what was picked, the cursor goes past it
+    const ca = pal.close + rep.length - (end - s);
+    if (styled) { v = v.slice(0, ca) + "\u240f" + v.slice(ca + (pal.guard ? 3 : 1)); cur = ca + 1; }
+    else cur = ca + (pal.guard ? 3 : 1);
+  }
+  line.value = v; line.setSelectionRange(cur, cur);
+  palClose(); renderSugg();
+}
+function palKey(e) {
+  const k = e.key, f = pal.onBg ? "bg" : "fg", mv = d => { pal[f] = pal[f] < 0 ? 0 : (pal[f] + d + 16) % 16; };
+  if (k === "Escape" || (e.ctrlKey && k.toLowerCase() === "c")) {
+    if (pal.onBg && k === "Escape") { pal.onBg = false; pal.bg = -1; }
+    else { pal.fg = pal.bg = -1; pal.b = pal.u = pal.i = false; palPut(); }
+  } else if (e.ctrlKey) {  // the formatting keys turn bold, underline, italic on and off (plain b u i can't be: a word starting with one is text)
+    const t = {b: "b", u: "u", _: "u", i: "i", "]": "i"}[k.toLowerCase()];
+    if (!t) return false;
+    pal[t] = !pal[t];
+  }
+  else if (k === "ArrowLeft") mv(-1); else if (k === "ArrowRight") mv(1);
+  else if (k === "ArrowUp" || k === "ArrowDown") mv(8);
+  else if (k === "Tab") pal.onBg = !pal.onBg;
+  else if (k === "Enter") palPut();
+  else {
+    // typing the text right away: what was picked goes in first (B alone used to be lost: only Enter put it)
+    const picked = pal.b || pal.u || pal.i || pal.fg >= 0 || pal.bg >= 0;
+    if (picked && pal.close < 0 && k.length === 1 && !/[\d,]/.test(k)) palPut();
+    return false;
+  }
+  renderPal();
+  return true;
+}
+function renderPal() {
+  palbtn.classList.toggle("on", line.selectionStart !== line.selectionEnd || matchMedia("(pointer: coarse)").matches);
+  if (!palOn()) return;
+  const sw = $("#pal-sw"), mark = pal.onBg ? pal.bg : pal.fg;
+  if (!sw.firstChild) for (let n = 0; n < 16; n++) {
+    const d = document.createElement("span"); d.textContent = String(n).padStart(2, "0"); d.title = PALN[n];
+    d.onmousedown = ev => { ev.preventDefault(); pal[pal.onBg ? "bg" : "fg"] = n; palPut(); };
+    sw.append(d);
+  }
+  [...sw.children].forEach((d, n) => {
+    d.style.background = tintc(MIRC[n]); d.style.color = [0, 7, 8, 9, 10, 11, 14, 15].includes(n) ? "#000" : "#fff";
+    d.classList.toggle("on", n === mark);
+  });
+  for (const t of $("#pal-t").children) t.classList.toggle("on", pal[t.dataset.t]);
+  const nm = v => v < 0 ? "none" : PALN[v];
+  $("#pal-n").textContent = `text ${nm(pal.fg)} · background ${nm(pal.bg)}`;
+  for (const m of $("#pal-m").children) m.classList.toggle("on", +m.dataset.m === +pal.onBg);
+  sw.classList.toggle("bgm", pal.onBg);
+  const pv = $("#pal-pv").style;  // the sample: the colors and styles as picked, the chat's own where none is
+  pv.color = pal.fg >= 0 ? tintc(MIRC[pal.fg]) : pal.bg >= 0 ? ([0, 8, 9, 11, 15].includes(pal.bg) ? "#000" : "#fff") : "";
+  pv.background = pal.bg >= 0 ? tintc(MIRC[pal.bg]) : "";
+  pv.fontWeight = pal.b ? "700" : ""; pv.fontStyle = pal.i ? "italic" : ""; pv.textDecoration = pal.u ? "underline" : "";
+  const r = $("#input").getBoundingClientRect(), lr = line.getBoundingClientRect();
+  dpal.style.left = Math.max(4, Math.min(lr.left, innerWidth - dpal.offsetWidth - 4)) + "px";
+  dpal.style.bottom = (innerHeight - r.top + 4) + "px";
+}
+for (const m of $("#pal-m").children) m.onmousedown = ev => { ev.preventDefault(); pal.onBg = m.dataset.m === "1"; renderPal(); };
+for (const t of $("#pal-t").children) t.onmousedown = ev => { ev.preventDefault(); pal[t.dataset.t] = !pal[t.dataset.t]; renderPal(); };
+dpal.addEventListener("mousedown", ev => { if (!ev.target.closest(".wbtns")) ev.preventDefault(); });  // the line keeps the focus
+dpal.onclose = () => { if (pal.open && !dpal.open) { pal.onBg = false; palKey({key: "Escape"}); } };  // its × is Esc (the event comes late: a palette opened again since is left alone)
+palbtn.onmousedown = ev => { ev.preventDefault(); if (pal.open) palKey({key: "Escape"}); else palOpen(true); };
+document.addEventListener("selectionchange", () => { if (document.activeElement === line) renderPal(); });
 // +typing: iSekur says "active" at most every 3s and "done" when the line empties; tell it when that may have changed
 let typedAt = 0, typedText = false;
 function sendTyping() {
@@ -4490,11 +4642,13 @@ line.addEventListener("keydown", e => {
   }
   if (e.key === "Escape" && theme.zen && !inp.value) { e.preventDefault(); send({t: "view_end", buf: active}); return; }  // leaves the focus view
   if (e.key === "Escape" && gb && gb.name === "*channels" && !inp.value) { e.preventDefault(); send({t: "input", buf: active, text: "/list filter"}); return; }  // clears its filter
-  if (e.ctrlKey && !e.altKey && !e.metaKey && FMT[e.key.toLowerCase()] && !(e.key.toLowerCase() === "c" && inp.selectionStart !== inp.selectionEnd)) {
+  if (palOn() && !e.altKey && !e.metaKey && palKey(e)) { e.preventDefault(); return; }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && inp.selectionStart === inp.selectionEnd) { e.preventDefault(); palOpen(false); return; }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && FMT[e.key.toLowerCase()] && e.key.toLowerCase() !== "c") {
     e.preventDefault(); insert(enc(FMT[e.key.toLowerCase()])); return;
   }
   // the suggestion list takes Up/Down while it shows; Enter or Tab on the highlight puts it in the line
-  if (!e.altKey && !e.metaKey && (/^Arrow(Up|Down)$/.test(e.key) || (suggSel >= 0 && /^(Enter|Tab)$/.test(e.key)))) {
+  if (!e.altKey && !e.metaKey && !browsing() && (/^Arrow(Up|Down)$/.test(e.key) || (suggSel >= 0 && /^(Enter|Tab)$/.test(e.key)))) {
     const [from, sg] = suggest(dec(inp.value.slice(0, inp.selectionStart))), n = sg.length;
     if (from >= 0 && n) {
       e.preventDefault();
@@ -4598,6 +4752,7 @@ let fontAsked = 0;  // when Alt+[ / Alt+] was last pressed here: the new size sh
 function action(a) {
   const n = order.indexOf(active), sz = order.length, at = i => order[((i % sz) + sz) % sz];
   if (a === "quit") askExit("");  // like the terminal's: asks first
+  else if (a === "color_palette") { line.focus(); palOpen(true); }
   else if (a === "copy_input") {  // the whole input line, "Copied N characters" like the terminal
     const n = [...line.value].length;
     const done = () => { flash = "Copied " + n + (n === 1 ? " character" : " characters"); renderStatus(); setTimeout(() => { flash = ""; renderStatus(); }, 1000); };

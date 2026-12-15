@@ -38,6 +38,7 @@ private:
     std::vector<std::string> hist;  // the active tab's sent lines (Up/Down)
     std::map<int, std::vector<std::string>> hists;  // every other tab's, by id
     size_t hpos = 0;
+    bool browsing() const;  // the line is the history entry Up/Down brought back, unedited
     std::map<std::string, std::string> keymap;
     void apply_cfg();  // mouse, colors, keys
     void load_keys();  // defaults + [keys]; again after /set keys.*  // "M-Right" -> "next_tab"
@@ -189,6 +190,24 @@ private:
         int sel = 0, top = 0, x0 = 0, w = 0, list_y = 0, rows = 0;
     };
     FindWin fw;
+    // Ctrl+C's palette over the input line: shows while the cursor is in the color code it put there (\x03, \x03NN, \x03NN,BB).
+    // fg/bg -1: none; b/u/i: bold, underline, italic, put before the code
+    struct Pal {
+        bool open = false, on_bg = false, b = false, u = false, i = false;
+        bool guard = false;              // the closing \x03 has \x02\x02 after it (a digit follows: it would read as a color)
+        int fg = -1, bg = -1, x0 = -1, y0 = 0;
+        size_t close_at = std::u32string::npos;  // a selection wrapped: its closing \x03
+        std::u32string seen;             // the code's digits as last read: typed ones move the highlight
+    };
+    Pal pal;
+    bool isel_keep = false;              // a finished drag over the input line still selects it: Ctrl+C colors that part
+    size_t pal_code() const;             // the \x03 the cursor is in the code of, npos if none
+    bool pal_on();                       // shows (closed when the cursor left its code)
+    void pal_open();                     // Ctrl+C: the code at the cursor, or around the selection
+    void pal_put();                      // the pick into the line
+    bool pal_key(int k, uint32_t ch);    // false: not its key
+    void pal_mouse(int x, int y);
+    void draw_pal(int W, int y);         // above row y
     std::vector<Buffer*> find_list() const;  // the tabs the filter matches: own name first, then by network
     void draw_find(int W, int H);
     void find_key(int k, uint32_t ch);
