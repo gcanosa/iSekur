@@ -813,7 +813,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #sugg .n .t { margin-left: 10px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: .85em; }
 #sugg.chips { display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 #sugg.chips::-webkit-scrollbar { display: none; }
-#sugg.chips div { flex: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel, var(--bg)); }
+#sugg.chips div { flex: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--input-bg, var(--bg)); }  /* not --panel: nick colors are made for the chat's background (lounge: dark slate under dark nicks) */
 #sugg.chips div.on { border-color: var(--accent); }
 #sugg.chips .n .t { margin-left: 6px; border: none; padding: 0; }
 #prompt { color: var(--input_prompt-fg, var(--accent)); align-self: center; white-space: nowrap; }
@@ -862,7 +862,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #line.secret { color: transparent; caret-color: var(--input-fg, var(--fg)); }
 /* Ctrl+C's palette: a small window over the input line, the line keeps the keys */
 #palbtn { display: none; flex: none; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--muted); cursor: pointer; font-size: calc(14px * var(--z, 1)); }
-#palbtn.on { display: block; }
+#palbtn.on { display: grid; place-items: center; }
 #dpal { position: fixed; margin: 0; inset: auto auto 0 0; width: auto; z-index: 20; }
 #dpal form { gap: 6px; padding: 12px 14px; }
 #dpal h2 { font-size: calc(13px * var(--z, 1)); margin: 0; }
@@ -1071,7 +1071,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <aside id="nicks2"></aside>
   <aside id="nicks"></aside>
   <div id="status"><span id="stl"></span><span id="sti"></span><span id="dccbar" title="Files and transfers"></span></div>
-  <form id="input"><div id="sugg"></div><span id="prompt"></span><button id="clip" type="button" aria-label="Send a file" title="Send a file">&#128206;&#xfe0e;</button><input id="pick" type="file" multiple hidden><input id="line" autocomplete="off" spellcheck="true" aria-label="Message"><button id="palbtn" type="button" tabindex="-1" aria-label="Colors" title="Colors, bold, underline (Ctrl+C)">&#9670;&#xfe0e;</button><div id="mask" aria-hidden="true"></div></form>
+  <form id="input"><div id="sugg"></div><span id="prompt"></span><button id="clip" type="button" aria-label="Send a file" title="Send a file">&#128206;&#xfe0e;</button><input id="pick" type="file" multiple hidden><input id="line" autocomplete="off" spellcheck="true" aria-label="Message"><button id="palbtn" type="button" tabindex="-1" aria-label="Colors" title="Colors, bold, underline (Ctrl+C)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-.9 2-1.8 0-1.3-1.1-1.7-1.1-2.9 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.6" fill="#e53935"/><circle cx="10" cy="7" r="1.6" fill="#fbc02d"/><circle cx="14.5" cy="7" r="1.6" fill="#43a047"/><circle cx="17.5" cy="10.5" r="1.6" fill="#1e88e5"/></svg></button><div id="mask" aria-hidden="true"></div></form>
 </div>
 <canvas id="ss" aria-hidden="true"></canvas>
 <div id="lock" role="dialog" aria-modal="true" aria-label="iSekur is locked"><form class="card" id="lockf">
@@ -4501,7 +4501,7 @@ line.addEventListener("input", () => { suggSel = -1; renderSugg(); sendTyping();
 // ---- Ctrl+C: the color palette, the same as the terminal's ----------------------------------------------------------
 // It shows while the cursor is in the color code it put in the line (␃, ␃NN, ␃NN,BB): arrows and a click pick one of the 16
 // colors every client shows, Tab the background, b u i bold / underline / italic before the code, Enter puts it, Esc takes the
-// code back out. A selection: the ◆ button wraps it (Ctrl+C there is copy), so only that part is colored
+// code back out. A selection: the palette button wraps it (Ctrl+C there is copy), so only that part is colored
 const dpal = $("#dpal"), palbtn = $("#palbtn"), PALN = ["white", "black", "navy", "green", "red", "maroon", "purple", "orange", "yellow", "lime", "teal", "cyan", "blue", "pink", "grey", "silver"];
 const C3 = "\u2403", isD = c => c >= "0" && c <= "9";
 let pal = {open: false}, palMore = false;  // palMore: the extended colors shown, kept for the next Ctrl+C
@@ -4526,6 +4526,8 @@ function palCode() {  // the index of the ␃ the cursor is in the code of, -1 i
 function palOn() {
   if (!pal.open) return false;
   const s = palCode();
+  // iOS puts the caret elsewhere while the keyboard comes up (at the start, at the end): back after the code, for a moment
+  if (s < 0 && Date.now() < pal.until && line.value[pal.at] === C3) { line.setSelectionRange(pal.at + 1, pal.at + 1); return palOn(); }
   if (s < 0) { palClose(); return false; }
   const d = line.value.slice(s + 1, line.selectionStart);
   if (d !== pal.seen) {  // digits typed: the highlight follows them
@@ -4538,7 +4540,7 @@ function palOn() {
 }
 function palOpen(wrap) {
   const a = line.selectionStart, z = line.selectionEnd, v = line.value;
-  pal = {open: true, fg: -1, bg: -1, b: false, u: false, i: false, onBg: false, seen: "", close: -1, guard: false};
+  pal = {open: true, fg: -1, bg: -1, b: false, u: false, i: false, onBg: false, seen: "", close: -1, guard: false, at: a, until: Date.now() + 800};
   if (wrap && a !== z) {
     pal.guard = isD(v[z] || "");
     line.value = v.slice(0, a) + C3 + v.slice(a, z) + (pal.guard ? C3 + "\u2402\u2402" : C3) + v.slice(z);
@@ -4633,14 +4635,20 @@ function renderPal() {
 }
 $("#pal-ok").onmousedown = ev => { ev.preventDefault(); palPut(); };
 // a click outside the palette puts the pick in (before the click moves the cursor out of the code), then does what it does
-document.addEventListener("pointerdown", ev => { if (pal.open && dpal.open && !dpal.contains(ev.target) && ev.target !== palbtn) palPut(); }, true);
+document.addEventListener("pointerdown", ev => { if (pal.open && dpal.open && !dpal.contains(ev.target) && !palbtn.contains(ev.target)) palPut(); }, true);
 $("#pal-mt").onmousedown = ev => { ev.preventDefault(); palKey({key: palMore ? "PageUp" : "PageDown"}); };
 for (const m of $("#pal-m").children) m.onmousedown = ev => { ev.preventDefault(); pal.onBg = m.dataset.m === "1"; renderPal(); };
 for (const t of $("#pal-t").children) t.onmousedown = ev => { ev.preventDefault(); pal[t.dataset.t] = !pal[t.dataset.t]; renderPal(); };
 dpal.addEventListener("mousedown", ev => { if (!ev.target.closest(".wbtns")) ev.preventDefault(); });  // the line keeps the focus
 dpal.onclose = () => { if (pal.open && !dpal.open) { pal.onBg = false; palKey({key: "Escape"}); } };  // its × is Esc (the event comes late: a palette opened again since is left alone)
-palbtn.onmousedown = ev => { ev.preventDefault(); if (pal.open) palKey({key: "Escape"}); else palOpen(true); };
+palbtn.onmousedown = ev => {
+  ev.preventDefault();
+  if (pal.open) return palKey({key: "Escape"});
+  if (document.activeElement !== line) { const a = line.selectionStart, z = line.selectionEnd; line.focus(); line.setSelectionRange(a, z); }  // the keyboard first: iOS moves the caret as it comes up
+  palOpen(true);
+};
 document.addEventListener("selectionchange", () => { if (document.activeElement === line) renderPal(); });
+if (vv) for (const e of ["resize", "scroll"]) vv.addEventListener(e, () => { if (pal.open) renderPal(); });  // the keyboard came up: over the line where it is now (after fitView moved #app)
 // +typing: iSekur says "active" at most every 3s and "done" when the line empties; tell it when that may have changed
 let typedAt = 0, typedText = false;
 function sendTyping() {
@@ -4678,7 +4686,7 @@ line.addEventListener("keydown", e => {
   if (e.key === "Escape" && theme.zen && !inp.value) { e.preventDefault(); send({t: "view_end", buf: active}); return; }  // leaves the focus view
   if (e.key === "Escape" && gb && gb.name === "*channels" && !inp.value) { e.preventDefault(); send({t: "input", buf: active, text: "/list filter"}); return; }  // clears its filter
   if (palOn() && !e.altKey && !e.metaKey && palKey(e)) { e.preventDefault(); return; }
-  // a selection: Ctrl+C copies on Windows and Linux (the ◆ colors it there); a Mac copies with Cmd+C, so Ctrl+C colors it, as in the terminal
+  // a selection: Ctrl+C copies on Windows and Linux (the palette button colors it there); a Mac copies with Cmd+C, so Ctrl+C colors it, as in the terminal
   if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && (inp.selectionStart === inp.selectionEnd || MAC)) { e.preventDefault(); palOpen(true); return; }
   if (e.ctrlKey && !e.altKey && !e.metaKey && FMT[e.key.toLowerCase()] && e.key.toLowerCase() !== "c") {
     e.preventDefault(); insert(enc(FMT[e.key.toLowerCase()])); return;
