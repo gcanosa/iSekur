@@ -2810,9 +2810,12 @@ void Tui::draw_pal(int W, int y) {
     text(x0 + 13, sr, x1 - 1, "text " + pal_name(pal.fg) + " · bg " + pal_name(pal.bg), dim, false);
     text(x0 + 2, sr + 1, x1 - 1, "←→↑↓ Tab · C-b C-_ C-] · ⏎ · Esc", dim, false);
     text(x0 + 2, sr + 2, x1 - 1, pal_more ? "▴ Fewer colors  PgUp" : "▾ More colors  PgDn", hs, false);
+    Style ok = hs;
+    ok.attr |= A_REV;
+    text(x1 - 8, sr + 2, x1 - 1, " OK ", ok, false);  // puts the pick in, like Enter
 }
 
-// a click on a color puts it (with Tab's background, if one was picked), on B U I turns it on or off
+// a click on a color picks it (the box stays: Background, B U I can follow), on B U I turns it on or off; OK puts it in
 void Tui::pal_mouse(int x, int y) {
     int r = y - pal.y0, cx = x - pal.x0 - 2;
     int sr = pal_more ? 11 : 4;  // the row under the colors
@@ -2821,8 +2824,8 @@ void Tui::pal_mouse(int x, int y) {
         int n = r < 4 ? (cx < 32 ? (r - 2) * 8 + cx / 4 : -1) : r < 10 ? (cx < 36 ? 16 + (r - 4) * 12 + cx / 3 : -1) : (cx < 33 ? 88 + cx / 3 : -1);
         if (n < 0) return;
         (pal.on_bg ? pal.bg : pal.fg) = n;
-        pal_put();
-    } else if (r == sr + 2 && cx >= 0 && cx < 20) pal_key(pal_more ? TB_KEY_PGUP : TB_KEY_PGDN, 0);
+    } else if (r == sr + 2 && x >= pal.x0 + (pal_more ? 42 : 38) - 8 && x < pal.x0 + (pal_more ? 42 : 38) - 4) pal_put();  // OK
+    else if (r == sr + 2 && cx >= 0 && cx < 20) pal_key(pal_more ? TB_KEY_PGUP : TB_KEY_PGDN, 0);
     else if (r == sr && cx >= 0 && cx < 9) {
         bool* t[3] = {&pal.b, &pal.u, &pal.i};
         *t[cx / 3] = !*t[cx / 3];
@@ -4368,6 +4371,7 @@ void Tui::mouse(int mod, int k, int x, int y) {
         c.dirty = true;
         return;
     }
+    if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && pal_on()) pal_put();  // a click outside it: the pick goes in, then the click does what it does
     if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && !in_selecting) isel_keep = false;  // a click elsewhere drops the input line's selection
     if (in_selecting && (k == TB_KEY_MOUSE_LEFT || k == TB_KEY_MOUSE_RELEASE)) {  // a drag over the input line
         in_drag_x = x;
