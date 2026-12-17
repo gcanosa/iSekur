@@ -2850,7 +2850,16 @@ int main() {
         core.close(core.find(ts, "#sy2")), sent();
         assert(ts->cfg.autojoin == aj);
         core.close(core.find(ts, "#sy1")), sent();
-        core.cfg["general"].erase("autojoin_sync"), core.unsaved.erase(sec), core.cfg_path = was;
+        core.cfg["general"].erase("autojoin_sync");
+        feed(":" + ts->nick + "!u@h JOIN #sy3");  // /autojoin auto on: what is open goes in, this server only
+        core.exec(ts->status, "/autojoin auto on");
+        assert(core.cfg[sec]["autojoin_sync"] == "on" && ini_get(core.cfg, sec, "autojoin").find("#sy3") != std::string::npos);
+        core.exec(ts->status, "/autojoin auto off");
+        feed(":" + ts->nick + "!u@h JOIN #sy4");
+        assert(ini_get(core.cfg, sec, "autojoin").find("#sy4") == std::string::npos);
+        core.close(core.find(ts, "#sy3")), core.close(core.find(ts, "#sy4")), sent();
+        ts->cfg.autojoin = aj, core.cfg[sec].erase("autojoin_sync");
+        core.cfg_path = was, core.unsaved.erase(sec);
         remove("build/test-ajsync.conf");
     }
     {  // draft/pre-away: AWAY * once the cap is on and nobody is attached, cleared when somebody attaches

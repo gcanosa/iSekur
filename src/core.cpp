@@ -3396,13 +3396,28 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (cmd == "autojoin") {  // /autojoin [add|del] [#chan [key]]: the server's autojoin list
         std::string sec = "server." + s->cfg.name;
         auto& aj = s->cfg.autojoin;
+        if (!argv.empty() && argv[0] == "auto") {  // /autojoin auto [on|off]: this server's autojoin_sync; written now
+            if (argv.size() > 1) {
+                if (argv[1] != "on" && argv[1] != "off") { print(b, LK::ERROR, "Usage: /autojoin auto [on|off]"); return; }
+                cfg[sec]["autojoin_sync"] = unsaved[sec]["autojoin_sync"] = argv[1];
+                if (!save_section(*this, sec, b)) return;
+                if (argv[1] == "on") {  // what is open goes in now; nothing comes out (a list not joined yet stays)
+                    for (auto& bp : bufs)
+                        if (bp->srv == s && bp->type == BT::CHANNEL) autojoin_sync(s, bp->name, true);
+                    e2e_keep(s, true);
+                }
+            }
+            print(b, LK::INFO, std::string("Autojoin auto is ") + (opt_on(s, "autojoin_sync", false) ? "on" : "off") + " on " + s->cfg.name +
+                               (argv.size() > 1 ? " (saved)" : " (/autojoin auto on|off)"));
+            return;
+        }
         if (argv.empty()) {
             std::string l;
             for (auto& e : aj) l += (l.empty() ? "" : ", ") + split(e, ' ')[0] + (e.find(' ') != std::string::npos ? " (key)" : "");
             print(b, LK::INFO, aj.empty() ? "No autojoin channels on " + s->cfg.name : "Autojoin on " + s->cfg.name + ": " + l);
             return;
         }
-        if (argv[0] != "add" && argv[0] != "del") { print(b, LK::ERROR, "Usage: /autojoin [add|del] [#channel [key]] or /autojoin snap [here]"); return; }
+        if (argv[0] != "add" && argv[0] != "del") { print(b, LK::ERROR, "Usage: /autojoin [add|del] [#channel [key]], /autojoin snap [here] or /autojoin auto [on|off]"); return; }
         std::string ch = argv.size() > 1 ? (s->is_chan(argv[1]) ? argv[1] : "#" + argv[1]) : b->name;
         if (!s->is_chan(ch)) { print(b, LK::ERROR, "Not a channel: name one, or run it in the channel's tab"); return; }
         auto it = std::find_if(aj.begin(), aj.end(), [&](const std::string& e) { return s->lower(split(e, ' ')[0]) == s->lower(ch); });

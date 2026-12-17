@@ -141,13 +141,13 @@ static const std::vector<CmdInfo> CMDS = {
     {"join", "Chat", "#channel [key]", "Join a channel",
      "The # is added when you leave it out. Give the key for channels with +k.",
      {"/join #sekurnet", "/j linux", "/join #private s3cret"}, "j"},
-    {"autojoin", "Chat", "[add|del] [#channel [key]] | snap [here]", "Channels joined when the server connects",
+    {"autojoin", "Chat", "[add|del] [#channel [key]] | snap [here] | auto [on|off]", "Channels joined when the server connects",
      "Without arguments, lists this server's autojoin channels. add / del change the list, the "
      "current channel when you name none; add keeps the key you gave /join. Both are written to the config at once. "
      "snap makes every server's autojoin the channels open right now (here: only this server's) "
-     "and writes it to the config at once. /set autojoin_sync on does it for you: a channel you join is added, "
-     "one you close or /part is taken out.",
-     {"/autojoin", "/autojoin add", "/autojoin add #private s3cret", "/autojoin del #old", "/autojoin snap"}},
+     "and writes it to the config at once. auto on does it for you on this server: the open channels are added, "
+     "then a channel you join is added and one you close or /part is taken out. /set autojoin_sync on does it everywhere.",
+     {"/autojoin", "/autojoin add", "/autojoin add #private s3cret", "/autojoin del #old", "/autojoin snap", "/autojoin auto on"}},
     {"part", "Chat", "[#channel] [message]", "Leave a channel",
      "Leaves the current channel, or the one you name, and closes its tab, like /close and Ctrl+W. "
      "The message, or else part_message, goes with it (not on Twitch, which has none); the server's tab "
@@ -931,7 +931,7 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/autojoin snap here") "   the same, only for this server",
         "",
         G_TIP "Rearrange your channels, then " G_CMD("/autojoin snap") " to keep the new set.",
-        G_TIP "Forget to snap? " G_CMD("/set autojoin_sync on") " does it for you.",
+        G_TIP "Forget to snap? " G_CMD("/autojoin auto on") " does it for you.",
     }},
     {"Running a channel", {
         "When you're an operator (" BOLD "@" RESET "), these save typing (or right click a nick).",
