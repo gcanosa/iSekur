@@ -886,7 +886,7 @@ void Web::ws_frames(Client& cl) {
         Buffer* b = by_id(c, atoi(m["buf"].c_str()));
         if (!b) continue;
         if (m["t"].rfind("bio_", 0) == 0) { bio(cl, m, b); continue; }
-        if (m["t"] == "input") c.from_web = true, c.exec(b, m["text"]), c.from_web = false;
+        if (m["t"] == "input") c.from_web = true, c.user_exec(b, m["text"]), c.from_web = false;
         else if (m["t"] == "lock") c.lock_now(b);  // Alt+S in the webchat
         else if (m["t"] == "bans") {  // the ban list window: the list (mode b, e, I or q), or an add or a lift in it
             char mode = m["mode"].empty() ? 'b' : m["mode"][0];

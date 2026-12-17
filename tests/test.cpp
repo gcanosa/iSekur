@@ -5655,7 +5655,7 @@ print("loaded")
             assert(back2["plugin.autoaway@sn"]["enabled"] == "off" && back2["plugin.autoaway@sn"]["announce_away"] == "on" &&
                    back2["plugin.autoaway@sn"]["announce_back"] == "on");  // away_announce did both
         }
-        // what core auto-away did: off on sn, then away when detached, /me in the channel, back when attached
+        // what core auto-away did: off on sn, then away when detached, /me in the channel; back when you send something
         pc.exec(ph, "/plugin disable t");
         ps->nick = "me", pchan->joined = true, ps->conn.out.clear();
         auto psent = [&] { std::string o = ps->conn.out; ps->conn.out.clear(); return o; };
@@ -5670,6 +5670,11 @@ print("loaded")
         assert(irc_parse(":srv 306 me :away", pm)), pc.handle(ps, pm);
         pc.set_attached(true);
         pc.plugin_emit("tick", nullptr, "");
+        assert(psent().empty());  // attaching alone isn't
+        pc.user_exec(ph, "/help"), pc.plugin_emit("tick", nullptr, "");
+        assert(psent().empty());  // nor what sends nothing
+        pc.sent++;
+        pc.plugin_emit("tick", nullptr, "");
         assert(psent() == "AWAY\r\nPRIVMSG #chan :\x01" "ACTION is back\x01\r\n");
         assert(irc_parse(":srv 305 me :back", pm)), pc.handle(ps, pm);
         // a manual /away while auto-away: yours, coming back leaves it alone
@@ -5680,6 +5685,11 @@ print("loaded")
         assert(psent() == "AWAY :brb\r\n");
         assert(irc_parse(":srv 306 me :away", pm)), pc.handle(ps, pm);
         pc.set_attached(true);
+        pc.plugin_emit("tick", nullptr, "");
+        assert(psent().empty());  // attaching alone isn't
+        pc.user_exec(ph, "/help"), pc.plugin_emit("tick", nullptr, "");
+        assert(psent().empty());  // nor what sends nothing
+        pc.sent++;
         pc.plugin_emit("tick", nullptr, "");
         assert(psent() == "AWAY\r\nPRIVMSG #chan :\x01" "ACTION is back\x01\r\n");
         assert(irc_parse(":srv 305 me :back", pm)), pc.handle(ps, pm);

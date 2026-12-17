@@ -222,6 +222,7 @@ static int l_proxy(lua_State* L) {
 static int l_away(lua_State* L) { Server* s = srv_arg(L, 1); lua_pushboolean(L, s && s->away && !s->pre_away); return 1; }  // our AWAY * isn't a message of its own: autoaway may still set one
 static int l_attached(lua_State* L) { lua_pushboolean(L, self(L)->c->attached); return 1; }
 static int l_idle(lua_State* L) { lua_pushinteger(L, time(nullptr) - self(L)->c->last_input); return 1; }
+static int l_sent(lua_State* L) { lua_pushinteger(L, (lua_Integer)self(L)->c->sent); return 1; }
 static int l_detached_for(lua_State* L) {
     Core& c = *self(L)->c;
     lua_pushinteger(L, c.attached ? 0 : time(nullptr) - c.detached_at);
@@ -604,6 +605,6 @@ const luaL_Reg plug::api_core[] = {
     {"say", l_say}, {"send", l_send}, {"print", l_print}, {"exec", l_exec}, {"store_get", l_store_get},
     {"store_set", l_store_set}, {"store_keys", l_store_keys}, {"active", l_active}, {"date", l_date},
     {"is_chan", l_is_chan}, {"servers", l_servers}, {"channels", l_channels}, {"away", l_away},
-    {"attached", l_attached}, {"idle", l_idle}, {"detached_for", l_detached_for}, {"time", l_time},
+    {"attached", l_attached}, {"idle", l_idle}, {"sent", l_sent}, {"detached_for", l_detached_for}, {"time", l_time},
     {"me", l_me}, {"nick", l_nick}, {"rank", l_rank}, {"http", l_http}, {"json_decode", l_json_decode}, {"upload", l_upload}, {"share", l_share}, {"embed", l_embed}, {"proxy", l_proxy},
     {nullptr, nullptr}};

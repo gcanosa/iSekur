@@ -393,6 +393,8 @@ void Bnc::line(Client& cl, const std::string& raw) {
     c.last_input = now;  // someone's here: no auto-away
     origin = &cl;
     std::string tgt = m.p(0), text = m.p(1);
+    // a message you wrote (not a CTCP reply the client sends by itself)
+    if ((cmd == "PRIVMSG" || cmd == "NOTICE") && (text.empty() || text[0] != '\1' || text.rfind("\1ACTION ", 0) == 0)) c.sent++;
     if ((cmd == "PRIVMSG" || cmd == "NOTICE" || cmd == "TAGMSG") && s->caps.count("echo-message")) {
         pend.erase(std::remove_if(pend.begin(), pend.end(), [&](const Pend& p) { return now - p.at > 30; }), pend.end());
         pend.push_back({&cl, s->cfg.name, cmd, tgt, text, now});

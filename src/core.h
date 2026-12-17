@@ -466,6 +466,7 @@ struct Server {
     double tokens = 0;
     long long tokens_at = 0;
     int flood_burst = 5, flood_ms = 2000;
+    unsigned long wrote = 0;  // lines sent that say or do something, not what iSekur asks by itself
     void send(const std::string& line, bool bulk = false);  // queued when registered; bulk waits behind typed lines
     void send_now(const std::string& line);  // PING/PONG/QUIT: never wait
     int drain(long long now);                // ms until the next line may go, -1 = idle
@@ -580,6 +581,7 @@ struct Core {
     // auto-away: nobody attached (daemon, no web client) or no input for a while
     bool attached = true;
     time_t detached_at = time(nullptr), last_input = time(nullptr);  // last line sent, or key/click/wheel (Core::wake), or attach
+    unsigned long sent = 0;  // messages and commands you sent, not what plugins run: isekur.sent()
     const time_t started = time(nullptr);  // uptime in the nick list
     void set_attached(bool a);
     std::string quit_msg;  // from /quit text; else quit_message
@@ -874,6 +876,7 @@ struct Core {
     void notify(Ev e, Buffer* b, const Line* l = nullptr);
 
     void exec(Buffer* b, const std::string& input);  // "/cmd" or text
+    void user_exec(Buffer* b, const std::string& line);  // exec() of what you did: counts in `sent` if it sent something
     void say(Buffer* b, const std::string& text, bool action = false);
     void help(Buffer* b, const std::string& topic);  // help.cpp
     void guide(Buffer* from, const std::string& arg);  // help.cpp: the *guide tab; "", N, next, prev, on, off, close

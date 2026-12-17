@@ -135,6 +135,9 @@ void Server::send_now(const std::string& line) {
 
 void Server::send(const std::string& line, bool bulk) {
     std::string l = line;
+    bool own = bulk;
+    for (const char* q : {"MARKREAD ", "CHATHISTORY ", "MONITOR ", "ISON "}) own |= l.rfind(q, 0) == 0;
+    wrote += !own;
     // an AWAY of our own (autoaway, /away, /back) replaces the pre-away AWAY *: attaching mustn't clear it
     if (pre_away && l.rfind("AWAY", 0) == 0 && l != "AWAY *") pre_away = false;
     if (std::string w = irc_lower(l.substr(0, 6)); label_buf && (w == "names" || w == "names ")) {

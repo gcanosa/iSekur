@@ -2456,7 +2456,7 @@ void Tui::learn_act(int btn) {
     std::string cmd = btn == 2 ? "/keys default " + kw.act
                                : std::string(btn == 1 ? "/keys add " : "/keys set ") + kw.act + " " + kw.got[0] + (kw.got.size() > 1 ? ">" + kw.got[1] : "");
     kw.act.clear();
-    c.exec(c.active, cmd);
+    c.user_exec(c.active, cmd);
     kw.msg = c.active->lines.empty() ? "" : c.active->lines.back().text;  // "saved", or why not
 }
 
@@ -2861,7 +2861,7 @@ static std::vector<PluginSet> cfg_rows(const PluginInfo& pi, const std::string& 
 void Tui::plug_run(const std::string& cmd) {
     pw.mb = c.bufs.empty() ? nullptr : c.bufs.front().get();  // /plugin answers in the console tab: its newest line is the message
     pw.mark = pw.mb ? pw.mb->added : -1;
-    if (c.active) c.exec(c.active, cmd);
+    if (c.active) c.user_exec(c.active, cmd);
 }
 
 void Tui::draw_plugins(int W, int H) {
@@ -4005,7 +4005,7 @@ void Tui::key(int mod, int k, uint32_t ch) {
             while (!confirm_title.empty() && confirm_title.back() == '.') confirm_title.pop_back();
         }
         else if (!cmd.empty() && (cmd.back() == ' ' || cmd.back() == ':')) input = from_utf8(cmd), cur = input.size();  // ends in a space: you finish it
-        else if (!cmd.empty()) { if (Buffer* t = tab_by_id(mb)) for (auto& l : split(cmd, '\n')) c.exec(t, l); }  // one command a line
+        else if (!cmd.empty()) { if (Buffer* t = tab_by_id(mb)) for (auto& l : split(cmd, '\n')) c.user_exec(t, l); }  // one command a line
         return;
     }
     if (!confirm.empty()) {  // a menu's question: y runs it, anything else drops it
@@ -4014,13 +4014,13 @@ void Tui::key(int mod, int k, uint32_t ch) {
         int cb = confirm_buf;
         confirm_buf = 0;
         if (ch == 'y' || ch == 'Y')
-            if (Buffer* t = tab_by_id(cb)) c.exec(t, q.substr(q.find('\n') + 1));
+            if (Buffer* t = tab_by_id(cb)) c.user_exec(t, q.substr(q.find('\n') + 1));
         return;
     }
     if (!paste.empty()) {  // "Send N lines?" - y sends, anything else puts it back to edit
         std::string p;
         p.swap(paste);
-        if (ch == 'y' || ch == 'Y') c.exec(c.active, p);
+        if (ch == 'y' || ch == 'Y') c.user_exec(c.active, p);
         else input = from_utf8(p), cur = input.size();
         return;
     }
@@ -4579,7 +4579,7 @@ void Tui::mouse(int mod, int k, int x, int y) {
         if (dbl && b->srv) {
             if (!b->srv->is_chan(w) && b->name == "*channels")
                 for (int xx = 0; xx < x && !b->srv->is_chan(w); xx++) w = word_at(xx, y);  // the row's first #word: its name
-            if (b->srv->is_chan(w)) { c.exec(b, "/join " + w); return; }
+            if (b->srv->is_chan(w)) { c.user_exec(b, "/join " + w); return; }
         }
         selecting = true, sel_x0 = sel_x1 = x, sel_y0 = sel_y1 = y;
     }
@@ -4624,7 +4624,7 @@ void Tui::open_menu(const std::string& nick, int x, int y) {
 void Tui::submit() {
     std::string line = to_utf8(input);
     input.clear(), cur = 0;
-    if (c.asking(c.active)) { c.exec(c.active, line); return; }  // a password: no history
+    if (c.asking(c.active)) { c.user_exec(c.active, line); return; }  // a password: no history
     if (line.empty()) return;
     // a path (a file dropped on the terminal, then Enter) goes to the plugin that takes files, when there is one
     if (line.find('\n') == std::string::npos && !dropped_paths(line).empty() &&
@@ -4649,7 +4649,7 @@ void Tui::submit() {
     c.active->scroll = 0;
     if (line == "/exit" || line.rfind("/exit ", 0) == 0) { ask_exit(line.substr(5)); return; }
     if (line == "/restart" || line.rfind("/restart ", 0) == 0) { ask_exit(line.substr(8), true); return; }
-    c.exec(c.active, line);
+    c.user_exec(c.active, line);
 }
 
 // /exit, /restart and Alt+Q: the yes/no box while a network is connected, else straight out

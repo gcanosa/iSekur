@@ -2264,6 +2264,15 @@ static bool lock_guarded(const std::string& sec, const std::string& key) {
            sec == "web" || sec == "bnc";
 }
 
+void Core::user_exec(Buffer* b, const std::string& line) {
+    auto wrote = [&] { unsigned long n = 0; for (auto& s : servers) n += s->wrote; return n; };
+    unsigned long was = wrote();
+    bool closing = line.rfind("/close", 0) == 0 || line.rfind("/wc", 0) == 0;  // closing a tab isn't, though it parts
+    bool paste = line.find('\n') != std::string::npos;  // pasteguard sends its link later
+    exec(b, line);
+    if (paste || (!closing && wrote() != was)) sent++;
+}
+
 void Core::exec(Buffer* b, const std::string& input) {
     if (!b) return;
     if (input.find('\n') != std::string::npos) {
