@@ -106,7 +106,7 @@ button, input { font: inherit; color: inherit; }
 #foot.owncol button:hover { color: var(--side-fg); border-color: var(--accent); }
 #foot button[hidden] { display: none; }  /* Logs: only while logging is on */
 /* a newer release: ⓘ in the accent color with a small ↑ in its corner, until you update */
-#foot #aboutbtn.upd { color: var(--accent); border-color: var(--accent); position: relative; }
+#foot #aboutbtn.upd { color: var(--upd, var(--accent)); border-color: var(--upd, var(--accent)); position: relative; }
 #foot #aboutbtn.upd::after { content: "↑"; position: absolute; top: 1px; right: 4px; font-size: calc(11px * var(--z, 1)); font-weight: bold; line-height: 1; }
 /* ‹ at the top of the tab list folds it to a thin strip (remembered); › opens it again */
 /* the tab filter shares the top row with ‹: quiet until focused, Ctrl+G or Alt+J jump to it */
@@ -2103,6 +2103,8 @@ function applyTheme() {
   // the tab list's names take the chat's text color, unless that doesn't read on the tab list's background: then the tab list's own
   const tb = el.tabbar || {}, own = !!(rgb(tb.bg) && rgb(tb.fg) && rgb(d.fg) && cr(rgb(d.fg), rgb(tb.bg)) < 4.5);
   $("#side").classList.toggle("owncol", own); $("#foot").classList.toggle("owncol", own);
+  const ub = rgb(tb.bg) || rgb(el.status && el.status.bg) || rgb(d.bg), uc = ub && readOn([rgb((el.input_prompt || {}).fg), rgb((el.tab_data || {}).fg), rgb((el.tab_msg || {}).fg), rgb(tb.fg)], ub);
+  set("--upd", uc ? hexc(uc) : "");  // the update sign (↑ on About) sits on the tab list's background: the accent where it reads there (lounge's dark green on slate didn't)
   set("--side-fg", own ? tb.fg : ""); set("--side-muted", own ? (el.tab_quiet || {}).fg || tb.fg : "");
   // light or dark by the background's brightness: native controls, scrollbars and hovers match
   const m = /^#(..)(..)(..)$/.exec(d.bg || ""), lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 0;
