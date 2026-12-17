@@ -842,7 +842,7 @@ int Core::web_font_step(int d) {
     if (cfg_path.empty() || !ini_save(cfg_path, Ini{{"general", {{"web_font_size", v}}}}, err)) unsaved["general"]["web_font_size"] = v;
     if (unsaved["general"].empty()) unsaved.erase("general");
     if (set_was["general"].empty()) set_was.erase("general");
-    notify(Ev::THEME, nullptr);
+    notify(Ev::TINT, nullptr);  // not THEME: that resends every tab's lines, and the page only needs the new size
     return n;
 }
 

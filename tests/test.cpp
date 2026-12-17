@@ -104,7 +104,11 @@ struct TuiTest {
         auto size = [&] { Ini i; ini_load(path, i); return i["general"]["web_font_size"]; };
         std::string fs = core.cfg["general"]["web_font_size"];
         core.cfg["general"]["web_font_size"] = "", core.theme.layout["font_size"] = "18";
+        std::vector<Ev> evs;
+        auto heard = std::exchange(core.listener, [&](Ev e, Buffer*, const Line*) { evs.push_back(e); });
         assert(core.web_font_step(1) == 19 && size() == "19" && core.web_font_step(-1) == 18 && size() == "18");
+        assert((evs == std::vector<Ev>{Ev::TINT, Ev::TINT}));  // the theme only: no tab's lines go to the webchat again
+        core.listener = heard;
         core.cfg["general"]["web_font_size"] = "", core.theme.layout.erase("font_size");
         assert(core.web_font_step(-1) == 13 && size() == "13");
         core.cfg["general"]["web_font_size"] = "40";
