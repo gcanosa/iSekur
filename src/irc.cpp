@@ -1789,26 +1789,28 @@ void Core::handle(Server* s, const Msg& m) {
 
     // whois: a framed block in the tab you asked from; labels gray, the values that matter bold
     auto lab = [](const char* l) { return std::string("\x03" "14") + l + "\x0f"; };
+    // 'm': monospaced in the webchat, or a proportional theme font (lounge) breaks the frame and the channel indent
+    auto row = [&](const std::string& t) { plug_print(reply_buf(), LK::INFO, t, "", 'm'); };
     // ponytail: a framed row wrapped at ~60 columns (at a space, else hard, UTF-8 safe) so a long host keeps the │ frame
     auto boxed = [&](std::string t) {
         const size_t W = 60;
         for (bool first = true; ; first = false) {
             std::string pre = first ? "│ " : "│   ";
-            if (mirc_strip(t).size() <= W) { print(reply_buf(), LK::INFO, pre + t); return; }
+            if (mirc_strip(t).size() <= W) { row(pre + t); return; }
             size_t cut = t.rfind(' ', W);
             if (cut == std::string::npos || cut < W / 3) {
                 cut = W;
                 while (cut && (t[cut] & 0xc0) == 0x80) cut--;
                 if (!cut) cut = W;  // not UTF-8 (anyone's realname or away can be raw bytes): cut anyway, never loop on it
             }
-            print(reply_buf(), LK::INFO, pre + t.substr(0, cut));
+            row(pre + t.substr(0, cut));
             t = t.substr(cut + (t[cut] == ' '));
         }
     };
     // "me nick user host * :real name"; some servers (SekurIRCd) leave out the "*"
     if (cmd == "311" && m.params.size() > 4) {
         s->whois = s->lower(m.p(1));
-        print(reply_buf(), LK::INFO, "┌─ whois \x02" + m.p(1) + "\x02 ─────────");
+        row("┌─ whois \x02" + m.p(1) + "\x02 ─────────");
         boxed("\x02" + m.p(1) + "\x02 (" + m.p(2) + "@" + m.p(3) + "): " + m.params.back());
         return;
     }
@@ -1818,7 +1820,7 @@ void Core::handle(Server* s, const Msg& m) {
     if (!s->whois.empty() && ((m.params.size() > 2 && s->lower(m.p(1)) == s->whois) || nonick)) {
         if (cmd == "318") {
             s->whois.clear();
-            print(reply_buf(), LK::INFO, "└─────────");
+            row("└─────────");
             return;
         }
         // every reply about this nick belongs in the frame, whichever numeric the ircd picked (275 SSL, 308, 310, 616...); errors don't
@@ -1838,7 +1840,7 @@ void Core::handle(Server* s, const Msg& m) {
                 std::string ln = lab("channels");
                 size_t vis = 8;  // the label's visible width
                 for (auto& c : split(m.p(2), ' ')) {
-                    if (vis > 9 && vis + 1 + c.size() > 60) print(reply_buf(), LK::INFO, "│ " + ln), ln = "        ", vis = 8;
+                    if (vis > 9 && vis + 1 + c.size() > 60) row("│ " + ln), ln = "        ", vis = 8;
                     ln += " " + c, vis += 1 + c.size();
                 }
                 txt = ln;

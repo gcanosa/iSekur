@@ -2441,6 +2441,7 @@ int main() {
     for (size_t k = wb; k < chb->lines.size(); k++) wl.push_back(mirc_strip(chb->lines[k].text));
     assert(wl.size() == 6 && wl[0].rfind("┌─ whois Bob", 0) == 0 && wl[1] == "│ Bob (~u@h.example): Bob Real" &&
            wl[2] == "│ channels @#c #d" && wl[3].rfind("│ idle 1h2m5s, signed on ", 0) == 0 && wl[4] == "└─────────");
+    for (size_t k : {wb, wb + 2, wb + 4}) assert(chb->lines[k].badge_kind == 'm' && chb->lines[k].badge.empty());  // monospaced in the webchat
     wb = chb->lines.size();  // a long channel list wraps into framed lines, none past 60 cols
     feed(":srv 311 me Bob ~u h.example * :Bob Real");
     feed(":srv 319 me Bob :#i2p #oftc #asahi #Qubes_OS #moocows #debian-next #freedesktop #kvm #linux #asahi-dev #bash");
