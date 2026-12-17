@@ -604,6 +604,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 7px; box-sizing: bor
 .l.art { line-height: 1; padding-block: 0; }
 /* box drawing and ASCII art line up only in a monospaced font: a theme's sans-serif one (lounge) would break the banner's letters and a server's MOTD */
 .l.art .tx, .l.motd .tx, .l.names .tx, #abanner { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }  /* ponytail: one fixed stack, not the theme's even when it is monospaced (mirc's Fixedsys) */  /* the banner's block letters (██╗): rows touch, as in the terminal, instead of one gap of line spacing between them */
+html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a proportional font (lounge) a monospaced one of the same size looks much bigger */
 .l:hover { background: #ffffff06; }
 .l .ts { color: var(--timestamp-fg, var(--muted)); font-variant-numeric: tabular-nums; }  /* a sans font (lounge): 19:11 as wide as 19:09, or the columns move from line to line */
 .l .nk { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2127,6 +2128,8 @@ function applyTheme() {
     terminal: '"Lucida Console", Monaco, "Andale Mono", "DejaVu Sans Mono", monospace',
     humanist: 'Verdana, "DejaVu Sans", "Noto Sans", sans-serif'}, uf = (theme.font || "").trim().replace(/^theme$/, "");
   set("--mono", !uf ? (theme.lay || {}).font : uf in fonts ? fonts[uf] : uf);
+  const cx = document.createElement("canvas").getContext("2d"); cx.font = "16px " + getComputedStyle(document.body).fontFamily;
+  document.documentElement.classList.toggle("propfont", cx.measureText("iiii").width !== cx.measureText("WWWW").width);
   if (!uf) setTimeout(() => fontCheck((theme.lay || {}).font), 400);  // a /set web_font is the user's own pick: no hint for that. After the redraw a theme change brings, which would wipe the lines
   const win = (theme.lay || {}).window || "";  // mac | win95: the window buttons
   document.documentElement.classList.toggle("win-mac", win === "mac");
