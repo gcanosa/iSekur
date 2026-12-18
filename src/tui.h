@@ -195,7 +195,7 @@ private:
     struct Pal {
         bool open = false, on_bg = false, b = false, u = false, i = false;
         bool guard = false;              // the closing \x03 has \x02\x02 after it (a digit follows: it would read as a color)
-        int fg = -1, bg = -1, x0 = -1, y0 = 0;
+        int fg = -1, bg = -1, x0 = -1, y0 = 0, w = 0, h = 0;
         size_t close_at = std::u32string::npos;  // a selection wrapped: its closing \x03
         std::u32string seen;             // the code's digits as last read: typed ones move the highlight
     };

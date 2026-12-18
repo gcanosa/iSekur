@@ -75,6 +75,32 @@ struct TuiTest {
         ctrl_b(), ctrl_b();  // twice: bold, as it was
         assert(tui.input == U"\x02" && tui.chord.empty());
         tui.input.clear(), tui.cur = 0;
+        {  // Ctrl+C's palette around a selection: the code's digits are the ones typed, never the text's own
+            auto wrap = [&](const char32_t* text, size_t from, size_t to) {
+                tui.input = text, tui.cur = to, tui.isel_a = from, tui.isel_b = to, tui.isel_keep = true;
+            };
+            auto is = [&](const std::u32string& want, size_t at) {
+                bool ok = tui.input == want && tui.cur == at && !tui.pal_on();
+                if (!ok) fprintf(stderr, "palette: got \"%s\" cursor %zu\n", std::string(tui.input.begin(), tui.input.end()).c_str(), tui.cur);
+                tui.input.clear(), tui.cur = 0;
+                return ok;
+            };
+            auto k = [&](int key, uint32_t ch = 0) { tui.key(0, key, ch); };
+            bool ok = true;
+            wrap(U"say hello now", 4, 9), k(TB_KEY_CTRL_C), k(0, '0'), k(0, '4'), k(TB_KEY_ENTER);
+            ok &= is(U"say \x03" U"04hello\x03 now", 13);
+            wrap(U"say hello now", 4, 9), k(TB_KEY_CTRL_C), k(0, '4'), k(TB_KEY_CTRL_B), k(TB_KEY_ENTER);
+            ok &= is(U"say \x02\x03" U"04hello\x0f now", 14);
+            wrap(U"42 foo", 0, 6), k(TB_KEY_CTRL_C), k(TB_KEY_ARROW_RIGHT), k(TB_KEY_ENTER);
+            ok &= is(U"\x03" U"0042 foo\x03", 10);
+            tui.input = U"42 foo", tui.cur = 0, k(TB_KEY_CTRL_C), k(TB_KEY_ARROW_RIGHT), k(TB_KEY_ENTER);
+            ok &= is(U"\x03" U"0042 foo", 3);
+            assert(run("/keys set color_palette M-p") && bound("M-p", "color_palette"));  // a key of yours: around the selection too
+            wrap(U"say hello now", 4, 9), tui.key(TB_MOD_ALT, 0, 'p'), k(TB_KEY_ARROW_RIGHT), k(TB_KEY_ENTER);
+            ok &= is(U"say \x03" U"00hello\x03 now", 13);
+            assert(run("/keys default color_palette") && bound("M-p", nullptr));
+            assert(ok);
+        }
         core.locked = true;  // detaching works on the lock screen too, and the second key isn't typed
         ctrl_b(), tui.key(0, 0, 'd');
         assert(core.detach_req);
@@ -5869,6 +5895,14 @@ print("loaded")
         pc.exec(ps->status, "/awaylog clear");
         pc.exec(ps->status, "/awaylog");
         assert(ps->status->lines.back().text == "awaylog: nothing came while you were away");
+        pc.set_attached(false);  // cleared while still away: what came so far goes too
+        assert(irc_parse(":carol!u@h PRIVMSG me :psst again", pm)), pc.handle(ps, pm);
+        pc.exec(ps->status, "/awaylog");
+        assert(ps->status->lines.back().text.find("psst again") != std::string::npos);
+        pc.exec(ps->status, "/awaylog clear");
+        pc.exec(ps->status, "/awaylog");
+        assert(ps->status->lines.back().text == "awaylog: nothing came while you were away");
+        pc.set_attached(true);
         // seen: what a nick did last; !seen answered where reply is on, once per 10s, telling only when for elsewhere
         pc.exec(ph, "/plugin install seen");
         wait_catalog();

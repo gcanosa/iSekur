@@ -307,7 +307,7 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 # Keys: M-x (Alt), C-x (Ctrl), D-x (Cmd, where the terminal reports it), F1-F12, PgUp, PgDn, Left/Right/Up/Down (M-Right...).
 # Actions: next_tab prev_tab next_active mark_all_read next_server prev_server close_tab scroll_up
 #          scroll_down toggle_nicklist toggle_topic detach toggle_mouse other_pane find_tab
-#          quit (asks first) keys (the key list, F1 M-k)
+#          quit (asks first) keys (the key list, F1 M-k) copy_input color_palette (colors, bold, underline)
 #          font_smaller font_bigger (the webchat's text size, web_font_size; not in the terminal)
 #          tab_1 .. tab_10
 [aliases]
@@ -346,6 +346,7 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 ; toggle_topic = C-t M-t
 ; toggle_mouse = F3
 ; copy_input = M-c
+; color_palette =             ; Ctrl+C always opens it: a key of yours besides
 ; font_smaller = M-[
 ; font_bigger = M-]
 ; keys = F1 M-k

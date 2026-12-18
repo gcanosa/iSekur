@@ -2066,6 +2066,7 @@ function drop() {  // its close may never be told, so it isn't waited for
 document.addEventListener("visibilitychange", () => { if (!document.hidden) probe(4000); });
 addEventListener("online", () => probe(4000));
 
+let propFam = "";  // the font "propfont" was measured for
 function applyTheme() {
   const r = document.documentElement.style;
   // the last theme's colors go first: one without a "menu" (default, solarized) must not keep the previous one's
@@ -2128,8 +2129,11 @@ function applyTheme() {
     terminal: '"Lucida Console", Monaco, "Andale Mono", "DejaVu Sans Mono", monospace',
     humanist: 'Verdana, "DejaVu Sans", "Noto Sans", sans-serif'}, uf = (theme.font || "").trim().replace(/^theme$/, "");
   set("--mono", !uf ? (theme.lay || {}).font : uf in fonts ? fonts[uf] : uf);
-  const cx = document.createElement("canvas").getContext("2d"); cx.font = "16px " + getComputedStyle(document.body).fontFamily;
-  document.documentElement.classList.toggle("propfont", cx.measureText("iiii").width !== cx.measureText("WWWW").width);
+  const fam = getComputedStyle(document.body).fontFamily;
+  if (fam !== propFam) {  // measured once a font: a tint's fade sends the theme again and again
+    const cx = document.createElement("canvas").getContext("2d"); cx.font = "16px " + fam; propFam = fam;
+    document.documentElement.classList.toggle("propfont", cx.measureText("iiii").width !== cx.measureText("WWWW").width);
+  }
   if (!uf) setTimeout(() => fontCheck((theme.lay || {}).font), 400);  // a /set web_font is the user's own pick: no hint for that. After the redraw a theme change brings, which would wipe the lines
   const win = (theme.lay || {}).window || "";  // mac | win95: the window buttons
   document.documentElement.classList.toggle("win-mac", win === "mac");
@@ -4228,14 +4232,13 @@ const touch = matchMedia("(pointer: coarse)").matches;  // phones/tablets: no Ta
 // then those who highlighted you, then the others who spoke; one not in it after them, by name. Like nick_rank() in src/core.cpp
 function nickRank(b) {
   const r = new Map(), ls = b.lines || [];
-  const put = (n, tier, age) => { const l = ircLower(n); if (!r.has(l)) r.set(l, tier * 1e9 + age); };
-  for (let tier = 0; tier < 3; tier++)
-    for (let i = ls.length - 1, age = 0; i >= 0; i--, age++) {
-      const l = ls[i];
-      if (l.k !== "msg" && l.k !== "action") continue;
-      if (tier === 0 && l.s) { for (const w of (l.x || "").split(/[^A-Za-z0-9[\]\\`_^{|}-]+/)) if (w) put(w, 0, age); }
-      else if (!l.s && (tier === 2 || (tier === 1 && l.h))) put(l.n, tier, age);
-    }
+  const put = (n, v) => { const l = ircLower(n); if (!(r.get(l) <= v)) r.set(l, v); };  // its best: the lowest tier, then the newest line
+  for (let i = ls.length - 1, age = 0; i >= 0; i--, age++) {
+    const l = ls[i];
+    if (l.k !== "msg" && l.k !== "action") continue;
+    if (!l.s) put(l.n, (l.h ? 1e9 : 2e9) + age);
+    else for (const w of (l.x || "").split(/[^A-Za-z0-9[\]\\`_^{|}-]+/)) if (w) put(w, age);
+  }
   return r;
 }
 const rankOf = (rk, n) => rk.get(ircLower(n)) ?? Infinity;
@@ -4247,8 +4250,10 @@ function nickRows(b, word, wide, suffix = "") {
     if (x.type === "query" && x.name[0] !== "*") add(["", x.name, 0], x === b ? "" : "query");
   };
   scan(b);
-  const rk = nickRank(b);  // this tab's: those you talk with first, the other tabs' after them as they were
-  out.sort((x, y) => rankOf(rk, x[3][1]) - rankOf(rk, y[3][1]) || 0);
+  if (out.length > 1) {  // this tab's: those you talk with first, the other tabs' after them as they were
+    const rk = nickRank(b), at = new Map(out.map(o => [o, rankOf(rk, o[3][1])]));
+    out.sort((x, y) => at.get(x) - at.get(y) || 0);
+  }
   if (wide && b.type !== "channel") for (const x of bufs.values()) if (x !== b && x.net && x.net === b.net) scan(x);
   return out.slice(0, 40);
 }
@@ -4567,18 +4572,18 @@ function palPut() {
     else if (v === C3) line.value = "";
     palClose(); renderSugg(); return;
   }
-  const m = /^\u2403\d{0,2}(,\d{1,2})?/.exec(v.slice(s)), two = n => String(n).padStart(2, "0");
+  const two = n => String(n).padStart(2, "0");
   let rep = (pal.b ? "\u2402" : "") + (pal.u ? "\u241f" : "") + (pal.i ? "\u241d" : "");
   if (pal.fg >= 0 || pal.bg >= 0) {
     const fg = pal.fg >= 0 ? pal.fg : palLight(pal.bg) ? 1 : 0;  // a background needs a color: black or white on it
     rep += C3 + two(fg) + (pal.bg >= 0 ? "," + two(pal.bg) : "");
   }
-  const end = s + m[0].length;
+  const end = line.selectionStart;  // the code ends at the cursor: digits after it are the text's own
   let cur = s + rep.length;
   if (pal.fg >= 0 && pal.bg < 0 && /^,\d/.test(v.slice(end))) rep += "\u2402\u2402";  // ",5" after it isn't a background
   v = v.slice(0, s) + rep + v.slice(end);
   if (pal.close >= 0) {  // the wrapped part: its end resets what was picked, the cursor goes past it
-    const ca = pal.close + rep.length - (end - s);
+    const ca = pal.close + rep.length - 1;  // pal.close is from when the code was a lone ␃
     if (styled) { v = v.slice(0, ca) + "\u240f" + v.slice(ca + (pal.guard ? 3 : 1)); cur = ca + 1; }
     else cur = ca + (pal.guard ? 3 : 1);
   }

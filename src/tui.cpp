@@ -2702,12 +2702,7 @@ void Tui::pal_put() {
         } else if (input == U"\x03") input.clear(), cur = 0;
         return;
     }
-    size_t j = s + 1, d = 0;  // the code's digits, typed past the cursor too
-    while (j < input.size() && d < 2 && pal_digit(input[j])) j++, d++;
-    if (j + 1 < input.size() && input[j] == U',' && pal_digit(input[j + 1])) {
-        j++, d = 0;
-        while (j < input.size() && d < 2 && pal_digit(input[j])) j++, d++;
-    }
+    const size_t j = cur;  // the code ends at the cursor: digits after it are the text's own
     auto two = [](int v) { return std::u32string{(char32_t)(U'0' + v / 10), (char32_t)(U'0' + v % 10)}; };
     std::u32string rep;
     if (pal.b) rep += U'\x02';
@@ -2721,10 +2716,9 @@ void Tui::pal_put() {
     }
     if (pal.fg >= 0 && pal.bg < 0 && j + 1 < input.size() && input[j] == U',' && pal_digit(input[j + 1])) rep += U"\x02\x02";  // ",5" after it isn't a background
     input.replace(s, j - s, rep);
-    long delta = (long)rep.size() - (long)(j - s);
     cur = s + rep.size();
     if (pal.close_at != std::u32string::npos) {  // the wrapped part: its end resets what was picked, the cursor goes past it
-        size_t ca = (size_t)((long)pal.close_at + delta);
+        size_t ca = pal.close_at + rep.size() - 1;  // close_at is from when the code was a lone \x03
         if (styled) {  // \x0f ends bold and the rest too (it needs no guard)
             input[ca] = U'\x0f';
             if (pal.guard) input.erase(ca + 1, 2);
@@ -2766,7 +2760,7 @@ void Tui::draw_pal(int W, int y) {
     hs.attr |= A_BOLD;
     int w = pal_more ? 42 : 38, bh = pal_more ? 15 : 8, x0 = std::max(0, std::min(in_px >= 0 ? in_px - 2 : 0, W - w)), y0 = y - bh, x1 = x0 + w;
     if (y0 < 0 || W < w) { pal.x0 = -1; return; }
-    pal.x0 = x0, pal.y0 = y0;
+    pal.x0 = x0, pal.y0 = y0, pal.w = w, pal.h = bh;
     for (int yy = y0; yy < y0 + bh; yy++) fill(yy, x0, x1, bs), cell(x0, yy, U'│', ls), cell(x1 - 1, yy, U'│', ls);
     for (int xx = x0; xx < x1; xx++) cell(xx, y0, U'─', ls), cell(xx, y0 + bh - 1, U'─', ls);
     cell(x0, y0, U'┌', ls), cell(x1 - 1, y0, U'┐', ls), cell(x0, y0 + bh - 1, U'└', ls), cell(x1 - 1, y0 + bh - 1, U'┘', ls);
@@ -2824,7 +2818,7 @@ void Tui::pal_mouse(int x, int y) {
         int n = r < 4 ? (cx < 32 ? (r - 2) * 8 + cx / 4 : -1) : r < 10 ? (cx < 36 ? 16 + (r - 4) * 12 + cx / 3 : -1) : (cx < 33 ? 88 + cx / 3 : -1);
         if (n < 0) return;
         (pal.on_bg ? pal.bg : pal.fg) = n;
-    } else if (r == sr + 2 && x >= pal.x0 + (pal_more ? 42 : 38) - 8 && x < pal.x0 + (pal_more ? 42 : 38) - 4) pal_put();  // OK
+    } else if (r == sr + 2 && x >= pal.x0 + pal.w - 8 && x < pal.x0 + pal.w - 4) pal_put();  // OK
     else if (r == sr + 2 && cx >= 0 && cx < 20) pal_key(pal_more ? TB_KEY_PGUP : TB_KEY_PGDN, 0);
     else if (r == sr && cx >= 0 && cx < 9) {
         bool* t[3] = {&pal.b, &pal.u, &pal.i};
@@ -3946,6 +3940,7 @@ bool Tui::action(const std::string& a) {
 
 void Tui::key(int mod, int k, uint32_t ch) {
     bool sel_kept = std::exchange(isel_keep, false);  // a selection on the input line lasts one key: Ctrl+C colors it
+    auto run = [&](const std::string& a) { isel_keep = sel_kept && a == "color_palette"; return action(a); };  // so does a key of yours
     std::string pre;
     pre.swap(chord);  // the first of two keys: this one is the second, wherever it goes
     if (c.locked) {  // only the password; Alt+D still detaches
@@ -4038,9 +4033,9 @@ void Tui::key(int mod, int k, uint32_t ch) {
     const std::string spec = keyspec(mod, k, ch);
     if (!pre.empty()) {
         if (k == TB_KEY_ESC && !ch && !(mod & TB_MOD_ALT)) return;
-        if (auto two = keymap.find(pre + ">" + spec); two != keymap.end()) { action(two->second); return; }
+        if (auto two = keymap.find(pre + ">" + spec); two != keymap.end()) { run(two->second); return; }
         if (spec != pre) { c.flash = key_label(pre + ">" + spec) + " isn't bound", c.flash_until = now_ms() + 2000; return; }
-    } else if (is_prefix(spec)) { chord = spec; return; }
+    } else if (is_prefix(spec)) { chord = spec, isel_keep = sel_kept; return; }
     // the suggestion list under the input line takes Up/Down while it shows;
     // Enter or Tab on the highlight puts it in the input line without sending
     // (only Alt/Cmd are excluded: termbox reports Enter and Tab as Ctrl+M / Ctrl+I)
@@ -4065,7 +4060,7 @@ void Tui::key(int mod, int k, uint32_t ch) {
     }
     sugg_sel = -1;
     auto it = keymap.find(spec);
-    if (it != keymap.end() && action(it->second)) return;
+    if (it != keymap.end() && run(it->second)) return;
     if (k != TB_KEY_TAB) completing = false;
     bool bs = k == TB_KEY_BACKSPACE || k == TB_KEY_BACKSPACE2;
     if (mod & TB_MOD_SUPER) {  // Cmd, when the terminal reports it (CSI u)
@@ -4366,7 +4361,7 @@ void Tui::mouse(int mod, int k, int x, int y) {
     if (kw.open) { keys_mouse(mod, k, x, y); return; }
     int top = top_row(), ch = chat_height();
     bool over_topic = topicbar && !zen && y < topic_h, over_chat = y >= top && y < top + ch && x >= chat_x && x < chat_end && (nl_x < 0 || x < std::min(nl_x, nl_x0) || x >= std::max(nl_x + 1, nl_x1));  // not on the nicklist or its │
-    if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && pal_on() && pal.x0 >= 0 && x >= pal.x0 && x < pal.x0 + (pal_more ? 42 : 38) && y >= pal.y0 && y < pal.y0 + (pal_more ? 15 : 8)) {
+    if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && pal_on() && pal.x0 >= 0 && x >= pal.x0 && x < pal.x0 + pal.w && y >= pal.y0 && y < pal.y0 + pal.h) {
         pal_mouse(x, y);  // Ctrl+C's palette
         c.dirty = true;
         return;
@@ -4750,9 +4745,15 @@ int Tui::suggest(std::vector<Sugg>& out) const {
             if (x->type == BT::QUERY && x->name[0] != '*') add(x->name, x == b ? "" : "query");
         };
         scan(b);
-        auto rk = nick_rank(*b);  // this tab's: those you talk with first, the other tabs' after them as they were
-        auto at = [&](const Sugg& g) { auto i = rk.find(b->srv->lower(g.word)); return i == rk.end() ? LLONG_MAX : i->second; };
-        std::stable_sort(out.begin(), out.end(), [&](auto& x, auto& y) { return at(x) < at(y); });
+        if (out.size() > 1) {  // this tab's: those you talk with first, the other tabs' after them as they were. Runs on every draw: each rank looked up once
+            auto rk = nick_rank(*b);
+            std::vector<std::pair<long long, size_t>> ord;
+            for (size_t i = 0; i < out.size(); i++) { auto r = rk.find(b->srv->lower(out[i].word)); ord.push_back({r == rk.end() ? LLONG_MAX : r->second, i}); }
+            std::sort(ord.begin(), ord.end());
+            std::vector<Sugg> by;
+            for (auto& o : ord) by.push_back(std::move(out[o.second]));
+            out.swap(by);
+        }
         if (b->type != BT::CHANNEL)
             for (auto& x : c.bufs)
                 if (x->srv == b->srv && x.get() != b) scan(x.get());

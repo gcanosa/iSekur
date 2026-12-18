@@ -443,19 +443,21 @@ std::string Core::complete_suffix() const {
 std::map<std::string, long long> nick_rank(const Buffer& b) {
     std::map<std::string, long long> r;
     auto low = [&](const std::string& n) { return b.srv ? b.srv->lower(n) : irc_lower(n); };
-    auto put = [&](const std::string& n, long long tier, long long age) { r.emplace(low(n), tier * 1000000000LL + age); };  // newest seen first: emplace keeps it
     long long age = 0;
-    for (int tier = 0; tier < 3; tier++, age = 0)  // a nick takes its best tier: tier 0 is put first
-        for (auto it = b.lines.rbegin(); it != b.lines.rend(); ++it, age++) {
-            const Line& l = *it;
-            if (l.kind != LK::MSG && l.kind != LK::ACTION) continue;
-            if (tier == 0 && l.self) {  // "alice: hi", "thanks bob": every word of yours that could be a nick
-                std::string w;
-                for (char ch : l.text + " ")
-                    if (isalnum((unsigned char)ch) || (ch && strchr("[]\\`_^{|}-", ch))) w += ch;
-                    else if (!w.empty()) put(w, 0, age), w.clear();
-            } else if (!l.self && (tier == 2 || (tier == 1 && l.hilight))) put(l.nick, tier, age);
-        }
+    auto put = [&](const std::string& n, long long tier) {  // a nick keeps its best: the lowest tier, then the newest line
+        long long v = tier * 1000000000LL + age;
+        auto [it, fresh] = r.try_emplace(low(n), v);
+        if (!fresh) it->second = std::min(it->second, v);
+    };
+    for (auto it = b.lines.rbegin(); it != b.lines.rend(); ++it, age++) {
+        const Line& l = *it;
+        if (l.kind != LK::MSG && l.kind != LK::ACTION) continue;
+        if (!l.self) { put(l.nick, l.hilight ? 1 : 2); continue; }
+        std::string w;  // "alice: hi", "thanks bob": every word of yours that could be a nick
+        for (char ch : l.text + " ")
+            if (isalnum((unsigned char)ch) || (ch && strchr("[]\\`_^{|}-", ch))) w += ch;
+            else if (!w.empty()) put(w, 0), w.clear();
+    }
     return r;
 }
 

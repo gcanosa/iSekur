@@ -249,7 +249,7 @@ void Core::plugins_poll() {
     http_poll(*this);
     time_t now = time(nullptr);
     for (auto& p : plugins)
-        if (p->store_dirty && now - p->store_at >= STORE_EVERY) store_flush(p.get());
+        if (p->store_dirty && now - p->store_at >= STORE_EVERY + (time_t)p->store.size() / 50) store_flush(p.get());
     if (plug_check && !catalog) plug_check = false, plugin_updates_note();
     if (!catalog || !catalog->done.load(std::memory_order_acquire)) return;
     auto j = catalog;

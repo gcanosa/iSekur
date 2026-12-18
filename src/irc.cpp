@@ -395,14 +395,12 @@ void Core::disconnect(Server* s, const std::string& why) {
     s->conn.close();
     if (s->state == SS::CONNECTED) s->hist_since = s->last_rx;
     s->state = SS::DISCONNECTED;
-    for (auto& b : bufs)
-        if (b->srv == s && !b->typing.empty()) b->typing.clear(), notify(Ev::BUFFER, b.get());  // tick() only expires it while connected
-    for (auto& b : bufs)
-        if (b->srv == s && b->type == BT::CHANNEL) {
-            b->joined = false;
-            b->nicks.clear();
-            notify(Ev::BUFFER, b.get());
-        }
+    for (auto& b : bufs) {
+        if (b->srv != s || (b->type != BT::CHANNEL && b->typing.empty())) continue;
+        b->typing.clear();  // tick() only expires it while connected
+        if (b->type == BT::CHANNEL) b->joined = false, b->nicks.clear();
+        notify(Ev::BUFFER, b.get());
+    }
     if (s->user_quit) {
         print(s->status, LK::INFO, "Disconnected" + (why.empty() ? "" : ": " + why));
     } else {
@@ -1883,9 +1881,7 @@ void Core::handle(Server* s, const Msg& m) {
         for (size_t i = from; i < m.params.size(); i++) txt += (i > from ? " " : "") + m.params[i];
         // MOTD, rules, oper MOTD: the webchat shows them in a monospaced font whatever the theme's, for their ASCII art
         static const std::set<std::string> art = {"372", "375", "232", "308", "720", "721"};
-        Line l{time(nullptr), LK::INFO, "", txt};
-        l.badge_kind = 'm';
-        if (art.count(cmd)) add(b, l);
+        if (art.count(cmd)) plug_print(b, LK::INFO, txt, "", 'm');
         else print(b, cmd[0] == '4' || cmd[0] == '5' ? LK::ERROR : LK::INFO, txt);
         return;
     }

@@ -154,7 +154,7 @@ Plugin::~Plugin() {
     if (L) lua_close(L);
     store_flush(this);  // unloaded, removed, or iSekur exiting: nothing set is lost
 }
-static int l_store_set(lua_State* L) {  // store_set(key, value): nil removes it; on disk within STORE_EVERY seconds
+static int l_store_set(lua_State* L) {  // store_set(key, value): nil removes it; on disk soon after (STORE_EVERY)
     Plugin* p = self(L);
     store_load(p);
     std::string k = str_arg(L, 1);
