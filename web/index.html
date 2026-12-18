@@ -4552,7 +4552,7 @@ function palOpen(wrap) {
     pal.close = z + 1;
     line.setSelectionRange(a + 1, a + 1);
   } else insert(C3);
-  dpal.open = true;  // not show(): that moves the focus into the dialog, and iOS loses the keyboard on the way
+  if (!dpal.open) { dpal.show(); line.focus(); }
   renderPal();
 }
 function palClose() { pal.open = false; if (dpal.open) dpal.close(); }
@@ -4646,20 +4646,16 @@ for (const m of $("#pal-m").children) m.onmousedown = ev => { ev.preventDefault(
 for (const t of $("#pal-t").children) t.onmousedown = ev => { ev.preventDefault(); pal[t.dataset.t] = !pal[t.dataset.t]; renderPal(); };
 dpal.addEventListener("mousedown", ev => { if (!ev.target.closest(".wbtns")) ev.preventDefault(); });  // the line keeps the focus
 dpal.onclose = () => { if (pal.open && !dpal.open) { pal.onBg = false; palKey({key: "Escape"}); } };  // its × is Esc (the event comes late: a palette opened again since is left alone)
-// a finger: at touchend, its preventDefault leaving no mouse events or click after it. iOS often sends none of those (something
-// on the page changed meanwhile), and the tap did nothing; a focus() here still brings the keyboard up
-const palTap = ev => {
+palbtn.onmousedown = ev => {
   ev.preventDefault();
-  const t = ev.changedTouches?.[0];
-  if (t && !palbtn.contains(document.elementFromPoint(t.clientX, t.clientY))) return;  // slid off it
   if (pal.open) return palKey({key: "Escape"});
   if (document.activeElement !== line) { const a = line.selectionStart, z = line.selectionEnd; line.focus(); line.setSelectionRange(a, z); }  // the keyboard first: iOS moves the caret as it comes up
   palOpen(true);
 };
-palbtn.onmousedown = palTap;
-palbtn.addEventListener("touchend", palTap);
 document.addEventListener("selectionchange", () => { if (document.activeElement === line) renderPal(); });
 if (vv) for (const e of ["resize", "scroll"]) vv.addEventListener(e, () => { if (pal.open) renderPal(); });  // the keyboard came up: over the line where it is now (after fitView moved #app)
+// and whenever #app changes height: iOS can send that resize late or not at all, and the palette stayed behind the keyboard
+new ResizeObserver(() => { if (pal.open) renderPal(); }).observe($("#app"));
 // +typing: iSekur says "active" at most every 3s and "done" when the line empties; tell it when that may have changed
 let typedAt = 0, typedText = false;
 function sendTyping() {
