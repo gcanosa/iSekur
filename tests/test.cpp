@@ -1750,7 +1750,67 @@ int main() {
         size_t nicks = 0;
         for (size_t at = 0; (at = out.find("NICK ", at)) != std::string::npos; at += 5) nicks++;
         assert(nicks == 10 && ts->nick_tries == 10 && ts->status->lines.back().text.find("No free nick after 10 tries") == 0);
-        ts->state = SS::CONNECTED, ts->nick_tries = 0, ts->nick = "me";
+        ts->state = SS::CONNECTED, ts->nick_tries = 0, ts->nick = "me", ts->keep.clear();
+    }
+    {  // keep_nick: the nick that was in use is watched and taken back; /ghost
+        Server* o = core.add_server([] { ServerCfg c; c.name = "kn", c.host = "127.0.0.1", c.nick = "cfgnick", c.altnick = "cfgnick_"; return c; }());
+        o->flood_ms = 0;
+        auto kf = [&](const std::string& l) { Msg mm; assert(irc_parse(l, mm)); core.handle(o, mm); };
+        auto out = [&] { std::string x = o->conn.out; o->conn.out.clear(); return x; };
+        auto up = [&](const char* isup) {  // a connect where "bob" (a /nick of before, not the config's) is taken
+            o->state = SS::REGISTERING, o->nick = "bob", o->nick_tries = 0, o->motd_done = false, o->keep_offered = false, o->keep_try = o->keep_at = 0;
+            o->keep.clear(), o->account.clear(), o->isupport.clear(), o->online.clear(), o->ison_at = 0, o->ison_wait = 0;
+            kf(":srv 433 * bob :Nickname is already in use");
+            kf(":srv 001 cfgnick_ :Welcome");
+            kf(std::string(":srv 005 cfgnick_ ") + isup + " :are supported");
+            assert(o->keep == "bob" && o->nick == "cfgnick_");
+            out();
+            kf(":srv 376 cfgnick_ :End of MOTD");
+        };
+        up("MONITOR=1");
+        assert(out() == "MONITOR + bob\r\n");
+        kf(":srv 730 cfgnick_ :bob!u@h");  // not logged in: nothing to suggest
+        assert(!o->keep_offered && out().empty());
+        kf(":srv 900 cfgnick_ cfgnick_!u@h acc :You are now logged in as acc");
+        assert(o->keep_offered && o->account == "acc");
+        core.exec(o->status, "/ghost");
+        assert(out() == "PRIVMSG NickServ :GHOST bob\r\n");
+        kf(":srv 731 cfgnick_ :bob");
+        kf(":bob!u@h QUIT :gone");  // both say it: one try
+        assert(out() == "NICK bob\r\n");
+        size_t n = o->status->lines.size();
+        kf(":srv 433 cfgnick_ bob :Nickname is already in use");  // ours: not shown, tried again in a minute
+        assert(o->status->lines.size() == n && !o->keep_try && o->keep_at);
+        o->last_rx = time(nullptr), o->ping_at = time(nullptr) + 999, o->keep_at = 1;
+        core.tick(time(nullptr));
+        assert(out() == "NICK bob\r\n");
+        kf(":cfgnick_!u@h NICK :bob");
+        assert(o->nick == "bob" && o->keep.empty() && out() == "MONITOR - bob\r\n");
+        up("MONITOR=1"), out();
+        core.exec(o->status, "/nick zed");  // another one chosen: no more
+        assert(o->keep.empty() && out() == "MONITOR - bob\r\nNICK zed\r\n");
+        up("WHOX");  // no MONITOR: ISON
+        o->cfg.nickserv_pass = "acc pw";
+        core.tick(time(nullptr));
+        assert(out() == "ISON bob\r\n" && o->ison_at <= time(nullptr) + 30);
+        kf(":srv 303 cfgnick_ :bob");
+        assert(o->keep_offered && out().empty());
+        core.exec(o->status, "/ghost");  // not logged in under this nick: with the password, then IDENTIFY as the right one
+        assert(out() == "PRIVMSG NickServ :GHOST bob pw\r\n");
+        o->ison_at = 1, core.tick(time(nullptr)), out();
+        kf(":srv 303 cfgnick_ :");
+        assert(out() == "NICK bob\r\n");
+        kf(":cfgnick_!u@h NICK :bob");
+        assert(out() == "PRIVMSG NickServ :IDENTIFY acc pw\r\n");
+        core.cfg["server.kn"]["keep_nick"] = "off";
+        up("MONITOR=1");
+        assert(out().empty());
+        kf(":bob!u@h QUIT :gone");
+        assert(out().empty());
+        core.cfg.erase("server.kn");
+        o->user_quit = true, o->state = SS::DISCONNECTED;
+        core.close(o->status);
+        sent();  // the ticks above were for every server
     }
     {  // a config symlinked into a dotfiles repo is written through, not replaced by a regular file
         std::filesystem::remove_all("build/symtest");

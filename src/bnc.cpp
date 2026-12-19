@@ -709,6 +709,7 @@ void Bnc::from_server(Server* s, const std::string& line) {
     // (a client iSekur uses 777 too: its WHOX of a channel ours isn't asking about goes through)
     if ((cmd == "354" && m.p(1) == "777" && s->who_auto.count(s->lower(m.p(2)))) || (cmd == "315" && s->who_auto.count(s->lower(m.p(1))))) return;
     if (cmd == "303" && s->ison_wait > 0) return;
+    if (s->keep_refused(m) && !to) return;  // keep_nick's own try
     if (cmd == "730" || cmd == "731" || cmd == "734") {  // MONITOR: each client hears of the nicks on its own list only
         auto who = split(cmd == "734" ? m.p(2) : m.last(), ',');
         for (auto& cl : clients) {

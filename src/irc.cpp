@@ -324,6 +324,7 @@ void Core::connect(Server* s) {
     s->caps.clear(), s->caps_ls.clear();
     s->sasl_step = 0, s->cap_done = false, s->sasl_ok = false, s->nick_tries = 0, s->whois.clear(), s->list.clear(), s->listing = false;
     s->away = s->pre_away = false;
+    s->account.clear(), s->keep.clear(), s->keep_try = s->keep_at = 0, s->keep_offered = false;
     s->bouncer_seen.clear(), s->bouncer_added.clear();
     if (!s->hist_since) s->hist_since = newest_chat(s);
     s->status->sync_until = time(nullptr) + 5;  // the handshake's own lines (hostname lookup, CAP) aren't activity either
@@ -544,14 +545,19 @@ void Core::tick(time_t now) {
                 for (Buffer* b : {active, split_buf})
                     if (b && b->srv == s && b->type == BT::CHANNEL && b->joined && !b->names_got) b->names_got = true, s->send("NAMES " + b->name);  // ahead of the joins' MODEs: you are looking at it
             mark_read(s, now);
-            // /notify without MONITOR: ISON once a minute, from the end of the MOTD on
+            if (s->keep_at && now >= s->keep_at) {  // the last try for our nick was refused, and nobody has it
+                auto o = s->online.find(s->lower(s->keep));
+                s->keep_at = 0;
+                if (o != s->online.end() && !o->second) keep_grab(s);
+            }
+            // /notify without MONITOR: ISON once a minute (30s while our nick is taken), from the end of the MOTD on
             auto watch = s->ison_at && now >= s->ison_at && !s->isupport.count("MONITOR") ? watch_list(s) : std::vector<std::string>();
             if (!watch.empty()) {
                 std::string l;
                 for (auto& n : watch)
                     if (!n.empty() && l.size() + n.size() < 400) l += " " + n;
                 s->send("ISON" + l), s->ison_asked = l;
-                s->ison_wait++, s->ison_at = now + 60;
+                s->ison_wait++, s->ison_at = now + (s->keep.empty() ? 60 : 30);
             }
         }
         long long ms = now_ms();  // +typing runs out: 6s after the last "active"
@@ -937,7 +943,14 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "AUTHENTICATE") { sasl_step(*this, s, m.p(0)); return; }
-    if (cmd == "900") { s->markread_off = false; print(s->status, LK::INFO, m.p(3)); return; }
+    if (cmd == "900") {
+        s->markread_off = false, s->account = m.p(2);
+        print(s->status, LK::INFO, m.p(3));
+        if (auto o = s->online.find(s->lower(s->keep)); o != s->online.end() && o->second) keep_offer(s);
+        return;
+    }
+    if (cmd == "901") s->account.clear();  // logged out; then printed as usual
+    if (s->keep_refused(m) && !label_id) { s->keep_try = 0; return; }  // tick tries again
     if (cmd == "903") { print(s->status, LK::INFO, "SASL authentication successful"); s->sasl_ok = true; cap_end(s); return; }
     if (cmd == "902" || cmd == "904" || cmd == "905" || cmd == "906" || cmd == "908") {
         print(s->status, LK::ERROR, "SASL: " + (m.params.empty() ? cmd : m.params.back()));  // a bare "904" must not crash us
@@ -965,6 +978,7 @@ void Core::handle(Server* s, const Msg& m) {
         s->status->sync_until = time(nullptr) + 5;
         s->state = SS::CONNECTED;
         s->nick = m.p(0);
+        if (is_me(s->keep)) s->keep.clear();
         run_log(s->cfg.name + ": connected as " + s->nick);
         s->backoff = 0;
         s->ping_at = time(nullptr) + 30;
@@ -1033,7 +1047,8 @@ void Core::handle(Server* s, const Msg& m) {
         }
         return;
     }
-    if (cmd == "433" && s->state != SS::CONNECTED) {
+    if ((cmd == "433" || (cmd == "437" && !s->is_chan(m.p(1)))) && s->state != SS::CONNECTED) {  // 437: held for a while after a split or by services
+        if (s->keep.empty() && !s->nick_tries) s->keep = s->nick;
         if (s->nick_tries >= 10) {  // a server that cuts nicks short would answer 433 to every "_" we add, for ever
             print(s->status, LK::ERROR, "No free nick after " + std::to_string(s->nick_tries) + " tries: /nick name picks one");
             return;
@@ -1234,12 +1249,20 @@ void Core::handle(Server* s, const Msg& m) {
             notify(Ev::BUFFER, b);
         }
         plugin_emit("quit", s, "", {{"nick", m.nick}, {"host", host_of(m)}, {"reason", m.p(0)}});
+        if (s->lower(m.nick) == s->lower(s->keep)) keep_grab(s);
         return;
     }
     if (cmd == "NICK") {
         const std::string& nn = m.p(0);
         bool me = is_me(m.nick);
         if (me) s->nick = nn, remember_nick(s, nn);
+        if (me && !s->keep.empty()) {  // ours again; or another one, typed or given by services: no fight over it
+            bool got = is_me(s->keep);
+            keep_stop(s);
+            // IDENTIFY without an account name was for the nick we had: say it again as the right one
+            if (got && s->cfg.auto_identify && !s->cfg.nickserv_pass.empty() && !s->sasl_ok && s->account.empty())
+                s->send("PRIVMSG NickServ :IDENTIFY " + s->cfg.nickserv_pass), s->ident_at = time(nullptr);
+        }
         auto e = s->e2e.find(irc_lower(m.nick));  // the session follows the nick
         if (e != s->e2e.end() && !me) {
             E2E moved = e->second;
@@ -1276,6 +1299,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (me && !shown && active && active->srv == s)
             line(active, LK::NICK, m.nick, "You are now known as " + nn, true), notify(Ev::BUFFER, active);
         plugin_emit("nick", s, "", {{"nick", m.nick}, {"new", nn}, {"self", me}});
+        if (!me && s->lower(m.nick) == s->lower(s->keep)) keep_grab(s);
         return;
     }
     if (cmd == "MODE") {

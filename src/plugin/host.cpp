@@ -113,6 +113,7 @@ std::vector<std::string> plug::plugin_files(const std::string& dir) {
 // on anywhere: [plugin.x], [plugin.x@net] or [plugin.x@net/#chan] says enabled = on
 bool plug::wanted(const Core& c, const std::string& name) {
     if (c.safe) return false;  // --safe: none loads, whatever the config says
+    if (name == "keepnick") return false;  // the core does it since 0.6.2 (keep_nick): two would ask and try twice
     std::string sec = "plugin." + name;
     for (auto& [k, kv] : c.cfg)
         if ((k == sec || k.rfind(sec + "@", 0) == 0) && truthy(ini_get(c.cfg, k, "enabled"))) return true;
@@ -166,6 +167,9 @@ void Core::plugins_sync() {
                       return !wanted(*this, p->name) || std::find(files.begin(), files.end(), p->name) == files.end();
                   }), plugins.end());
     view_gone(*this);
+    static bool told = false;
+    if (!told && is_on(ini_get(cfg, "plugin.keepnick", "enabled")) && std::find(files.begin(), files.end(), "keepnick") != files.end())
+        told = true, plug_print(nullptr, LK::INFO, "iSekur does this itself now (/set keep_nick), so the plugin isn't loaded: /plugin remove keepnick", "keepnick");
     for (auto& n : files)
         if (wanted(*this, n) && std::none_of(plugins.begin(), plugins.end(), [&](auto& p) { return p->name == n; })) load_one(*this, n);
     plugins_reshow();

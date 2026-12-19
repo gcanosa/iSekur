@@ -116,8 +116,16 @@ static const std::vector<CmdInfo> CMDS = {
     {"nick", "Connection", "newnick", "Change your nickname",
      "Changes your nick on the server of the current tab; /nick alone shows it. When disconnected, it is used on the next connect. "
      "iSekur remembers it per network ([server.x] last_nick, written to the config at once), so "
-     "reconnects and restarts use it; /set nick (or server.x.nick) goes back to the configured one.",
+     "reconnects and restarts use it; /set nick (or server.x.nick) goes back to the configured one. "
+     "If it is in use when you connect you get altnick (nick_), and your nick back by itself once it is free: iSekur watches it with MONITOR, or ISON every "
+     "30 seconds. A /nick to another one stops that until the next connect; /set keep_nick off turns it off everywhere, "
+     "/set server.x.keep_nick off on one network. /ghost doesn't wait.",
      {"/nick ethernet", "/nick ethernet_away"}},
+    {"ghost", "Connection", "", "Disconnect the old connection that has your nick",
+     "When your nick was in use as you connected (your old connection, not timed out yet), this asks NickServ to disconnect "
+     "whoever has it (GHOST), and iSekur takes it back (keep_nick). The nick has to be yours: log in first, or have nickserv_pass set. "
+     "iSekur suggests it when you are logged in, and never does it by itself: it could be you, on another device.",
+     {"/ghost"}},
     {"setname", "Connection", "real name", "Change your real name without reconnecting",
      "Sends SETNAME on servers with IRCv3 setname; others see it in WHOIS and the webchat nick list's tooltip. "
      "It lasts until you disconnect: /set realname keeps one for the next connect.",
@@ -1044,7 +1052,6 @@ static const std::vector<GuidePage> GUIDE = {
         G_HEAD("A few to start with"),
         "  " BOLD "autoaway" RESET "       away when you're idle or detached, back when you return",
         "  " BOLD "awaylog" RESET "        what you missed while away, summed up",
-        "  " BOLD "keepnick" RESET "       takes your nick back once it's free",
         "  " BOLD "push" RESET "           highlights and private messages on your phone",
         "  " BOLD "preview" RESET "        what a link is, under the message",
         "  " BOLD "dropzone" RESET "       drop a file or " G_CMD("/upload") " it, get a link",

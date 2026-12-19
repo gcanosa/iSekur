@@ -392,6 +392,11 @@ struct Server {
     SS state = SS::DISCONNECTED;
     std::string nick, umodes, network;
     std::string last_nick;  // set by a /nick of ours, used on reconnect and restart ([server.x] last_nick) over cfg.nick
+    std::string account;    // logged in to services as (900), "" = not, or the network doesn't say
+    std::string keep;       // keep_nick: the nick that was in use when we connected, wanted back; "" = we have ours
+    time_t keep_try = 0, keep_at = 0;  // our NICK for it, unanswered; when to try again
+    bool keep_offered = false;         // /ghost was suggested on this connection
+    bool keep_refused(const Msg& m) const;  // the server's no to that NICK (nobody typed it: not shown)
     std::string prefix_modes = "ov", prefix_chars = "@+", chantypes = "#&";
     std::set<std::string> caps, caps_ls;  // enabled / advertised
     std::map<std::string, std::string> cap_vals;  // CAP LS values: "sts" -> "port=6697,duration=..."
@@ -839,6 +844,9 @@ struct Core {
     void sts_save();
     void notify_cmd(Buffer* b, const std::string& args);  // /notify [add|del] nick: MONITOR (or ISON) watch list
     void notify_start(Server* s);       // after 001: MONITOR + the list
+    void keep_grab(Server* s);          // keep_nick: s->keep looks free, take it
+    void keep_offer(Server* s);         // it's in use and we have a login: suggest /ghost, once
+    void keep_stop(Server* s);          // we have it back, or chose another: stop watching it
     std::vector<std::string> watch_list(Server* s);  // /notify's nicks and the open queries'
     bool on_notify(Server* s, const std::string& nick);
     void query_watch(Server* s, const std::string& nick, bool add);  // a query opens / closes: watch its nick (or stop)

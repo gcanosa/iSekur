@@ -5,6 +5,7 @@
 # Who you are on IRC: your nick, the one to try when it's taken, and the real name /whois shows.
 nick      =                  ; empty: your login name
 altnick   =                  ; empty: the nick and _
+keep_nick = on               ; your nick was in use when you connected: take it back once it's free. Per network too. /ghost doesn't wait
 ; user      = mynick         ; the ident (user@) part; default: the nick
 realname  = iSekur user
 theme     = default          ; themes/<name>.theme (also ~/.config/isekur/themes/); $NO_COLOR set: the terminal draws default without colors

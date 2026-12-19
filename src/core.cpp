@@ -535,7 +535,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"ip_version", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"cap", "Connection", 'n'},
     {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_user", "Login", 'n'}, {"sasl_pass", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'}, {"nickserv_pass", "Login", 'n'}, {"sasl_fail_disconnect", "Login", 'b'},
     {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
-    {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
+    {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"keep_nick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
     {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
     {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
@@ -2107,6 +2107,7 @@ std::vector<std::string> Core::watch_list(Server* s) {
     std::vector<std::string> w;
     std::set<std::string> seen;
     auto add = [&](const std::string& n) { if (!n.empty() && seen.insert(s->lower(n)).second) w.push_back(n); };
+    if (opt_on(s, "keep_nick", true)) add(s->keep);  // first: a short MONITOR list cuts the end
     for (auto& n : split(ini_get(cfg, "server." + s->cfg.name, "notify"), ' ')) add(n);
     for (auto& b : bufs)
         if (b->srv == s && b->type == BT::QUERY && !b->name.empty() && b->name[0] != '*') add(b->name);
@@ -2140,8 +2141,37 @@ bool Core::query_offline(Buffer* b) {
     return true;
 }
 
+// keep_nick: ours was in use when we connected (our old connection, mostly). Watched like /notify's nicks, taken when it goes
+bool Server::keep_refused(const Msg& m) const {
+    return keep_try && time(nullptr) - keep_try < 30 && (m.cmd == "433" || m.cmd == "437" || m.cmd == "438" || m.cmd == "447") && !is_chan(m.p(1));
+}
+
+void Core::keep_grab(Server* s) {
+    time_t now = time(nullptr);
+    if (s->keep.empty() || s->state != SS::CONNECTED || now - s->keep_try < 5 || !opt_on(s, "keep_nick", true)) return;
+    s->keep_try = now, s->keep_at = now + 60;
+    unsigned long w = s->wrote;
+    s->send("NICK " + s->keep);
+    s->wrote = w;  // not something you did
+}
+
+void Core::keep_offer(Server* s) {
+    if (s->keep.empty() || s->keep_offered || !opt_on(s, "keep_nick", true) || (s->account.empty() && s->cfg.nickserv_pass.empty())) return;
+    s->keep_offered = true;
+    info_note(active && active->srv == s ? active : s->status,
+              s->keep + " is still in use, maybe by your old connection. /ghost asks NickServ to disconnect it; otherwise you get " + s->keep + " back once it's free");
+}
+
+void Core::keep_stop(Server* s) {
+    std::string n = s->keep;
+    s->keep.clear(), s->keep_try = s->keep_at = 0;
+    auto w = watch_list(s);
+    if (std::none_of(w.begin(), w.end(), [&](const std::string& x) { return s->lower(x) == s->lower(n); })) query_watch(s, n, false);
+}
+
 void Core::notify_seen(Server* s, const std::string& nick, bool on, const std::string& host) {
     std::string k = s->lower(nick);
+    if (k == s->lower(s->keep)) on ? keep_offer(s) : keep_grab(s);
     auto it = s->online.find(k);
     bool known = it != s->online.end();
     if (known && it->second == on) return;
@@ -2574,6 +2604,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             if (key == "nick" && (sec == "general" || sec == "server." + sv->cfg.name) && !sv->last_nick.empty())
                 remember_nick(sv.get(), "");  // /set nick wins over the last /nick
             load_flood(sv.get());
+            if (key == "keep_nick" && !sv->keep.empty() && opt_on(sv.get(), key, true)) query_watch(sv.get(), sv->keep, true);
         }
         if (sec == "general" && key == "theme_dir") {  // the current theme from there, if it has it
             theme_dir = val;
@@ -3140,7 +3171,11 @@ void Core::exec(Buffer* b, const std::string& input) {
             print(b, LK::ERROR, "Nicks on " + s->cfg.name + " have " + s->isupport["NICKLEN"] + " characters at most");
             return;
         }
-        if (s && s->state != SS::DISCONNECTED) s->send("NICK " + argv[0]);
+        if (s && s->state != SS::DISCONNECTED) {
+            s->keep_try = 0;  // the answer is to this one: shown
+            if (s->lower(argv[0]) != s->lower(s->keep)) keep_stop(s);
+            s->send("NICK " + argv[0]);
+        }
         else if (s) s->cfg.nick = argv[0], print(b, LK::INFO, "Not connected: you'll be " + argv[0] + " on the next connect");
         return;
     }
@@ -3274,6 +3309,16 @@ void Core::exec(Buffer* b, const std::string& input) {
         while (t && t->msgid.empty()) t = nullptr;
         if (!t) { print(b, LK::ERROR, "No message of yours to delete here (it needs a msgid: echo-message)"); return; }
         s->send("REDACT " + b->name + " " + t->msgid + (args.empty() ? "" : " :" + args));
+        return;
+    }
+    if (cmd == "ghost") {  // NickServ disconnects who has our nick; keep_nick takes it when it's gone
+        if (s->keep.empty()) { print(b, LK::INFO, "Nothing to take back: your nick wasn't in use when you connected, or you chose another since"); return; }
+        std::string pw = s->account.empty() ? s->cfg.nickserv_pass : "";  // IDENTIFY's "[account] password": GHOST takes the password
+        s->send("PRIVMSG NickServ :GHOST " + s->keep + (pw.empty() ? "" : " " + pw.substr(pw.rfind(' ') + 1)));
+        s->ident_at = time(nullptr);
+        if (s->ison_at) s->ison_at = time(nullptr) + 3;
+        print(b, LK::INFO, "Asked NickServ to disconnect " + s->keep + (b == s->status ? "" : " (its answer is in the server tab)") +
+                               (opt_on(s, "keep_nick", true) ? "" : ", then /nick " + s->keep + " (keep_nick is off)"));
         return;
     }
     if (cmd == "auth") {  // log in with SASL now: what a late CAP NEW sasl does by itself
