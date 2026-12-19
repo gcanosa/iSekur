@@ -1,5 +1,6 @@
 // Self-checks for the parsing code: run with `make test`.
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <sys/stat.h>
@@ -36,6 +37,17 @@
 #include "net.h"
 #include "conf_template.h"  // the example config, compiled in
 #include <openssl/sha.h>
+
+// each assert notes its line, so a run that hangs (one on OpenBSD's CI did, for 25 minutes) says where it was and fails
+static std::atomic<int> at_line{0};
+#undef assert
+#define assert(...) (at_line = __LINE__, (__VA_ARGS__) ? (void)0 : (fprintf(stderr, "Assertion failed: (%s), tests/test.cpp line %d\n", #__VA_ARGS__, __LINE__), abort()))
+static void stuck(int) {
+    char m[] = "stuck for too long after the check at tests/test.cpp line 000000\n";
+    for (int n = at_line, i = (int)sizeof m - 3; n; n /= 10) m[i--] = (char)('0' + n % 10);
+    if (write(2, m, sizeof m - 1) < 0) {}
+    _exit(1);
+}
 
 // [keys]: what a config does to the terminal's bindings, two keys in a row, and /keys writing it
 struct TuiTest {
@@ -193,6 +205,7 @@ static std::string client_frame(const std::string& p) {  // masked, like a brows
 }
 
 int main() {
+    signal(SIGALRM, stuck), alarm(600);  // the slowest CI machine takes about 2 minutes
     signal(SIGPIPE, SIG_IGN);  // like main.cpp: a closed resolver pipe or socket must not kill us
     Msg m;
     assert(irc_parse("@time=2024-01-02T03:04:05.000Z;msgid=a\\sb :nick!u@h PRIVMSG #chan :hello there", m));
@@ -1713,6 +1726,7 @@ int main() {
             Buffer* bq = core.find(ts, "bob");
             core.say(bq, "hola", false);
             std::string l = sent(), body = l.substr(l.find(" :") + 2, l.size() - l.find(" :") - 4);
+            if (body.rfind("+iSE2 ", 0) || body.find("hola") != std::string::npos) fprintf(stderr, "e2e: sent [%s]\n", l.c_str());  // failed once in thousands of runs: what went out
             assert(body.rfind("+iSE2 ", 0) == 0 && body.find("hola") == std::string::npos);
             feed(":bob!u@h PRIVMSG " + ts->nick + " :" + body);  // the server sends it back as bob's
             assert(bq->lines.back().text.find("wrong password?") != std::string::npos && !bq->lines.back().e2e);
@@ -6749,5 +6763,6 @@ end)
         std::filesystem::remove_all(d);
     }
 
+    at_line = __LINE__;  // a hang from here on is in the exit
     puts("all tests passed");
 }
