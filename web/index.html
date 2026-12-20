@@ -639,6 +639,7 @@ html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a 
 .inline .l { display: block; padding: 0 8px; }
 .inline .l .nk { display: inline; border: 0; padding: 0; text-align: left; }
 .inline .l .ts::after, .inline .l .nk:not(:empty)::after { content: " "; }
+.l .ts:empty { display: none; }  /* timestamp = off */
 /* timestamp_align = right: the time in its own column at the right edge */
 .tsright .l { grid-template-columns: var(--nw, 13ch) 1fr auto; }
 .tsright .l .ts { order: 3; }
@@ -1440,7 +1441,7 @@ function lineEl(b, l) {
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
   d.className = "l k-" + l.k + (isArt(l.x) ? " art" : "") + (isMotd(l) ? " motd" : "") + (l.h ? " hl" : "") + (foldKind(l) >= 0 && foldKind(l) <= 4 ? " noise" + (l.i ? " idle" : "") : "");
   const ts = document.createElement("span"); ts.className = "ts";
-  ts.textContent = l.tf || new Date(l.ts * 1000).toTimeString().slice(0, 5);  // tf: the [general] timestamp format, done by iSekur
+  ts.textContent = l.tf ?? new Date(l.ts * 1000).toTimeString().slice(0, 5);  // tf: the [general] timestamp format, done by iSekur
   d.de_ = l.de, d.dy_ = l.dy;
   const nk = document.createElement("span"); nk.className = "nk";
   const tx = document.createElement("span"); tx.className = "tx";
@@ -1771,16 +1772,42 @@ function typingText(n) {
           : n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n[n.length - 1] : n[0];
   return s + (n.length === 1 ? " is typing\u2026" : " are typing\u2026");
 }
+// a theme's [formats] status and prompt, like bar_format and bar_vars in the terminal: [[text, is a value], ...]
+function barFormat(tpl, v) {
+  const open = [{runs: [], drop: false}], put = (t, val) => open[open.length - 1].runs.push([t, val]);
+  const close = keep => { const g = open.pop(); if (keep) open[open.length - 1].runs.push(...g.runs); };
+  for (const [tok, brace, word] of tpl.matchAll(/\\([{}])|\$([A-Za-z]*)|[{}]|[^${}\\]+|\\/g)) {
+    if (brace) put(brace, false);  // \{ : a brace to show
+    else if (word !== undefined && Object.hasOwn(v, word)) { if (v[word]) put(v[word], true); else open[open.length - 1].drop = true; }
+    else if (tok === "{") open.push({runs: [], drop: false});
+    else if (tok === "}" && open.length > 1) close(!open[open.length - 1].drop);
+    else put(tok, false);
+  }
+  while (open.length > 1) close(true);
+  return open[0].runs;
+}
+function barVars(b) {
+  const sv = stat.srv[b.srv], tab = label(b);
+  return {time: new Date().toTimeString().slice(0, 5), win: String(order.indexOf(active) + 1), tab,
+          chan: b.type === "channel" ? tab : "", query: b.type === "query" ? tab : "", modes: b.modes ? "+" + b.modes : "",
+          users: b.type === "channel" && b.nicks && b.nicks.length ? String(b.nicks.length) : "",
+          nick: b.me || "", umodes: sv && sv[0] ? "+" + sv[0] : "", net: b.me ? b.srv : ""};
+}
 let flash = "";  // a word on the status bar for a moment (Alt+C: "Copied 42 characters")
 function renderStatus() {
   const b = bufs.get(active), st = $("#stl"), si = $("#sti"); st.textContent = si.textContent = "";
   $("#clip").classList.toggle("on", !!(b && b.drop && !b.ask));  // a plugin takes files in this tab (shown on touch screens only)
   if (!b) return;
   const seg = (txt, cls) => st.append("[", el("b", cls, txt), "] ");
-  seg(new Date().toTimeString().slice(0, 5));
-  const sv = stat.srv[b.srv];
-  if (b.me) seg(b.me + (sv && sv[0] ? "(+" + sv[0] + ")" : ""));
-  seg((order.indexOf(active) + 1) + ":" + (b.me && b.type !== "status" ? b.srv + "/" : "") + label(b) + (b.modes ? "(+" + b.modes + ")" : ""));
+  const sv = stat.srv[b.srv], own = theme && theme.fm && theme.fm.status;
+  if (own !== undefined) {
+    for (const [t, val] of barFormat(own, barVars(b))) st.append(val ? el("b", "", t) : t);
+    st.append(" ");
+  } else {
+    seg(new Date().toTimeString().slice(0, 5));
+    if (b.me) seg(b.me + (sv && sv[0] ? "(+" + sv[0] + ")" : ""));
+    seg((order.indexOf(active) + 1) + ":" + (b.me && b.type !== "status" ? b.srv + "/" : "") + label(b) + (b.modes ? "(+" + b.modes + ")" : ""));
+  }
   if (b.state !== "connected") seg(b.state === "disconnected" ? "disconnected" : "connecting", "err");
   else if (sv && (sv[1] >= 1 || stat.lag)) seg("Lag " + sv[1].toFixed(1) + "s");
   if (b.typing && b.typing.length) st.append(typingText(b.typing) + " ");
@@ -1788,9 +1815,12 @@ function renderStatus() {
   if (away.length) st.append("[away: ", el("b", "", away.join(", ")), "] ");
   const acts = order.map((id, i) => [i + 1, id, bufs.get(id)]).filter(([, , x]) => x && x.act);
   if (acts.length) {
-    st.append("[Act: ");
-    acts.forEach(([n, id, x], i) => { if (i) st.append(","); const a = el("span", "act a" + x.act, n); a.onclick = () => select(id); st.append(a); });
-    st.append("] ");
+    const box = document.createDocumentFragment();
+    box.append("[Act: ");
+    acts.forEach(([n, id, x], i) => { if (i) box.append(","); const a = el("span", "act a" + x.act, n); a.onclick = () => select(id); box.append(a); });
+    box.append("] ");
+    // a phone or tablet with a theme's own (longer) line: the activity goes first, or it starts off screen
+    own !== undefined && (narrow.matches || touch) ? st.prepend(box) : st.append(box);
   }
   if ((moreShown = !atBottom())) seg("-- MORE --", "more");
   if (flash) seg(flash);
@@ -2276,7 +2306,7 @@ function onMsg(ev) {
   if (m.t === "theme") {
     $("#logsbtn").hidden = !m.logs;  // only while logging is on (/set log on); /logs still opens it  // new fonts reflow the chat: one that was at the bottom stays there (renderMsgs would see it scrolled up)
     const end = $("#msgs").pin_;
-    theme = m; applyTheme(); renderMsgs(); renderSide(); renderNicks(); renderNicks2();  // renderSide: /set web_unread_badge; the nicks: a plugin paints them
+    theme = m; applyTheme(); renderMsgs(); renderSide(); renderNicks(); renderNicks2(); applyAsk(); renderStatus();  // renderSide: /set web_unread_badge; the nicks: a plugin paints them
     if (end) $("#msgs").scrollTop = $("#msgs").scrollHeight;
     if (dtheme.open) thScroll();
     if (Date.now() - fontAsked < 2000) flashMsg("Text size " + (parseInt(m.fsize) || 14) + "px", 1500);
@@ -4251,7 +4281,8 @@ function applyAsk() {
   const ac = pw ? "new-password" : "off", ph = a ? (a.title ? a.title + " · " : "") + "the " + a.label + " (Enter: OK · Esc: cancel)" : b && narrow.matches ? "Message " + label(b) : "";
   if (line.autocomplete !== ac) line.autocomplete = ac;
   if (line.placeholder !== ph) line.placeholder = ph;
-  $("#prompt").textContent = b ? "[" + (a ? a.label : label(b)) + "]" : "";
+  const own = theme && theme.fm && theme.fm.prompt;  // a password being asked for keeps its [label]
+  $("#prompt").textContent = !b ? "" : a ? "[" + a.label + "]" : own === undefined ? "[" + label(b) + "]" : barFormat(own, barVars(b)).map(r => r[0]).join("");
   renderSugg();
   syncAsk();
 }
@@ -4715,7 +4746,8 @@ function sendTyping() {
 }
 line.addEventListener("keyup", e => { if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) renderSugg(); });
 line.addEventListener("click", renderSugg);
-narrow.addEventListener("change", applyAsk);  // turned, resized: the placeholder is the phone layout's
+narrow.addEventListener("change", applyAsk);
+narrow.addEventListener("change", renderStatus);  // a theme's status line puts the activity elsewhere on a phone  // turned, resized: the placeholder is the phone layout's
 // a phone, on the line being typed: slide sideways to move the cursor, like a trackpad (iOS's own caret is hard to grab),
 // swipe up or down for the lines sent before (its keyboard has no arrows). A tap, and a long press (iOS's loupe, selecting),
 // are left alone

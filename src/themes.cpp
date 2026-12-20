@@ -140,7 +140,7 @@ std::string theme_check(const std::string& text) {
     for (auto& [k, v] : ini["formats"]) {
         if (k == "join" && (v.rfind("$nick ", 0) || v.find(" has joined ") == std::string::npos)) return "[formats] join must be \"$nick ... has joined ...\"";
         if (k == "topic" && v.rfind("Topic: ", 0) && v.rfind("Topic (", 0)) return "[formats] topic must start with \"Topic: \" or \"Topic (\"";
-        if (k != "join" && k != "topic" && k != "topic_set" && k != "created") return "[formats] " + k + " is not a key iSekur reads";
+        if (k != "join" && k != "topic" && k != "topic_set" && k != "created" && k != "status" && k != "prompt") return "[formats] " + k + " is not a key iSekur reads";
     }
     for (auto& [k, v] : ini["layout"]) {
         if (k == "nicklist_width" || k == "tab_bar_width" || k == "nick_width") {

@@ -6672,6 +6672,18 @@ end)
         }
         const std::string good = "# a theme\n[colors]\ndefault = #d8e6f2 #0d1b2a ; text\nerror = red bold\n[nicks]\npalette = #4cc9f0 214\n[layout]\nwindow = mac\nframe_radius = 5\nframe_gap = 0\nframe_shadow = on\ntabbar = off\ntopicbar = off\ntab_bar_position = left\nfont_size = 18\ncrt = on\n";
         assert(theme_check(good).empty() && theme_check("[colors]\r\ndefault = default\r\n").empty());
+        assert(theme_check("[colors]\ndefault = default\n[formats]\nstatus = [$time]\nprompt =\n").empty());
+        assert(fmt_time(0, "off").empty());
+        {  // [formats] status and prompt: {...} goes with its empty $word; a $word unknown and a lone brace stay
+            auto run = [](const std::string& in) {
+                std::string o;
+                for (auto& [t, val] : bar_format(in, {{"nick", "me"}, {"umodes", ""}, {"chan", "#a"}, {"modes", "+nt"}, {"users", "3"}})) o += val ? "<" + t + ">" : t;
+                return o;
+            };
+            assert(run("[$nick{ ($umodes)}]{ on $chan{ ($modes)}}") == "[<me>] on <#a> (<+nt>)");
+            assert(run("{$chan{ $umodes}} $x } {$nick") == "<#a> $x } <me>");
+            assert(run("{\\{$users\\}}{\\{$umodes\\}} a\\b") == "{<3>} a\\b");
+        }
         for (const char* bad : {"", "[colors]\n", "[colors]\nerror = red\n", "[colors]\ndefault = #333333 #444444\n", "[colors]\ndefault = ochre\n",
                                 "[colors]\ndefault = #fff\n", "[colors]\ndefault = 256\n", "[colors]\ndefault = red blue green\n", "[colors]\ndefault = red\ncheese = red\n",
                                 "[colors]\ndefault = red\n[cheese]\n", "default = red\n[colors]\ndefault = red\n", "[colors\ndefault = red\n", "[colors]\ndefault = red\njunk\n",

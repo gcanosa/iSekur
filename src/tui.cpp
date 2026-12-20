@@ -326,6 +326,17 @@ static std::string buf_label(const Buffer* b) {
     return b->type == BT::STATUS && b->srv && !b->srv->network.empty() ? b->srv->network : b->name;
 }
 
+// the $words of a theme's [formats] status and prompt (the webchat's barVars in web/index.html)
+static std::map<std::string, std::string> bar_vars(const Buffer* b, int win) {
+    Server* s = b->srv;
+    std::string tab = buf_label(b);
+    return {{"time", fmt_time(time(nullptr), "%H:%M")}, {"win", std::to_string(win)}, {"tab", tab},
+            {"chan", b->type == BT::CHANNEL ? tab : ""}, {"query", b->type == BT::QUERY ? tab : ""},
+            {"modes", b->modes.empty() ? "" : "+" + b->modes}, {"nick", s ? s->nick : ""},
+            {"users", b->type == BT::CHANNEL && !b->nicks.empty() ? std::to_string(b->nicks.size()) : ""},
+            {"umodes", s && !s->umodes.empty() ? "+" + s->umodes : ""}, {"net", !s ? "" : s->network.empty() ? s->cfg.name : s->network}};
+}
+
 // ---- status_info: this machine's CPU, memory, load and battery -------------
 // src/sysinfo.cpp, apart since macOS headers have their own Style
 int cpu_pct();
@@ -533,8 +544,8 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     bool ts_right = ini_get(c.cfg, "general", "timestamp_align") == "right";
     Row pre, tsr;
     bool table = b->name == "*channels" || (b->name == "*guide" && !b->srv);  // the /list table and the guide: no time, no "--" column, the whole width
-    if (!table)
-        cells(ts_right ? tsr : pre, fmt_time(l.ts, tsfmt) + (ts_right ? "" : " "), T.get("timestamp"), false);
+    if (std::string t = table ? "" : fmt_time(l.ts, tsfmt); !t.empty())  // empty: timestamp = off
+        cells(ts_right ? tsr : pre, t + (ts_right ? "" : " "), T.get("timestamp"), false);
 
     std::string marker;
     Style ms, body = T.get("default");
@@ -1291,12 +1302,23 @@ void Tui::draw() {
             x = text(x, y, W, "] ", ss, false);
         };
         x = text(x, y, W, " ", ss, false);
-        seg(fmt_time(time(nullptr), "%H:%M"), sh);
         Server* s = b->srv;
-        if (s) seg(s->nick + (s->umodes.empty() ? "" : "(+" + s->umodes + ")"), sh);
-        seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? (s->network.empty() ? s->cfg.name : s->network) + "/" : "") +
-                buf_label(b) + (b->modes.empty() ? "" : "(+" + b->modes + ")"),
-            sh);
+        if (auto f = T.formats.find("status"); f != T.formats.end()) {  // the theme's own start of the bar
+            Style val = sh;
+            val.attr |= ss.attr & A_REV;
+            int keep = 0;  // [Act: ...] stays on a narrow screen: the theme's line is cut first
+            for (size_t i = 0; i < c.bufs.size(); i++)
+                if (c.bufs[i]->activity) keep += (int)std::to_string(i + 1).size() + 1;
+            int end = W - (keep ? keep + 8 : 0);  // "[Act: " "] " and the space after the line
+            for (auto& [t, is_val] : bar_format(f->second, bar_vars(b, ai + 1))) x = text(x, y, end, t, is_val ? val : ss, false);
+            x = text(x, y, W, " ", ss, false);
+        } else {
+            seg(fmt_time(time(nullptr), "%H:%M"), sh);
+            if (s) seg(s->nick + (s->umodes.empty() ? "" : "(+" + s->umodes + ")"), sh);
+            seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? (s->network.empty() ? s->cfg.name : s->network) + "/" : "") +
+                    buf_label(b) + (b->modes.empty() ? "" : "(+" + b->modes + ")"),
+                sh);
+        }
         // from 1s on; with the lag item, always
         if (s && s->state == SS::CONNECTED && (s->lag >= 1 || (" " + c.opt(nullptr, "status_info", "up") + " ").find(" lag ") != std::string::npos)) {
             char lag[32];
@@ -1480,8 +1502,14 @@ void Tui::draw() {
         present();
         return;
     }
+    std::string prompt = "[" + buf_label(b) + "] ";
+    if (auto f = T.formats.find("prompt"); f != T.formats.end()) {  // the theme's own, with a space after it; empty: none
+        prompt.clear();
+        for (auto& run : bar_format(f->second, bar_vars(b, c.index_of(b) + 1))) prompt += run.first;
+        if (!prompt.empty()) prompt += ' ';
+    }
     int px = zen ? text(chat_x, y, W, buf_label(b) + " \u203a ", sty(T, "input_prompt", "input"), false)  // the focus view: "#chan › " under the column
-                 : text(0, y, W, "[" + buf_label(b) + "] ", sty(T, "input_prompt", "input"), false);
+                 : text(0, y, W, prompt, sty(T, "input_prompt", "input"), false);
     int avail = std::max(1, (zen ? chat_end : W) - px - 1);
     std::u32string in = shown_input();
     int curw = 0, totw = 0;

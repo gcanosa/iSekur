@@ -67,6 +67,8 @@ struct Theme {
     Style get(const std::string& k) const;
     std::string lay(const std::string& k, const std::string& def) const;
 };
+// [formats] status and prompt: $words filled in, a {...} left out when a $word in it is empty. Runs of (text, is a value)
+std::vector<std::pair<std::string, bool>> bar_format(const std::string& in, const std::map<std::string, std::string>& vars);
 RGB nick_rgb(const Theme& t, const std::string& nick);  // a nick's color: its hash picks one of the theme's (-1: the theme has none)
 double color_distance(RGB a, RGB b);  // how far apart two colors look (CIE76 ΔE: 25 is plainly another color)
 // a plugin's color tint (API 15, isekur.tint: the twilight plugin): every color the terminal and the webchat draw is multiplied by r, g, b and

@@ -58,6 +58,10 @@ error          = #ff5370 default bold
 # menu_sel     = #1c1d2b #c792ea bold    their selected row; unset: tab_active's
 # link         = #7aa2f7 default    links in the chat and the topic (the one under the pointer is underlined; add underline here for always); unset: an accent apart from the text
 
+# [formats] status = [$time] $nick{ ($umodes)}    the status bar's start; unset: [time] [nick] [N:net/tab(+modes)]
+#   $time $win $nick $umodes $tab $chan $query $users $modes $net; a {...} with an empty one in it is left out, \{ shows a brace
+# [formats] prompt = $tab>    the input's prompt, a space added; empty: none; unset: [tab]
+
 [nicks]
 palette = #ff6b6b #ffa94d #ffd43b #a9e34b #69db7c #38d9a9 #3bc9db #4dabf7 #748ffc #9775fa #da77f2 #f783ac
 

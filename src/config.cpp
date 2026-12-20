@@ -400,6 +400,7 @@ long long now_ms() {
 // line's time (an idle terminal spent ~4% CPU on it for the cursor blink alone).
 // ponytail: forgotten hourly, so a time zone or DST change shows within the hour
 std::string fmt_time(time_t t, const std::string& fmt) {
+    if (fmt == "off") return "";  // timestamp = off: no time on the lines
     thread_local std::unordered_map<time_t, std::string> memo;
     thread_local std::string memo_fmt;
     thread_local time_t memo_at = 0;
@@ -770,6 +771,36 @@ std::string Theme::format(const char* key, const char* def, const std::map<std::
         else out += v->second, i = e;
     }
     return out;
+}
+
+std::vector<std::pair<std::string, bool>> bar_format(const std::string& in, const std::map<std::string, std::string>& vars) {
+    struct Group { std::vector<std::pair<std::string, bool>> runs; bool drop = false; };
+    std::vector<Group> open(1);
+    auto lit = [&](char ch) {
+        auto& r = open.back().runs;
+        if (r.empty() || r.back().second) r.push_back({"", false});
+        r.back().first += ch;
+    };
+    auto close = [&](bool keep) {
+        Group g = std::move(open.back());
+        open.pop_back();
+        if (keep) open.back().runs.insert(open.back().runs.end(), g.runs.begin(), g.runs.end());
+    };
+    for (size_t i = 0; i < in.size();) {
+        size_t e = i + 1;
+        if (in[i] == '\\' && e < in.size() && (in[e] == '{' || in[e] == '}')) { lit(in[e]), i += 2; continue; }  // \{ : a brace to show
+        while (in[i] == '$' && e < in.size() && isalpha((unsigned char)in[e])) e++;
+        auto v = in[i] == '$' ? vars.find(in.substr(i + 1, e - i - 1)) : vars.end();
+        if (v != vars.end()) {
+            if (v->second.empty()) open.back().drop = true;
+            else open.back().runs.push_back({v->second, true});
+            i = e;
+        } else if (in[i] == '{') open.push_back({}), i++;
+        else if (in[i] == '}' && open.size() > 1) close(!open.back().drop), i++;
+        else lit(in[i++]);
+    }
+    while (open.size() > 1) close(true);  // never closed: what it holds stays
+    return open[0].runs;
 }
 
 Theme theme_from(const std::string& name, Ini ini) {
