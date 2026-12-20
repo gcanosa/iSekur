@@ -919,7 +919,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   #nicks.open { display: block; }
   #topic #menu { display: inline-flex; }
   #topic button { padding: 4px 10px; }  /* a finger, not a mouse */
-  #prompt { max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  #prompt { display: none; }  /* no room for it: the name is the empty line's placeholder (applyAsk), and in the status line */
   #status { font-size: calc(12px * var(--z, 1)); }  /* not grown with the theme's font: the activity would be cut off */
   .l { display: block; padding: 2px 10px; }
   .l .ts { display: none; }
@@ -4219,7 +4219,7 @@ function applyAsk() {
   const b = bufs.get(active), a = b && b.ask, pw = !!(a && a.hidden);
   if (line.type !== (pw ? "password" : "text")) { line.type = pw ? "password" : "text"; line.value = ""; }
   // only when they change: a write to a focused input makes iOS drop the caret you just placed
-  const ac = pw ? "new-password" : "off", ph = a ? (a.title ? a.title + " · " : "") + "the " + a.label + " (Enter: OK · Esc: cancel)" : "";
+  const ac = pw ? "new-password" : "off", ph = a ? (a.title ? a.title + " · " : "") + "the " + a.label + " (Enter: OK · Esc: cancel)" : b && narrow.matches ? "Message " + label(b) : "";
   if (line.autocomplete !== ac) line.autocomplete = ac;
   if (line.placeholder !== ph) line.placeholder = ph;
   $("#prompt").textContent = b ? "[" + (a ? a.label : label(b)) + "]" : "";
@@ -4676,6 +4676,31 @@ function sendTyping() {
 }
 line.addEventListener("keyup", e => { if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) renderSugg(); });
 line.addEventListener("click", renderSugg);
+narrow.addEventListener("change", applyAsk);  // turned, resized: the placeholder is the phone layout's
+// a phone: slide sideways along the line to move the cursor, like a trackpad (iOS's own caret is hard to grab). A tap, and a
+// long press (iOS's loupe, selecting), are left alone
+const SLIDE_PX = 9;  // of finger travel per character
+let slide = null;
+const ruler = document.createElement("canvas").getContext("2d");
+line.addEventListener("touchstart", e => {
+  const t = e.touches[0], a = line.selectionStart;
+  slide = e.touches.length === 1 && a === line.selectionEnd && line.value && document.activeElement === line ? {x: t.clientX, y: t.clientY, at: e.timeStamp, from: a, on: false} : null;
+}, {passive: true});
+line.addEventListener("touchmove", e => {
+  if (!slide) return;
+  const dx = e.touches[0].clientX - slide.x, dy = e.touches[0].clientY - slide.y;
+  if (!slide.on && (e.timeStamp - slide.at > 400 || Math.abs(dy) > Math.max(8, Math.abs(dx)))) { slide = null; return; }
+  e.preventDefault();  // from the first move: once iOS starts its own scroll it can't be stopped
+  if (!slide.on && Math.abs(dx) < 8) return;
+  slide.on = true;
+  const p = Math.max(0, Math.min(line.value.length, slide.from + Math.round(dx / SLIDE_PX)));
+  line.setSelectionRange(p, p);
+  // iOS doesn't scroll a field to a caret set by script
+  ruler.font = getComputedStyle(line).font;
+  const x = ruler.measureText(line.value.slice(0, p)).width, w = line.clientWidth - 20;  // 20: the padding
+  line.scrollLeft = Math.max(x - w + 16, Math.min(line.scrollLeft, x - 16));
+}, {passive: false});
+line.addEventListener("touchend", e => { if (slide && slide.on) e.preventDefault(), renderSugg(); slide = null; });
 // a paste with newlines (or formatting) stays in the line as ↵ until Enter; paste_confirm asks then
 line.addEventListener("paste", e => {
   const fs = e.clipboardData && e.clipboardData.files;  // a screenshot, or a file copied in the Finder: to the plugin that takes files
