@@ -874,6 +874,8 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 /* Ctrl+C's palette: a small window over the input line, the line keeps the keys */
 #palbtn { display: none; flex: none; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--muted); cursor: pointer; font-size: calc(14px * var(--z, 1)); }
 #palbtn.on { display: grid; place-items: center; }
+/* a phone: there while the keyboard is up (the line has the focus), with or without text */
+@media (pointer: coarse) { #palbtn.on { display: none; } #input:focus-within #palbtn { display: grid; place-items: center; } }
 #dpal { position: fixed; margin: 0; inset: auto auto 0 0; width: auto; z-index: 20; }
 #dpal form { gap: 6px; padding: 12px 14px; }
 #dpal h2 { font-size: calc(13px * var(--z, 1)); margin: 0; }
@@ -4637,7 +4639,7 @@ function palKey(e) {
   return true;
 }
 function renderPal() {
-  palbtn.classList.toggle("on", line.selectionStart !== line.selectionEnd || matchMedia("(pointer: coarse)").matches);
+  palbtn.classList.toggle("on", line.selectionStart !== line.selectionEnd);  // a phone shows it by the keyboard instead (CSS)
   if (!palOn()) return;
   const sw = $("#pal-sw"), mark = pal.onBg ? pal.bg : pal.fg;
   if (!sw.firstChild) for (let n = 0; n < 99; n++) {
