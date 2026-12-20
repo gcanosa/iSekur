@@ -2579,6 +2579,13 @@ void Core::exec(Buffer* b, const std::string& input) {
         cfg[sec][key] = val;
         std::string err;
         bool saved_now = false;
+        // written now, like /autojoin auto: it must still be on after a restart. A server not saved yet keeps it unsaved
+        if (key == "autojoin_sync" && !cfg_path.empty() && !unsaved[sec].count("host")) {
+            if (ini_save(cfg_path, Ini{{sec, {{key, val}}}}, err)) {
+                saved_now = true, unsaved[sec].erase(key), set_was[sec].erase(key);
+                if (unsaved[sec].empty()) unsaved.erase(sec);
+            } else print(b, LK::ERROR, err);
+        }
         if (sec == "general" && key == "theme") {
             if (load_theme(val.empty() ? "default" : val, theme, err)) {  // "": the default theme, as at start
                 Ini part;
@@ -2604,6 +2611,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             if (key == "nick" && (sec == "general" || sec == "server." + sv->cfg.name) && !sv->last_nick.empty())
                 remember_nick(sv.get(), "");  // /set nick wins over the last /nick
             load_flood(sv.get());
+            if (key == "autojoin_sync" && (sec == "general" || sec == "server." + sv->cfg.name)) autojoin_open(sv.get());
             if (key == "keep_nick" && !sv->keep.empty() && opt_on(sv.get(), key, true)) query_watch(sv.get(), sv->keep, true);
         }
         if (sec == "general" && key == "theme_dir") {  // the current theme from there, if it has it
@@ -3448,11 +3456,7 @@ void Core::exec(Buffer* b, const std::string& input) {
                 if (argv[1] != "on" && argv[1] != "off") { print(b, LK::ERROR, "Usage: /autojoin auto [on|off]"); return; }
                 cfg[sec]["autojoin_sync"] = unsaved[sec]["autojoin_sync"] = argv[1];
                 if (!save_section(*this, sec, b)) return;
-                if (argv[1] == "on") {  // what is open goes in now; nothing comes out (a list not joined yet stays)
-                    for (auto& bp : bufs)
-                        if (bp->srv == s && bp->type == BT::CHANNEL) autojoin_sync(s, bp->name, true);
-                    e2e_keep(s, true);
-                }
+                autojoin_open(s);
             }
             print(b, LK::INFO, std::string("Autojoin auto is ") + (opt_on(s, "autojoin_sync", false) ? "on" : "off") + " on " + s->cfg.name +
                                (argv.size() > 1 ? " (saved)" : " (/autojoin auto on|off)"));

@@ -154,7 +154,7 @@ static const std::vector<CmdInfo> CMDS = {
      "current channel when you name none; add keeps the key you gave /join. Both are written to the config at once. "
      "snap makes every server's autojoin the channels open right now (here: only this server's) "
      "and writes it to the config at once. auto on does it for you on this server: the open channels are added, "
-     "then a channel you join is added and one you close or /part is taken out. /set autojoin_sync on does it everywhere.",
+     "then a channel you join is added and one you close or /part is taken out. /set autojoin_sync on does the same everywhere.",
      {"/autojoin", "/autojoin add", "/autojoin add #private s3cret", "/autojoin del #old", "/autojoin snap", "/autojoin auto on"}},
     {"part", "Chat", "[#channel] [message]", "Leave a channel",
      "Leaves the current channel, or the one you name, and closes its tab, like /close and Ctrl+W. "

@@ -461,6 +461,14 @@ void Core::autojoin_sync(Server* s, const std::string& ch, bool add) {
     if (!ini_save(cfg_path, Ini{{sec, {{"autojoin", v}}}}, err)) unsaved[sec]["autojoin"] = v, print(s->status, LK::ERROR, err);
 }
 
+// merged, nothing comes out: a list not joined yet stays
+void Core::autojoin_open(Server* s) {
+    if (!opt_on(s, "autojoin_sync", false)) return;
+    for (auto& b : bufs)
+        if (b->srv == s && b->type == BT::CHANNEL) autojoin_sync(s, b->name, true);
+    e2e_keep(s, true);
+}
+
 void Core::autojoin_now(Server* s) {
     s->join_hold = 0;
     s->join_focus.clear();  // a refused /join from before doesn't make its autojoin take focus

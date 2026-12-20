@@ -2957,6 +2957,11 @@ int main() {
         core.exec(ts->status, "/autojoin auto off");
         feed(":" + ts->nick + "!u@h JOIN #sy4");
         assert(ini_get(core.cfg, sec, "autojoin").find("#sy4") == std::string::npos);
+        core.exec(ts->status, "/set " + sec + ".autojoin_sync on");  // /set too: #sy4, open while it was off, goes in; written now
+        assert(ini_get(core.cfg, sec, "autojoin").find("#sy4") != std::string::npos);
+        Ini f;
+        std::string err;
+        assert(ini_load(core.cfg_path, f) && f[sec]["autojoin_sync"] == "on" && f[sec]["autojoin"].find("#sy4") != std::string::npos);
         core.close(core.find(ts, "#sy3")), core.close(core.find(ts, "#sy4")), sent();
         ts->cfg.autojoin = aj, core.cfg[sec].erase("autojoin_sync");
         core.cfg_path = was, core.unsaved.erase(sec);

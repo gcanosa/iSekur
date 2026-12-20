@@ -87,7 +87,8 @@ ctcp_time    = on
 ctcp_ping    = on
 
 # Keep the autojoin list in step with your tabs: a channel you join is added, one you close or /part is taken out
-# (written at once, no /autojoin snap needed). Per server too: /autojoin auto on.
+# (written at once, no /autojoin snap needed). Turning it on adds the channels already open.
+# Per server too: /autojoin auto on.
 autojoin_sync = off
 
 # Join a channel again right after being kicked from it (with its autojoin key). Per server too.

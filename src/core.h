@@ -852,6 +852,7 @@ struct Core {
     void query_watch(Server* s, const std::string& nick, bool add);  // a query opens / closes: watch its nick (or stop)
     bool query_offline(Buffer* b);      // a query whose nick is offline: says so, true = don't send
     void autojoin_sync(Server* s, const std::string& ch, bool add);  // autojoin_sync on: ch in or out of the list, written now
+    void autojoin_open(Server* s);  // autojoin_sync just switched on: the open channels go in
     void autojoin_now(Server* s);
     void catch_up(Server* s, Buffer* b, const std::string& target);  // CHATHISTORY since b's last line
     int alias_depth = 0;                // an alias running an alias...: 10 deep at most       // after 001 (or the hidden host, join_wait): the autojoin channels and open tabs
