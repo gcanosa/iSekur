@@ -1784,6 +1784,11 @@ static void add_restored(Buffer* b, const std::vector<Line>& hist, size_t from =
     for (size_t i = from; i < hist.size(); i++) {
         Line l = hist[i];
         l.self = b->srv->lower(l.nick) == b->srv->lower(b->srv->nick);
+        // "[only you] ..." in a channel: still private to /reply. A typed one only makes an answer private too
+        if (size_t e = l.text.find("] "); b->type == BT::CHANNEL && l.text.rfind("[only ", 0) == 0 && e != std::string::npos) {
+            std::string other = l.text.substr(6, e - 6);
+            l.whisper = other == "you" ? l.nick : other;
+        }
         b->lines.push_back(l), b->added++;  // not add(): history must not be logged again
     }
 }
@@ -3300,15 +3305,25 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (argv.size() < 2 || !chat) { print(b, LK::ERROR, "Usage: /reply nick text (in a channel or query tab)"); return; }
         Line* t = last_from(argv[0], false);
         if (!t) { print(b, LK::ERROR, "No message from " + argv[0] + " in this tab"); return; }
-        std::string text = rest(1);
-        if (t->msgid.empty() || !s->tag_ok("reply") || e2e_on(b)) { say(b, t->nick + ": " + text); return; }  // no tags: the old way
-        std::string q = "\x1d\x03" "14\xe2\x86\xaa " + t->nick + ": " + reply_snippet(t->text) + "\x0f ";
+        std::string text = rest(1), peer = t->whisper;  // peer: a private line, answered privately, never in the channel
+        bool tagged = !t->msgid.empty() && s->tag_ok("reply");
+        if (peer.empty() && (!tagged || e2e_on(b))) { say(b, t->nick + ": " + text); return; }  // no tags: the old way
+        if (!peer.empty() && s->e2e.count(irc_lower(peer))) { print(b, LK::ERROR, "You have an /e2e session with " + peer + ": answer in its query (/query " + peer + ")"); return; }
+        std::string to = peer.empty() ? b->name : peer, q = tagged ? "\x1d\x03" "14\xe2\x86\xaa " + t->nick + ": " + reply_snippet(t->text) + "\x0f " : "";
+        std::string ctx = !peer.empty() && s->tag_ok("channel-context") ? "+draft/channel-context=" + escape_tag(b->name) : "";
+        std::string tags = tagged ? "+draft/reply=" + escape_tag(t->msgid) + (ctx.empty() ? "" : ";" + ctx) : ctx;
         auto parts = chunk(text, 400);
-        s->send("@+draft/reply=" + escape_tag(t->msgid) + " PRIVMSG " + b->name + " :" + parts[0]);
-        for (size_t i = 1; i < parts.size(); i++) s->send("PRIVMSG " + b->name + " :" + parts[i]);
+        for (size_t i = 0; i < parts.size(); i++) {
+            const std::string& tg = i ? ctx : tags;
+            s->send((tg.empty() ? "" : "@" + tg + " ") + "PRIVMSG " + to + " :" + parts[i]);
+        }
         if (!s->caps.count("echo-message"))
-            for (size_t i = 0; i < parts.size(); i++) add(b, Line{time(nullptr), LK::MSG, s->nick, (i ? "" : q) + parts[i], true});
-        s->typing_sent[s->lower(b->name)] = {now_ms(), false};
+            for (size_t i = 0; i < parts.size(); i++) {
+                Line l{time(nullptr), LK::MSG, s->nick, (peer.empty() ? "" : "\x02[only " + peer + "]\x02 ") + (i ? "" : q) + parts[i], true};
+                l.whisper = peer;
+                add(b, l);
+            }
+        s->typing_sent[s->lower(to)] = {now_ms(), false};
         return;
     }
     if (cmd == "react") {
@@ -3316,9 +3331,10 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (!s->tag_ok("react")) { print(b, LK::ERROR, s->cfg.name + " doesn't pass reactions (no message-tags, or CLIENTTAGDENY)"); return; }
         Line* t = last_from(argv.size() > 1 ? argv[1] : "", false);
         if (!t || t->msgid.empty()) { print(b, LK::ERROR, "No message to react to here" + std::string(argv.size() > 1 ? " from " + argv[1] : "")); return; }
-        s->send("@+draft/react=" + escape_tag(argv[0]) + ";+draft/reply=" + escape_tag(t->msgid) + " TAGMSG " + b->name);
+        std::string peer = t->whisper, ctx = !peer.empty() && s->tag_ok("channel-context") ? ";+draft/channel-context=" + escape_tag(b->name) : "";
+        s->send("@+draft/react=" + escape_tag(argv[0]) + ";+draft/reply=" + escape_tag(t->msgid) + ctx + " TAGMSG " + (peer.empty() ? b->name : peer));
         if (!s->caps.count("echo-message"))
-            add(b, Line{time(nullptr), LK::INFO, s->nick, "You reacted " + argv[0] + " to " + t->nick + "'s message " + reply_snippet(t->text), true});
+            add(b, Line{time(nullptr), LK::INFO, s->nick, (peer.empty() ? "" : "\x02[only " + peer + "]\x02 ") + "You reacted " + argv[0] + " to " + t->nick + "'s message " + reply_snippet(t->text), true});
         return;
     }
     if (cmd == "redact") {
@@ -3327,7 +3343,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         Line* t = last_from("", true);
         while (t && t->msgid.empty()) t = nullptr;
         if (!t) { print(b, LK::ERROR, "No message of yours to delete here (it needs a msgid: echo-message)"); return; }
-        s->send("REDACT " + b->name + " " + t->msgid + (args.empty() ? "" : " :" + args));
+        s->send("REDACT " + (t->whisper.empty() ? b->name : t->whisper) + " " + t->msgid + (args.empty() ? "" : " :" + args));
         return;
     }
     if (cmd == "ghost") {  // NickServ disconnects who has our nick; keep_nick takes it when it's gone

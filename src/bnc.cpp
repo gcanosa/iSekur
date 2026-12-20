@@ -55,7 +55,7 @@ static std::string fp_norm(const std::string& s) {
 // we ask for a client certificate but check it ourselves (its fingerprint), so any one, or none, passes the handshake
 static int accept_any_cert(int, X509_STORE_CTX*) { return 1; }
 
-static bool is_msg(const Line& l) { return (l.kind == LK::MSG || l.kind == LK::ACTION || l.kind == LK::NOTICE) && !l.nick.empty() && !l.nolog; }
+static bool is_msg(const Line& l) { return (l.kind == LK::MSG || l.kind == LK::ACTION || l.kind == LK::NOTICE) && !l.nick.empty() && !l.nolog && l.whisper.empty(); }  // whisper: a client would take it for the channel's
 
 Bnc::~Bnc() { stop(); }
 

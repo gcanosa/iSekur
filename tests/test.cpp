@@ -1001,6 +1001,16 @@ int main() {
         assert(h->lines[2].text == "--- end of last session ---" && h->lines[2].nolog);
         assert(core.hist_cache.count("gone\t#old") && !core.hist_cache.count("t\t#hist"));
         core.close(h);
+        {  // a private line shown in a channel (channel-context) comes back private
+            Buffer* w = core.open(ts, BT::CHANNEL, "#wh");
+            core.add(w, Line{1000, LK::MSG, "bob", "\x02[only you]\x02 psst"});
+            core.save_history();
+            core.close(w);
+            core.hist_cache.clear(), core.hist_loaded = false;
+            w = core.open(ts, BT::CHANNEL, "#wh");
+            assert(w->lines[0].whisper == "bob");
+            core.close(w);
+        }
         {  // a private conversation comes back the same way (the incoming line opens the tab)
             core.hist_cache.clear(), core.hist_loaded = false;
             feed(":Pal!u@h PRIVMSG " + ts->nick + " :hi there");
@@ -4729,6 +4739,40 @@ int main() {
         assert(vs() == "@+draft/reply=m2 PRIVMSG #v3 :sure\r\n");
         core.exec(vb, "/react \U0001F389 carol");
         assert(vs() == "@+draft/react=\U0001F389;+draft/reply=m2 TAGMSG #v3\r\n");
+        {   // +draft/channel-context: shown in its channel; /reply, /react and /redact answer privately, never to it
+            size_t had = vb->lines.size();
+            auto caps = v->caps;
+            auto deny = v->isupport["CLIENTTAGDENY"];
+            v->isupport.erase("CLIENTTAGDENY");
+            auto has = [](const std::string& s, const char* x) { return s.find(x) != std::string::npos; };
+            auto last = [&] { return mirc_strip(vb->lines.back().text); };
+            vf("@msgid=w1;+draft/channel-context=#v3 :carol!c@h PRIVMSG me :psst");
+            assert(last() == "[only you] psst" && vb->lines.back().whisper == "carol" && vb->lines.back().hilight);
+            assert(reply_snippet(vb->lines.back().text) == "\u201cpsst\u201d");
+            core.exec(vb, "/reply carol ok");
+            std::string out = vs();
+            assert(has(out, "+draft/reply=w1;+draft/channel-context=#v3 PRIVMSG carol :ok") && !has(out, "PRIVMSG #v3"));
+            core.exec(vb, "/react X carol");
+            assert(has(vs(), "+draft/reply=w1;+draft/channel-context=#v3 TAGMSG carol"));
+            vf("@msgid=w3;+draft/channel-context=#v3 :me!u@h PRIVMSG carol :mine");
+            assert(last() == "[only carol] mine" && vb->lines.back().self);
+            v->caps.insert("draft/message-redaction");
+            core.exec(vb, "/redact");
+            assert(has(vs(), "REDACT carol w3"));
+            vf(":carol!c@h REDACT me w1");
+            for (auto& l : vb->lines) assert(l.msgid != "w1" || has(l.text, "[message deleted]"));
+            vf("@+draft/channel-context=#v3 :nobody!n@h PRIVMSG me :not in there");  // a query, as before
+            Buffer* q = core.find(v, "nobody");
+            assert(q && q->lines.back().whisper.empty() && !has(last(), "not in there"));
+            core.close(q);
+            v->isupport["CLIENTTAGDENY"] = deny;  // the tag denied: still private
+            vf("@msgid=w2;+draft/channel-context=#v3 :carol!c@h PRIVMSG me :again");
+            core.exec(vb, "/reply carol x");
+            out = vs();
+            assert(has(out, "@+draft/reply=w2 PRIVMSG carol :x") && !has(out, "channel-context"));
+            v->caps = caps, v->labels.clear();
+            while (vb->lines.size() > had) vb->lines.pop_back();
+        }
         // labeled-response: the answer goes to the tab the command was typed in, whatever is on screen
         core.select(v->status);
         auto label = [&](const std::string& out) { assert(out.rfind("@label=", 0) == 0); return out.substr(7, out.find(' ') - 7); };

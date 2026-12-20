@@ -173,6 +173,7 @@ struct Line {
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
     bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
+    std::string whisper = {};   // a private message shown in a channel's tab (+draft/channel-context): the other side's nick
     std::string said = {};      // what was said, when a plugin's show event changed text (lolcat); "" = text is it
     bool e2e = false;           // /e2e: sent or opened with a key; the screens draw the 🔒, nobody can type it in
     long long fx_at = 0;        // e2e_effect: when it started (de)crypting itself on screen (ms), 0 = shown at once
@@ -863,6 +864,7 @@ struct Core {
     void typed(Buffer* b, const std::string& input);  // the input line changed: +typing=active / done (send_typing)
     void mark_read(Server* s, time_t now);  // draft/read-marker: MARKREAD for the tabs on screen
     Line* by_msgid(Buffer* b, const std::string& id);
+    Buffer* whisper_buf(Server* s, const std::string& id, const std::string& peer);  // the channel tab showing that private message
     void say_multi(Buffer* b, const std::vector<std::string>& lines);  // draft/multiline: a paste as one message
     int drain();            // flush send queues; ms until the next one is due
     std::string ignore_types(const Server* s, const std::string& prefix) const;  // [server.X] and -w's [general] ignore: the types that match

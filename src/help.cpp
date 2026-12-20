@@ -236,7 +236,9 @@ static const std::vector<CmdInfo> CMDS = {
      "Sends text as an IRCv3 reply to nick's newest message in this tab: clients that know replies "
      "show it under that message, and iSekur shows it as \"↪ nick: “what they said”\" before your text. "
      "A reply to one of your messages hilights. On servers without message tags (or in an /e2e tab) it "
-     "goes as \"nick: text\".",
+     "goes as \"nick: text\". A private message that belongs to a channel (a bot answering your command there, "
+     "IRCv3 channel-context) is shown in that channel as \"[only you]\"; /reply, /react and /redact on it "
+     "stay private.",
      {"/reply alice yes, tonight", "/reply bob thanks!"}},
     {"react", "Chat", "emoji [nick]", "React to the last message here",
      "Sends an IRCv3 reaction to the newest message in this tab (or nick's newest). Reactions show as a "

@@ -90,6 +90,8 @@ std::string escape_tag(const std::string& v) {
 // a short quote of a line for replies and reactions: no colors, no reply arrow of its own, 40 characters
 std::string reply_snippet(const std::string& text) {
     std::string t = text;
+    if (t.rfind("\x02[only ", 0) == 0 || t.rfind("[only ", 0) == 0)  // the channel-context marker isn't what was said
+        if (size_t e = t.find(' ', t.find("[only ") + 6); e != std::string::npos) t.erase(0, e + 1);
     if (t.rfind("\x1d\x03" "14\xe2\x86\xaa", 0) == 0) {  // our "↪ nick: ..." prefix
         size_t e = t.find("\x0f ");
         if (e != std::string::npos) t = t.substr(e + 2);
@@ -637,6 +639,13 @@ Line* Core::by_msgid(Buffer* b, const std::string& id) {
     if (b && !id.empty())
         for (auto it = b->lines.rbegin(); it != b->lines.rend(); ++it)
             if (it->msgid == id) return &*it;
+    return nullptr;
+}
+
+Buffer* Core::whisper_buf(Server* s, const std::string& id, const std::string& peer) {
+    for (auto& b : bufs)
+        if (b->srv == s && b->type == BT::CHANNEL)
+            if (Line* l = by_msgid(b.get(), id); l && s->lower(l->whisper) == s->lower(peer)) return b.get();
     return nullptr;
 }
 
@@ -1484,6 +1493,8 @@ void Core::handle(Server* s, const Msg& m) {
         bool self = is_me(m.nick);
         Buffer* b = s->is_chan(m.p(0)) ? find(s, m.p(0)) : find(s, self ? m.p(0) : m.nick);
         Line* l = by_msgid(b, m.p(1));
+        if (!l && !s->is_chan(m.p(0)))  // a private one shown in a channel's tab
+            if ((b = whisper_buf(s, m.p(1), self ? m.p(0) : m.nick))) l = by_msgid(b, m.p(1));
         if (!l) return;
         bool own = s->lower(l->nick) == s->lower(m.nick);
         // the log keeps the message as it was said, and now who took it back: a deleted message can't hide abuse from the one who logs it
@@ -1606,6 +1617,9 @@ void Core::handle(Server* s, const Msg& m) {
         unprefix(tgt);
         bool self = is_me(m.nick);
         Buffer* b = s->is_chan(tgt) ? find(s, tgt) : find(s, self ? tgt : m.nick);
+        std::string only;  // a reaction to a private line that is shown in its channel
+        if (Buffer* cb = s->is_chan(tgt) ? nullptr : whisper_buf(s, tagv("reply"), self ? tgt : m.nick))
+            b = cb, only = "\x02[only " + (self ? tgt : std::string("you")) + "]\x02 ";
         if (!b) return;
         auto ty = m.tags.find("+typing");
         if (ty != m.tags.end() && !self) {
@@ -1624,7 +1638,7 @@ void Core::handle(Server* s, const Msg& m) {
                 for (auto& l : b->lines)
                     if (std::llabs((long long)(l.ts - ts)) <= 1 && mirc_strip(l.text).rfind(mirc_strip(did), 0) == 0) return;
             bool was = quiet_add;
-            quiet_add = was || replay, line(b, LK::INFO, m.nick, text, self), quiet_add = was;
+            quiet_add = was || replay, line(b, LK::INFO, m.nick, only + text, self), quiet_add = was;
         }
         return;
     }
@@ -1729,10 +1743,26 @@ void Core::handle(Server* s, const Msg& m) {
                 return;
             }
         }
+        // +draft/channel-context: a private message that belongs to a channel (a bot answering a command there) is shown in
+        // it, marked, if we and they are in it. History replays and /e2e conversations stay in the query
+        std::string whisper;  // the other side
+        Buffer* ctx = nullptr;
+        if (std::string cc = tagv("channel-context"); s->is_chan(cc) && !s->is_chan(tgt) && (self || is_me(tgt)) && !server_msg && !replay && !m.nick.empty()) {
+            std::string peer = self ? tgt : m.nick;
+            Buffer* cb = find(s, cc);
+            // ponytail: with no_implicit_names, a sender the nick list hasn't got yet stays in the query
+            if (cb && cb->joined && (self || cb->nicks.count(s->lower(m.nick))) && !s->e2e.count(irc_lower(peer)) && !e2e_line(m.p(1)))
+                ctx = cb, whisper = peer, only = "\x02[only " + (self ? peer : std::string("you")) + "]\x02 ";
+        }
+        if (replay && !s->is_chan(tgt))  // already shown in its channel: not again in a query
+            if (auto id = m.tags.find("msgid"); id != m.tags.end() && whisper_buf(s, id->second, self ? tgt : m.nick)) return;
         Buffer* b;
         bool ident = false;   // an answer to our automatic IDENTIFY
         bool opened = false;  // a query tab this message opens: closed again if a plugin hides the message
-        if (s->is_chan(tgt)) {
+        if (ctx) {
+            b = ctx;
+            if (self) text = mask_services(tgt, text);
+        } else if (s->is_chan(tgt)) {
             b = find(s, tgt);
             if (!b) b = s->status;
         } else if (notice && (server_msg || s->state != SS::CONNECTED || m.nick.empty())) {
@@ -1748,7 +1778,7 @@ void Core::handle(Server* s, const Msg& m) {
             if (!b && notice && !ident) b = typed_buf();
             if (!b) b = ident || notice ? s->status : (opened = true, open(s, BT::QUERY, peer));
         }
-        bool hl = !self && !snote && !muted(b) && (b->type == BT::QUERY && !notice ? true : hilights(text, s->nick, ini_get(cfg, "server." + s->cfg.name, "hilight_words")));
+        bool hl = !self && !snote && !muted(b) && ((b->type == BT::QUERY || ctx) && !notice ? true : hilights(text, s->nick, ini_get(cfg, "server." + s->cfg.name, "hilight_words")));
         std::string who = m.nick.empty() ? s->cfg.host : m.nick;
         if (replay) {
             // the AFTER timestamp has 1s precision: skip what the log already showed
@@ -1760,7 +1790,8 @@ void Core::handle(Server* s, const Msg& m) {
         if (b->typing.erase(s->lower(who))) notify(Ev::BUFFER, b);  // a message ends their typing; the webchat only knows if told
         // a handler that returns true hides the line (ponytail: own lines only reach plugins with echo-message)
         unsigned long long lid = replay ? 0 : ++line_seq;  // e.id: what isekur.embed points at
-        if (!replay && plugin_emit("message", s, b->name, {{"nick", who}, {"text", text}, {"self", self}, {"hilight", hl},
+        // a plugin sees a private message as one, wherever it is shown: what it answers must not go to the channel
+        if (!replay && plugin_emit("message", s, ctx ? whisper : b->name, {{"nick", who}, {"text", text}, {"self", self}, {"hilight", hl},
                                                            {"notice", notice}, {"action", kind == LK::ACTION},
                                                            {"id", std::to_string(lid)}, {"opened", opened}})) {
             if (opened) close(b);
@@ -1772,9 +1803,10 @@ void Core::handle(Server* s, const Msg& m) {
             if (t && t->self && !self && !muted(b) && !replay && !snote) hl = true;  // a reply to you is a mention
             text = "\x1d\x03" "14\xe2\x86\xaa " + (t ? t->nick + ": " + reply_snippet(t->text) : std::string("an earlier message")) + "\x0f " + text;
         }
-        if (kind != LK::NOTICE && !self) spoke_note(s, b, who, ts);
+        if (kind != LK::NOTICE && !self && !ctx) spoke_note(s, b, who, ts);
         Line l{ts, kind, who, only + text, self, hl};
         l.e2e = locked;
+        l.whisper = whisper;
         // a person's (or service's) notice to you is unread wherever it lands: the server tab, your last /command's.
         // Not what the connect, a join or our own IDENTIFY draw from services and bots
         if (notice && !self && !server_msg && !m.nick.empty() && is_me(tgt) && !ident && s->status->sync_until <= time(nullptr))
