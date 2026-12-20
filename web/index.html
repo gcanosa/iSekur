@@ -126,9 +126,19 @@ button, input { font: inherit; color: inherit; }
 #sidebtn:hover { color: var(--fg); }
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none), (min-width: 761px) and (min-height: 501px) {
   #app.noside { grid-template-columns: 34px 1fr auto; grid-template-areas: "side topic topic" "side msgs nicks" "side status status" "side input input"; }
-  #app.noside:not(.ah) #side > :not(#sidetop), #app.noside:not(.ah) #tabq { display: none; }
-  #app.noside:not(.ah) #sidetop { padding: 0; }
-  #app.noside:not(.ah) #sidetop::after { display: none; }
+  /* folded, the list keeps its width and hangs out to the left: ‹ › slides it as web_tree_autohide does. Only while .folding
+     (the click, or Alt+U / Alt+L), so a split's divider, a resize or a theme switch stay instant */
+  #app.noside:not(.ah) #side { margin-left: calc(34px - var(--treew, 220px)); overflow: hidden; }
+  #app.noside:not(.ah) #side > :not(#sidetop), #app.noside:not(.ah) #tabq, #app.noside:not(.ah) #sidetop::after { visibility: hidden; }
+  #app.noside:not(.ah) #sidetop { padding: 0 7px 4px 0; position: sticky; top: 0; }  /* a list scrolled down keeps its › in sight */
+  #app.folding { transition: grid-template-columns .45s cubic-bezier(.4, 0, .2, 1); }
+  #app.folding #side { transition: margin-left .45s cubic-bezier(.4, 0, .2, 1); }
+  #app.folding #side > :not(#sidetop), #app.folding #tabq, #app.folding #sidetop::after { transition: visibility .45s; }
+  #app.folding #foot { animation: footin .45s ease-in; overflow: hidden; min-width: 0; }  /* it changes shape at once: faded in */
+  /* the user list leaves to the right: the negative margin narrows its column, the clip keeps it inside it (a /split's other pane is next door) */
+  :is(#nicks, #nicks2) { clip-path: inset(0); }
+  #nicks.off, #nicks2.off { margin-right: -190px; clip-path: inset(0 190px 0 0); visibility: hidden; }
+  #app.folding :is(#nicks, #nicks2) { transition: margin-right .45s cubic-bezier(.4, 0, .2, 1), clip-path .45s cubic-bezier(.4, 0, .2, 1), visibility .45s; }
   #app.noside #sidebtn { margin: 0 auto; }
   #app.noside #foot { grid-area: side; align-self: end; flex-direction: column; padding: 8px 3px; border-right: 0; background: none; }
   #app.noside #foot button { flex: none; }
@@ -145,7 +155,8 @@ button, input { font: inherit; color: inherit; }
   #app.ah #foot::before { content: "iSekur"; margin: 4px 0 auto; writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; white-space: nowrap;
     color: var(--muted); opacity: .6; font-size: calc(12px * var(--z, 1)); letter-spacing: 1px; pointer-events: none; user-select: none; }
 }
-@media (prefers-reduced-motion: reduce) { #app.ah #side, #app.ah #side.open { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #app.ah #side, #app.ah #side.open { transition: none; } #app.folding, #app.folding *, #side, #foot, #nicks { transition: none !important; animation: none !important; } }
+@keyframes footin { from { opacity: 0; } }
 /* dialogs: a box with its title on the border, like the terminal's */
 dialog, #ctx, #lock .card { --muted: var(--dlg-dim, #8a8ea8); --tab_active-bg: var(--dlg-sel-bg, #ffffff14); --tab_active-fg: var(--dlg-sel-fg, #d6d8e6);
   --menu_sel-bg: var(--dlg-sel-bg, #ffffff14); --menu_sel-fg: var(--dlg-sel-fg, #d6d8e6); }
@@ -730,7 +741,6 @@ a.chan { cursor: context-menu; text-decoration: underline; }
 :is(#nicks, #nicks2) .away { opacity: .45; }
 :is(#nicks, #nicks2) .bot { font-style: italic; }
 :is(#nicks, #nicks2) div.u.sel { background: var(--dlg-sel-bg, var(--menu_sel-bg, var(--tab_active-bg, var(--accent)))); color: var(--dlg-sel-fg, var(--menu_sel-fg, var(--tab_active-fg, #111))); opacity: 1; }  /* the theme's readable menu pick, like the right-click menu's */
-@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none), (min-width: 761px) and (min-height: 501px) { #nicks.off, #nicks2.off { display: none !important; } }
 #nicks2 { grid-area: nicks2; display: none; }
 #status { grid-area: status; background: var(--status-bg, var(--panel)); color: var(--status-fg, var(--muted)); padding: 3px 14px; font-size: calc(max(12px, var(--fsize, 14px) * .8) * var(--z, 1));  /* grows with a theme's big font (VT323) */ border-top: 1px solid var(--line); }
 #status { display: flex; gap: 12px; align-items: center; }
@@ -910,13 +920,14 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   #stl, #sti, #dccbar { flex: none; overflow: visible; text-overflow: clip; }
   #side { padding-left: env(safe-area-inset-left); } #nicks { padding-right: env(safe-area-inset-right); }
   #zoom { right: max(14px, calc(env(safe-area-inset-right) + 4px)); }
-  #side { display: none; grid-area: msgs; justify-self: start; width: 70%; min-height: 0; z-index: 5; box-shadow: 0 0 40px #000; }  /* over the messages only: the status line and the input stay visible */
-  #side.open { display: block; padding-bottom: 56px; }
-  #foot { display: none; }
+  #side { grid-area: msgs; justify-self: start; width: 70%; min-height: 0; z-index: 5; box-shadow: 0 0 40px #000; padding-bottom: 56px; }  /* over the messages only: the status line and the input stay visible */
   #sidebtn { display: none; }
-  #side.open ~ #foot { display: flex; grid-area: msgs; align-self: end; justify-self: start; width: 70%; z-index: 6; }  /* the buttons at the bottom of the tab list */
-  #nicks { display: none; grid-area: msgs; justify-self: end; width: 60%; min-height: 0; z-index: 5; box-shadow: 0 0 40px #000; }  /* over the messages only: the status line and the input stay visible */
-  #nicks.open { display: block; }
+  #foot { grid-area: msgs; align-self: end; justify-self: start; width: 70%; z-index: 6; }  /* the buttons at the bottom of the tab list */
+  /* the tab list and its buttons slide in from the left. Opening, visible at once: find a tab focuses its filter right away */
+  #side, #foot { visibility: hidden; transform: translateX(-100%); transition: transform .45s cubic-bezier(.4, 0, .2, 1), visibility .45s; }
+  #side.open, #side.open ~ #foot { visibility: visible; transform: none; transition: transform .45s cubic-bezier(.4, 0, .2, 1); }
+  #nicks { visibility: hidden; transform: translateX(100%); transition: transform .45s cubic-bezier(.4, 0, .2, 1), visibility .45s; grid-area: msgs; justify-self: end; width: 60%; min-height: 0; z-index: 5; box-shadow: 0 0 40px #000; }  /* over the messages only: the status line and the input stay visible */
+  #nicks.open { visibility: visible; transform: none; }
   #topic #menu { display: inline-flex; }
   #topic button { padding: 4px 10px; }  /* a finger, not a mouse */
   #prompt { display: none; }  /* no room for it: the name is the empty line's placeholder (applyAsk), and in the status line */
@@ -2712,11 +2723,16 @@ tabq.onkeydown = e => {
     else tabq.blur(), line.focus();
   }
 };
+let foldT = 0;
+function folding() {  // the lists slide for this change only
+  $("#app").classList.add("folding");
+  clearTimeout(foldT); foldT = setTimeout(() => $("#app").classList.remove("folding"), 500);
+}
 function sideFold(off) {
   $("#app").classList.toggle("noside", off);
   sidebtn.textContent = off ? "›" : "‹"; sidebtn.title = off ? "Show the tab list" : "Hide the tab list"; sidebtn.setAttribute("aria-label", sidebtn.title);
 }
-sidebtn.onclick = () => { const off = !$("#app").classList.contains("noside"); sideFold(off); try { localStorage.setItem("side", off ? "0" : "1"); } catch (e) {} };
+sidebtn.onclick = () => { const off = !$("#app").classList.contains("noside"); folding(); sideFold(off); try { localStorage.setItem("side", off ? "0" : "1"); } catch (e) {} };
 try { sideFold(localStorage.getItem("side") === "0"); } catch (e) { sideFold(false); }
 // /set web_tree_autohide on (desktop): the mouse on the strip opens the list, leaving it closes it; not while the filter has the focus
 const deskMq = matchMedia("(min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none), (min-width: 761px) and (min-height: 501px)");
@@ -4202,6 +4218,7 @@ $("#nickbtn").onclick = () => {
     if ($("#nicks").style.display === "none") return;  // a tab without a user list (server, query): renderNicks hid it; else the "open" would wait there and pop up on the next channel
     return $("#side").classList.remove("open"), $("#nicks").classList.toggle("open");
   }
+  folding();
   const off = $("#nicks").classList.toggle("off");
   $("#nicks2").classList.toggle("off", off);
   try { localStorage.setItem("nicks", off ? "0" : "1"); } catch (e) {}
