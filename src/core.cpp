@@ -540,7 +540,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
     {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
     {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
-    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'},
+    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'},
     {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'}, {"ctcp_version", "Messages", 'b'},
     {"ctcp_time", "Messages", 'b'}, {"ctcp_ping", "Messages", 'b'},
     {"autojoin", "Channels", 'n'}, {"autojoin_sync", "Channels", 'b'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'}, {"no_implicit_names", "Channels", 'n'},
@@ -661,7 +661,7 @@ static const std::vector<std::string> WEB_FONTS = {"theme", "mono", "sans", "ser
 static const std::map<std::string, std::vector<std::string>> CHOICES = {
     {"cursor", {"blink", "block", "off"}}, {"timestamp_align", {"left", "right"}}, {"timestamp_hover", {"off", "web", "term", "both"}},
     {"web_font", WEB_FONTS}, {"tab_bar_position", {"top", "left", "right"}}, {"nicklist_side", {"right", "left"}}, {"colors", {"auto", "truecolor", "256"}},
-    {"join_filter", {"off", "smart", "all"}}, {"ip_version", {"auto", "4", "6"}},
+    {"join_filter", {"off", "smart", "all"}}, {"activity", {"all", "messages", "highlights"}}, {"ip_version", {"auto", "4", "6"}},
     {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}};
 
 // what key in [sec] takes when that is a few words: v is its value (or default), lowercased. Empty: a number or free text
@@ -1505,7 +1505,10 @@ void Core::add(Buffer* b, Line l) {
     if (!b->srv && b->type == BT::QUERY) lvl = 0;  // iSekur's own pages (*guide, *about), redrawn by a theme change too: never news
     // the "new" marker goes above the first message you missed, then counts everything after it
     if (b->unread || (b != active && b != split_buf && lvl >= 2)) b->unread++;
-    if (b != active && b != split_buf && lvl > b->activity) { b->activity = lvl; notify(Ev::BUFFER, b); }  // split: on screen too
+    int act = lvl;  // /set activity: which lines mark a tab (the "new" marker counts as before); a kick of you always does
+    if (act && act < 3 && !(ln.self && ln.kind == LK::PART))
+        if (std::string a = opt(b->srv, "activity", "all"); a == "highlights" || (a == "messages" && act < 2 && ln.kind != LK::NOTICE)) act = 0;
+    if (b != active && b != split_buf && act > b->activity) { b->activity = act; notify(Ev::BUFFER, b); }  // split: on screen too
     dirty = true;
     if (ln.said.empty()) log_line(b, ln);
     else { Line o = ln; o.text = ln.said; log_line(b, o); }

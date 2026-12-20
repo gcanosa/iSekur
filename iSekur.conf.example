@@ -56,6 +56,12 @@ show_guide = on              ; open the first steps guide (/guide) at startup
 # Copy highlights and private messages to window 1 ("what did I miss").
 hilight_window = on
 
+# Which lines mark a tab in the status bar and the tab list: all (joins, parts,
+# modes... too), messages (messages and notices) or highlights (your nick,
+# hilight_words and private messages). The lines still show; being kicked always
+# marks the tab. Per server too.
+activity = all
+
 # Ring the terminal bell for private messages, mentions of your nick and
 # invites (most terminals then flash, bounce the dock icon or play a sound).
 bell_notifications = on

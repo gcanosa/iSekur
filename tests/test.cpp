@@ -2821,6 +2821,21 @@ int main() {
         feed(":me!u@h JOIN #offc");
         assert(!core.find(ts, "#offc")->quiet && !core.find(ts, "#offc")->smart);
         for (const char* c : {"#smartc", "#allc", "#offc"}) core.close(core.find(ts, c));
+        feed(":me!u@h JOIN #act");  // /set activity: which lines mark a tab
+        Buffer* ac = core.find(ts, "#act");
+        ac->sync_until = 0;
+        auto lit = [&](const std::string& l) { ac->activity = 0; feed(l); return ac->activity; };
+        assert(lit(":bo!u@h JOIN #act") == 1);
+        core.exec(chb, "/set activity messages");
+        assert(lit(":cy!u@h JOIN #act") == 0);
+        assert(lit(":bo!u@h PRIVMSG #act :hi") == 2);
+        assert(lit(":bo!u@h NOTICE #act :psst") == 1);
+        core.exec(chb, "/set activity highlights");
+        assert(lit(":bo!u@h PRIVMSG #act :hi") == 0);
+        assert(lit(":bo!u@h PRIVMSG #act :me: hi") == 3);
+        assert(lit(":bo!u@h KICK #act me :out") == 1);
+        core.exec(chb, "/set activity all");
+        core.close(ac);
     }
     {  // 333 after the topic: who set it and when
         feed(":me!u@h JOIN #tw");
