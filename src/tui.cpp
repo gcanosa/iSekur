@@ -3825,7 +3825,7 @@ double Tui::hover_alpha(const void* l) const {
     return 0;
 }
 
-bool Tui::browsing() const { return hpos < hist.size() && to_utf8(input) == hist[hpos]; }
+bool Tui::browsing() const { return c.active && back && back <= c.active->sent.size() && to_utf8(input) == c.active->sent[c.active->sent.size() - back]; }
 
 void Tui::fds(int& tty, int& resize) { tb_get_fds(&tty, &resize); }
 
@@ -3837,11 +3837,7 @@ void Tui::sync_input() {
     auto it = drafts.find(id);
     if (it != drafts.end()) input = it->second.first, cur = it->second.second, drafts.erase(it);
     else input.clear(), cur = 0;
-    if (!hist.empty()) hists[input_id] = std::move(hist);
-    auto h = hists.find(id);
-    if (h != hists.end()) hist = std::move(h->second), hists.erase(h);
-    else hist.clear();
-    hpos = hist.size(), input_id = id;
+    back = 0, input_id = id;
 }
 
 void Tui::on_readable() {
@@ -4094,12 +4090,12 @@ void Tui::key(int mod, int k, uint32_t ch) {
     case TB_KEY_END: case TB_KEY_CTRL_E: cur = input.size(); break;
     case TB_KEY_CTRL_K: input.erase(cur); break;
     case TB_KEY_ARROW_UP:
-        if (hpos > 0) input = from_utf8(hist[--hpos]), cur = input.size();
+        if (c.active && back < c.active->sent.size()) input = from_utf8(c.active->sent[c.active->sent.size() - ++back]), cur = input.size();
         break;
     case TB_KEY_ARROW_DOWN:
-        if (hpos < hist.size()) {
-            ++hpos;
-            input = hpos == hist.size() ? U"" : from_utf8(hist[hpos]);
+        if (c.active && back && back <= c.active->sent.size()) {
+            --back;
+            input = back ? from_utf8(c.active->sent[c.active->sent.size() - back]) : U"";
             cur = input.size();
         }
         break;
@@ -4635,12 +4631,8 @@ void Tui::submit() {
         paste = line;
         return;
     }
-    // a password: not kept for Up (perform's lines often have one)
-    bool secret = input_secret(c.active->name, line) != std::string::npos || line.rfind("/perform ", 0) == 0 ||
-                  (line.rfind("/set ", 0) == 0 && line.find(".perform ") != std::string::npos);
-    if (!secret && (hist.empty() || hist.back() != line)) hist.push_back(line);
-    if (hist.size() > 500) hist.erase(hist.begin());
-    hpos = hist.size();
+    c.keep_sent(c.active, line);
+    back = 0;
     c.active->scroll = 0;
     if (line == "/exit" || line.rfind("/exit ", 0) == 0) { ask_exit(line.substr(5)); return; }
     if (line == "/restart" || line.rfind("/restart ", 0) == 0) { ask_exit(line.substr(8), true); return; }

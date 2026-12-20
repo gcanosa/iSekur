@@ -83,6 +83,7 @@ private:
     std::string buf_json(Buffer* b, bool full = false);  // full: with the nick list even if the browsers have it
     std::map<int, std::string> sent_nicks;  // buffer id -> the nick list JSON the browsers last got
     std::string order_json();
+    Client* typist = nullptr;  // the browser whose typed line is being kept: it has it already
     std::string lines_json(Buffer* b);  // the last BACKLOG, for a new tab or browser
     std::string lines_json(Buffer* b, const char* t, size_t from, size_t to);
     void flush_buf(Buffer* b);

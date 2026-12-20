@@ -2296,6 +2296,17 @@ static bool lock_guarded(const std::string& sec, const std::string& key) {
            sec == "web" || sec == "bnc";
 }
 
+void Core::keep_sent(Buffer* b, const std::string& line) {
+    if (line.empty() || (!b->sent.empty() && b->sent.back() == line)) return;
+    for (auto& l : split(line, '\n'))  // a paste: any of its lines. perform's often have a password
+        if (input_secret(b->name, l) != std::string::npos || l.rfind("/perform ", 0) == 0 ||
+            (l.rfind("/set ", 0) == 0 && l.find(".perform ") != std::string::npos)) return;
+    b->sent.push_back(line);
+    if (b->sent.size() > 500) b->sent.erase(b->sent.begin());
+    Line said{0, LK::INFO, "", line};
+    notify(Ev::SENT, b, &said);
+}
+
 void Core::user_exec(Buffer* b, const std::string& line) {
     auto wrote = [&] { unsigned long n = 0; for (auto& s : servers) n += s->wrote; return n; };
     unsigned long was = wrote();

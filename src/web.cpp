@@ -886,7 +886,8 @@ void Web::ws_frames(Client& cl) {
         Buffer* b = by_id(c, atoi(m["buf"].c_str()));
         if (!b) continue;
         if (m["t"].rfind("bio_", 0) == 0) { bio(cl, m, b); continue; }
-        if (m["t"] == "input") c.from_web = true, c.user_exec(b, m["text"]), c.from_web = false;
+        if (m["t"] == "sent") typist = &cl, c.keep_sent(b, m["text"]), typist = nullptr;  // typed on the input line, for every Up
+        else if (m["t"] == "input") c.from_web = true, c.user_exec(b, m["text"]), c.from_web = false;
         else if (m["t"] == "lock") c.lock_now(b);  // Alt+S in the webchat
         else if (m["t"] == "bans") {  // the ban list window: the list (mode b, e, I or q), or an add or a lift in it
             char mode = m["mode"].empty() ? 'b' : m["mode"][0];
@@ -1236,6 +1237,14 @@ void Web::snapshot(Client& cl) {
     };
     if (c.active) lines(c.active);
     for (auto& b : c.bufs) if (b.get() != c.active) lines(b.get());
+    std::string hist;  // each tab's last typed lines, for Up: the whole set, so none is left from before a restart
+    for (auto& b : c.bufs) {
+        std::string ls;
+        for (size_t n = b->sent.size(), i = n > 50 ? n - 50 : 0; i < n; i++)
+            if (b->sent[i].size() <= 4096) ls += (ls.empty() ? "" : ",") + json_str(b->sent[i]);  // a huge paste stays behind
+        if (!ls.empty()) hist += (hist.empty() ? "" : ",") + ("\"" + std::to_string(b->id) + "\":[" + ls + "]");
+    }
+    send("{\"t\":\"hist\",\"tabs\":{" + hist + "}}");
     send(update_json());  // the page takes it as the end of all this
     if (c.pwin.open) send(pwin_json());
     if (!c.choices.empty()) send(choice_json());
@@ -1536,6 +1545,12 @@ void Web::on_event(Ev e, Buffer* b, const Line* l) {
         for (auto& x : c.bufs)
             if (x.get() != b) o += (first ? "" : ",") + std::to_string(x->id), first = false;
         broadcast(last_order = o + "]}");
+        break;
+    }
+    case Ev::SENT: {  // to the other browsers: the one it was typed in has it
+        std::string j = ws_frame("{\"t\":\"sent\",\"buf\":" + std::to_string(b->id) + ",\"x\":" + json_str(l->text) + "}");
+        for (auto& cl : clients)
+            if (cl->ws && !cl->conn.closing && cl.get() != typist && l->text.size() <= 4096) cl->conn.out += j;
         break;
     }
     case Ev::TINT: broadcast(theme_json()), broadcast(stat_json()); break;  // the theme and the status bar's items again in the tint's colors; the page keeps its lines

@@ -190,6 +190,18 @@ struct TuiTest {
             assert(emoji_match(":zzzqqq").empty() && emoji_match(":smi").size() > 1 && emoji_match(":smile:").size() == 1 && emoji_match(":sm:x").empty());
             assert(emoji_match(":germany:").size() == 1 && emoji_match(":germany:")[0].second == "🇩🇪" && emoji_match(":flag_de:")[0].second == "🇩🇪");  // gemoji only has ":de:"
         }
+        {  // Up/Down: the tab's sent lines (Buffer::sent), a browser's among them
+            Buffer* was = tui.c.active;
+            tui.c.active = b;
+            b->sent = {"first", "second"}, tui.input.clear(), tui.cur = 0, tui.back = 0, tui.sugg_sel = -1;
+            tui.key(0, TB_KEY_ARROW_UP, 0);
+            assert(tui.input == U"second");
+            tui.key(0, TB_KEY_ARROW_UP, 0), tui.key(0, TB_KEY_ARROW_UP, 0);
+            assert(tui.input == U"first");
+            tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ARROW_DOWN, 0);
+            assert(tui.input.empty() && !tui.back);
+            b->sent.clear(), tui.c.active = was;
+        }
         tui.input.clear(), tui.cur = 0;
     }
 };
@@ -4367,6 +4379,21 @@ int main() {
             assert(got.find("\"items\":[\"one\",\"two\"],\"sel\":2,\"input\":\"Message (optional)\",\"value\":\"hi\"") != std::string::npos);
             got = more(client_frame("{\"t\":\"choice\",\"buf\":" + std::to_string(chb->id) + ",\"i\":2,\"text\":\"hello\"}"));
             assert(core.choices.empty() && got.find("{\"t\":\"choice\",\"open\":false}") != std::string::npos);
+        }
+        {  // the typed lines, for Up: kept per tab for the terminal and every browser, none with a password
+            auto typed = [&](const std::string& t) { return more(client_frame("{\"t\":\"sent\",\"buf\":" + std::to_string(chb->id) + ",\"text\":\"" + t + "\"}")); };
+            chb->sent.clear();
+            assert(typed("from the phone").find("\"t\":\"sent\"") == std::string::npos);  // not back to the browser that typed it
+            typed("from the phone"), typed("/msg NickServ identify pw"), typed("/perform add /msg x y"), typed("hi\\n/oper me pw");
+            assert(chb->sent == std::vector<std::string>{"from the phone"});
+            core.keep_sent(chb, "from the desk");
+            assert(more("").find("{\"t\":\"sent\",\"buf\":" + std::to_string(chb->id) + ",\"x\":\"from the desk\"}") != std::string::npos);
+            auto [fd, again] = talk("GET /ws HTTP/1.1\r\nHost: x\r\nCookie: " + cookie + "\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", 1 << 30);
+            close(fd);  // a page opened later has them
+            assert(again.find("\"t\":\"hist\"") != std::string::npos && again.find("\"" + std::to_string(chb->id) + "\":[\"from the phone\",\"from the desk\"]") != std::string::npos);
+            for (int i = 0; i < 600; i++) core.keep_sent(chb, std::to_string(i));
+            assert(chb->sent.size() == 500 && chb->sent.back() == "599");
+            more("");
         }
         core.notify(Ev::BUFFER, chb);  // the first update after a browser comes in has it once more,
         assert(buf_msg(more("")).find("\"nicks\":[") != std::string::npos);

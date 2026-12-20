@@ -235,6 +235,7 @@ struct Buffer {
     std::string name;
     Server* srv;
     std::deque<Line> lines;
+    std::vector<std::string> sent;           // the lines typed here, in the terminal or a browser, for Up: memory only (Core::keep_sent)
     long long added = 0;                     // lines ever put in: lines[i] is line number added - lines.size() + i (the webchat asks for older ones by it)
     std::string topic, modes;
     std::map<std::string, NickEntry> nicks;  // key: irc_lower(nick)
@@ -510,7 +511,7 @@ struct UpdateCheck {
     std::string ver;
     std::atomic<bool> done{false};
 };
-enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES };  // TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null)
+enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT };  // TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
 
 struct Core {
     Ini cfg, unsaved;  // unsaved: /set changes not yet written by /save
@@ -885,6 +886,7 @@ struct Core {
     void notify(Ev e, Buffer* b, const Line* l = nullptr);
 
     void exec(Buffer* b, const std::string& input);  // "/cmd" or text
+    void keep_sent(Buffer* b, const std::string& line);  // a line typed in b into b->sent, unless it has a password
     void user_exec(Buffer* b, const std::string& line);  // exec() of what you did: counts in `sent` if it sent something
     void say(Buffer* b, const std::string& text, bool action = false);
     void help(Buffer* b, const std::string& topic);  // help.cpp

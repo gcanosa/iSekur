@@ -35,9 +35,7 @@ private:
     std::string paste;  // a multi-line paste waiting for y/n
     std::string confirm;  // "question\n/command" from a menu, waiting for y/n
     std::string confirm_title;  // the menu item that asked
-    std::vector<std::string> hist;  // the active tab's sent lines (Up/Down)
-    std::map<int, std::vector<std::string>> hists;  // every other tab's, by id
-    size_t hpos = 0;
+    size_t back = 0;  // Up/Down: how far back in the tab's sent lines (Buffer::sent), 0: at what you type
     bool browsing() const;  // the line is the history entry Up/Down brought back, unedited
     std::map<std::string, std::string> keymap;
     void apply_cfg();  // mouse, colors, keys
