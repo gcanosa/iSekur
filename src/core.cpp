@@ -538,7 +538,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"keep_nick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
     {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
-    {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
+    {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"input_prompt", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
     {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
     {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'},
     {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'}, {"ctcp_version", "Messages", 'b'},
@@ -2647,7 +2647,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         }
         if (sec == "keys" || (sec == "general" && (key == "timestamp_hover" || key == "mouse" || key == "cursor"))) cfg_changed = true;  // the terminal applies them (tui apply_cfg)
         if (sec == "general" && key == "scrollback") max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
-        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_font", 0) == 0 || key.rfind("web_tree", 0) == 0 || key == "web_unread_badge")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
+        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_font", 0) == 0 || key.rfind("web_tree", 0) == 0 || key == "web_unread_badge" || key == "input_prompt")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
         if (sec == "general" && (key == "own_nick_color" || key == "theme")) plugins_reshow();  // what nickcolors painted follows the new colors
         if (key == "log" || key == "log_dir")  // off, or another folder: the next line opens the one there
             for (auto& t : bufs)

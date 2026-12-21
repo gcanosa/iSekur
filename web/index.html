@@ -829,6 +829,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 #sugg.chips div.on { border-color: var(--accent); }
 #sugg.chips .n .t { margin-left: 6px; border: none; padding: 0; }
 #prompt { color: var(--input_prompt-fg, var(--accent)); align-self: center; white-space: nowrap; }
+#prompt:empty { display: none; }  /* /set input_prompt off: no gap in its place */
 #line { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--input-fg, var(--fg)); }
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em) !important; } }
 #line:focus { outline: none; border-color: var(--accent); }
@@ -4284,7 +4285,7 @@ function applyAsk() {
   if (line.autocomplete !== ac) line.autocomplete = ac;
   if (line.placeholder !== ph) line.placeholder = ph;
   const own = theme && theme.fm && theme.fm.prompt;  // a password being asked for keeps its [label]
-  $("#prompt").textContent = !b ? "" : a ? "[" + a.label + "]" : own === undefined ? "[" + label(b) + "]" : barFormat(own, barVars(b)).map(r => r[0]).join("");
+  $("#prompt").textContent = !b ? "" : a ? "[" + a.label + "]" : theme && theme.ip === 0 ? "" : own === undefined ? "[" + label(b) + "]" : barFormat(own, barVars(b)).map(r => r[0]).join("");
   renderSugg();
   syncAsk();
 }

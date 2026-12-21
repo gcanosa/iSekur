@@ -4511,6 +4511,14 @@ int main() {
         assert(buf_msg(upd).find("\"nicks\"") == std::string::npos);
         feed(":newbie!u@h JOIN #c");  // it changed: in again
         assert(buf_msg(more("")).find("newbie") != std::string::npos);
+        {  // /set input_prompt: the open page hears it at once
+            more("");
+            core.exec(core.bufs[0].get(), "/set input_prompt off");
+            assert(more("").find(",\"ip\":0,") != std::string::npos);
+            core.exec(core.bufs[0].get(), "/set input_prompt on");
+            assert(more("").find(",\"ip\":1,") != std::string::npos);
+            core.cfg["general"].erase("input_prompt"), core.unsaved["general"].erase("input_prompt"), core.set_was.clear();
+        }
         for (int i = 0; i < 700; i++) core.add(chb, Line{time(nullptr), LK::INFO, "", "fill " + std::to_string(i)});
         long long base = chb->added - (long long)chb->lines.size(), have = base + (long long)chb->lines.size() - 500;
         std::string old = more(client_frame("{\"t\":\"more\",\"buf\":" + std::to_string(chb->id) + ",\"before\":" + std::to_string(have) + "}"));

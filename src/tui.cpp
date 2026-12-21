@@ -1509,6 +1509,7 @@ void Tui::draw() {
         for (auto& run : bar_format(f->second, bar_vars(b, c.index_of(b) + 1))) prompt += run.first;
         if (!prompt.empty()) prompt += ' ';
     }
+    if (!c.opt_on(nullptr, "input_prompt", true)) prompt.clear();
     int px = zen ? text(chat_x, y, W, buf_label(b) + " \u203a ", sty(T, "input_prompt", "input"), false)  // the focus view: "#chan › " under the column
                  : text(0, y, W, prompt, sty(T, "input_prompt", "input"), false);
     int avail = std::max(1, (zen ? chat_end : W) - px - 1);

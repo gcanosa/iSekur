@@ -36,6 +36,7 @@ status_info = up
 cpu_levels = 50 75 90
 mem_levels = 70 85 95
 
+input_prompt = on            ; what stands left of the input line, terminal and webchat: the tab's name, or the theme's own (weechat: your nick); off: nothing
 mouse     = on               ; click tabs/nicks, wheel scrolls, drag copies; F3 toggles
 cursor    = blink            ; the text cursor, drawn by iSekur so it shows over SSH too: blink | block (steady) | off (invisible)
 
