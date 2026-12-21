@@ -6873,6 +6873,7 @@ end)
         const std::string good = "# a theme\n[colors]\ndefault = #d8e6f2 #0d1b2a ; text\nerror = red bold\n[nicks]\npalette = #4cc9f0 214\n[layout]\nwindow = mac\nframe_radius = 5\nframe_gap = 0\nframe_shadow = on\ntabbar = off\ntopicbar = off\ntab_bar_position = left\nfont_size = 18\ncrt = on\n";
         assert(theme_check(good).empty() && theme_check("[colors]\r\ndefault = default\r\n").empty());
         assert(theme_check("[colors]\ndefault = default\n[formats]\nstatus = [$time]\nprompt =\n").empty());
+        assert(theme_check("[colors]\ndefault = default\nhilight_bar = #b08c4f\njoin_text = grey\npart_text = grey\nself_text = grey\n[layout]\nnicklist_groups = on\n").empty());
         assert(fmt_time(0, "off").empty());
         {  // [formats] status and prompt: {...} goes with its empty $word; a $word unknown and a lone brace stay
             auto run = [](const std::string& in) {
@@ -6889,7 +6890,7 @@ end)
                                 "[colors]\ndefault = red\n[cheese]\n", "default = red\n[colors]\ndefault = red\n", "[colors\ndefault = red\n", "[colors]\ndefault = red\njunk\n",
                                 "[colors]\ndefault = red\n[nicks]\npalette = 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17\n", "[colors]\ndefault = red\n[nicks]\npalette = nope\n",
                                 "[colors]\ndefault = red\n[layout]\nwindow = osx\n", "[colors]\ndefault = red\n[layout]\nnick_width = wide\n",
-                                "[colors]\ndefault = red\n[layout]\nbanner = on\n", "[colors]\ndefault = red\n[layout]\nframe_radius = 25\n", "[colors]\ndefault = red\n[layout]\nframe_gap = -1\n", "[colors]\ndefault = red\n[layout]\nframe_shadow = yes\n", "[colors]\ndefault = red\n[layout]\nfont_size = 7\n", "[colors]\ndefault = red\n[layout]\ncrt = maybe\n", "[colors]\ndefault = red\n[layout]\ntabbar = no\n", "[colors]\ndefault = red\n[layout]\ntab_bar_position = middle\n", "\xef\xbb\xbf# bom\n[colors]\ndefault = red\n", "# \xff\n[colors]\ndefault = red\n"}) {
+                                "[colors]\ndefault = red\n[layout]\nbanner = on\n", "[colors]\ndefault = red\n[layout]\nframe_radius = 25\n", "[colors]\ndefault = red\n[layout]\nframe_gap = -1\n", "[colors]\ndefault = red\n[layout]\nframe_shadow = yes\n", "[colors]\ndefault = red\n[layout]\nfont_size = 7\n", "[colors]\ndefault = red\n[layout]\ncrt = maybe\n", "[colors]\ndefault = red\n[layout]\ntabbar = no\n", "[colors]\ndefault = red\n[layout]\nnicklist_groups = yes\n", "[colors]\ndefault = red\n[layout]\ntab_bar_position = middle\n", "\xef\xbb\xbf# bom\n[colors]\ndefault = red\n", "# \xff\n[colors]\ndefault = red\n"}) {
             if (theme_check(bad).empty()) fprintf(stderr, "accepted: %s\n", bad);
             assert(!theme_check(bad).empty());
         }

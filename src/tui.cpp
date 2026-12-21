@@ -544,6 +544,10 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     bool ts_right = ini_get(c.cfg, "general", "timestamp_align") == "right";
     Row pre, tsr;
     bool table = b->name == "*channels" || (b->name == "*guide" && !b->srv);  // the /list table and the guide: no time, no "--" column, the whole width
+    bool gutter = !table && T.el.count("hilight_bar");  // [colors] hilight_bar: a column at the left edge, a bar in it on every row of a highlighted line
+    Cell bar{' ', T.get("default"), 1};
+    if (gutter && l.hilight) bar.cp = 0x258E, bar.st.fg = T.get("hilight_bar").fg;
+    if (gutter) pre.push_back(bar);
     if (std::string t = table ? "" : fmt_time(l.ts, tsfmt); !t.empty())  // empty: timestamp = off
         cells(ts_right ? tsr : pre, t + (ts_right ? "" : " "), T.get("timestamp"), false);
 
@@ -561,6 +565,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         if (auto br = T.lay("nick_brackets", ""); br.size() == 2) marker = br[0] + marker + br[1];  // mirc: <nick>
         ms = l.self ? T.get("msg_self") : nick_style(T, l.nick);
         if (l.self) ms.fg = c.self_nick(T);  // own_nick_color: a color none of the others has
+        if (l.self) body = sty(T, "self_text", "default");
         if (!l.self && l.color >= 0) ms.fg = l.color;  // Twitch: the color they picked
         if (l.hilight) ms = T.get("hilight"), body = sty(T, "hilight_text", "default");
         break;
@@ -571,9 +576,9 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         if (l.hilight) ms = T.get("hilight");
         break;
     case LK::NOTICE: marker = "-" + l.nick + "-", ms = T.get("notice"); break;
-    case LK::JOIN: marker = "-->", ms = body = T.get("join"); break;
-    case LK::PART: marker = "<--", ms = body = T.get("part"); break;
-    case LK::QUIT: marker = "<--", ms = body = sty(T, "quit", "part"); break;
+    case LK::JOIN: marker = "-->", ms = T.get("join"), body = sty(T, "join_text", "join"); break;
+    case LK::PART: marker = "<--", ms = T.get("part"), body = sty(T, "part_text", "part"); break;  // part_text: quits too
+    case LK::QUIT: marker = "<--", ms = sty(T, "quit", "part"), body = T.el.count("part_text") ? T.get("part_text") : ms; break;
     case LK::ERROR: marker = "!!", ms = body = T.get("error"); break;
     case LK::NICK: case LK::MODE: case LK::TOPIC: case LK::HOST: marker = "--", ms = body = sty(T, "event", "info"); break;  // mirc: green, like joins
     default: marker = "--", ms = body = T.get("info"); break;
@@ -664,6 +669,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         if (info) info->bw.push_back(width(cur) - indent);
         rows.push_back(cur);
         cur.assign((size_t)indent, Cell{' ', T.get("default"), 1});
+        if (gutter) cur[0] = bar;
         i = j + edge;
     }
     if (rows.empty()) rows.push_back(cur);
@@ -671,7 +677,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         if (info->bw.empty()) info->bw.push_back(0);
         info->indent = indent, info->marker = table ? "" : marker;
         if (!table) {
-            info->ts = fmt_time(l.ts, tsfmt), info->ts_right = ts_right, info->tsx = ts_right ? width_ - width(tsr) : 0;
+            info->ts = fmt_time(l.ts, tsfmt), info->ts_right = ts_right, info->tsx = ts_right ? width_ - width(tsr) : gutter;
             Row t;
             cells(t, info->ts, T.get("timestamp"), false), info->tsw = width(t);
         }
@@ -713,6 +719,18 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
 }
 
 // ---- drawing ---------------------------------------------------------------
+static std::string rank_name(const std::string& prefix) {  // [layout] nicklist_groups; the webchat's GROUPS is a copy
+    switch (prefix.empty() ? 0 : prefix[0]) {
+    case 0: return "Users";
+    case '~': return "Owners";
+    case '&': return "Admins";
+    case '@': return "Operators";
+    case '%': return "Half-operators";
+    case '+': return "Voiced";
+    default: return prefix.substr(0, 1);
+    }
+}
+
 // a channel's nicklist: the separator at column sx, the list right of it up to xend. Only the
 // focused pane's scrolls (nl_scroll); a double click on a nick opens a query
 void Tui::draw_nicks(Buffer* b, int sx, int x0, int xend, int top, int ch, bool focus) {
@@ -728,7 +746,10 @@ void Tui::draw_nicks(Buffer* b, int sx, int x0, int xend, int top, int ch, bool 
     std::stable_sort(v.begin(), v.end(), [&](const NickEntry* x, const NickEntry* y) {
         return s->prefix_rank(x->prefix) < s->prefix_rank(y->prefix);
     });
-    int sc = 0;
+    int n = (int)v.size(), sc = 0;
+    if (T.lay("nicklist_groups", "off") == "on")  // a heading over each rank: a null, its name taken from the nick under it
+        for (size_t i = 0; i < v.size(); i++)
+            if (!i || v[i]->prefix.substr(0, 1) != v[i - 1]->prefix.substr(0, 1)) v.insert(v.begin() + (long)i++, nullptr);
     if (focus) {
         if (nl_buf != b) nl_buf = b, nl_scroll = 0, nick_sel.clear();  // the selection is this list's
         sc = nl_scroll = std::max(0, std::min(nl_scroll, (int)v.size() - (ch - 1)));
@@ -736,9 +757,14 @@ void Tui::draw_nicks(Buffer* b, int sx, int x0, int xend, int top, int ch, bool 
     v.erase(v.begin(), v.begin() + sc);
     Style hs = sty(T, "nicklist_title", "nicklist");
     fill(top, x0, xend, hs);
-    text(x0 + 1, top, xend, std::to_string(v.size() + (size_t)sc) + (v.size() + (size_t)sc == 1 ? " user" : " users") + (sc ? " ↑" : ""), hs, false);
+    text(x0 + 1, top, xend, std::to_string(n) + (n == 1 ? " user" : " users") + (sc ? " ↑" : ""), hs, false);
     for (size_t i = 0; i < v.size() && (int)i < ch - 1; i++) {
         const NickEntry* e = v[i];
+        if (!e) {
+            fill(top + 1 + (int)i, x0, xend, hs);
+            if (i + 1 < v.size()) text(x0 + 1, top + 1 + (int)i, xend, rank_name(v[i + 1]->prefix), hs, false);
+            continue;
+        }
         if (focus) hits.push_back({top + 1 + (int)i, x0, xend, -1, e->nick});
         Style ns = e->prefix.empty() ? T.get("nicklist")
                  : e->prefix[0] == '+' ? sty(T, "nicklist_voice", "nicklist")
