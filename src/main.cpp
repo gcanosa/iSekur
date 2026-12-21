@@ -559,7 +559,7 @@ int main(int argc, char** argv) {
         size_t radio0 = fds.size();
         c.radio_fds(fds);
 
-        Buffer* about = c.tty && c.active && !c.active->srv && c.active->name == "*about" && c.active->lines.size() >= 6 ? c.active : nullptr;
+        Buffer* about = c.about_tab();
         bool typing = c.tty && now_ms() < c.typing_until;  // a line is typing itself out: redraw ~30 times a second
         int wait = c.drain();
         if (anim0 || typing || (c.tty && c.lock_anim)) wait = std::min(wait, 33);
@@ -700,6 +700,7 @@ int main(int argc, char** argv) {
             if (done) anim0 = 0;
             c.dirty = true;
         }
+        about = c.about_tab();  // again: what ran since may have closed it (/close, Ctrl+W, the webchat) or emptied it (/clear)
         if (about && !c.about_typed.empty()) {  // type the lines out in turn, ~30 a second, a ▌ cursor ahead
             long long t = now_ms() - c.about_t0 - 400;  // after the first sweep has started
             bool all = true;

@@ -7070,6 +7070,22 @@ end)
         std::filesystem::remove_all(d);
     }
 
+    {  // the /about animation writes into its tab: none once the tab is closed or cleared (a use after free, 0.6.2)
+        Core ac;
+        ac.tty = true;
+        Buffer* m = ac.open(nullptr, BT::STATUS, "cmd");
+        ac.select(m);
+        assert(!ac.about_tab());
+        ac.exec(m, "/about");
+        assert(ac.about_tab() && ac.about_tab() == ac.active);
+        ac.exec(ac.active, "/clear");
+        assert(!ac.about_tab());
+        ac.exec(m, "/about");
+        assert(ac.about_tab());
+        ac.exec(ac.active, "/close");
+        assert(!ac.about_tab() && ac.active == m);
+    }
+
     at_line = __LINE__;  // a hang from here on is in the exit
     puts("all tests passed");
 }

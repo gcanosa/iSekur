@@ -914,6 +914,7 @@ struct Core {
     std::vector<std::pair<std::string, std::string>> nick_menu(Buffer* b, const std::string& nick) const;  // label, command
     std::vector<std::pair<std::string, std::string>> tab_menu(Buffer* b) const;  // a channel tab's
     void about(Buffer* from);
+    Buffer* about_tab() const;  // the *about tab while the terminal shows it whole, for its animation: ask again after anything that can close a tab
     std::string update_ver;  // a newer release than this one, once check_updates found it (UPDATE: it changed)
     std::shared_ptr<UpdateCheck> upd;  // while a check runs
     time_t upd_at = 0;  // the next check

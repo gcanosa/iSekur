@@ -320,6 +320,10 @@ void Core::about(Buffer* from) {
     select(b);
 }
 
+Buffer* Core::about_tab() const {
+    return tty && active && !active->srv && active->name == "*about" && active->lines.size() >= 6 ? active : nullptr;
+}
+
 // the template as a first config: its example servers commented out (nick and the logins are empty there already)
 std::string fresh_config() {
     std::istringstream in(conf_template);
