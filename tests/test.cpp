@@ -113,6 +113,13 @@ struct TuiTest {
             assert(run("/keys default color_palette") && bound("M-p", nullptr));
             assert(ok);
         }
+        {  // Up through the lines sent before, Down past the newest: what was being typed is there again
+            auto was = std::exchange(core.active->sent, {"one", "two"});
+            tui.input = U"half typed", tui.cur = 4;
+            tui.key(0, TB_KEY_ARROW_UP, 0), tui.key(0, TB_KEY_ARROW_UP, 0), assert(tui.input == U"one");
+            tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ARROW_DOWN, 0), assert(tui.input == U"half typed");
+            core.active->sent = was, tui.input.clear(), tui.cur = 0;
+        }
         core.locked = true;  // detaching works on the lock screen too, and the second key isn't typed
         ctrl_b(), tui.key(0, 0, 'd');
         assert(core.detach_req);
@@ -233,6 +240,11 @@ int main() {
     assert(release_tag("HTTP/1.1 302 Found\r\nlocation: https://github.com/x/releases/tag/v1.10.2\r\nServer: gh\r\n\r\n") == "1.10.2");
     assert(release_tag("HTTP/1.1 302 Found\r\nLocation: https://github.com/x/releases\r\n\r\n").empty());
     assert(release_tag("").empty());
+    assert(lock_key("1.2.3.4") == "1.2.3.4" && lock_key("::ffff:1.2.3.4") == "1.2.3.4" && lock_key("junk") == "junk");
+    assert(lock_key("2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64" && lock_key("2001:db8:1:3::1") == "2001:db8:1:3::/64" && lock_key("fe80::1%en0") == "fe80::/64");
+    assert(redirect_url("https://a.b/x/y?q=1", "https://c.d/z") == "https://c.d/z" && redirect_url("https://a.b/x", "//c.d/z") == "https://c.d/z");
+    assert(redirect_url("https://a.b/x/y?q=/1", "z") == "https://a.b/x/z" && redirect_url("https://a.b", "z") == "https://a.b/z" && redirect_url("https://a.b?q=/", "/z") == "https://a.b/z");
+    assert(redirect_url("https://a.b/x", "/login?next=https://a.b/x") == "https://a.b/login?next=https://a.b/x");  // a path, not a URL
     assert(version_newer("0.10", "0.9") && version_newer("0.6", "0.5") && version_newer("1.0", "0.9.9") && version_newer("0.5.1", "0.5"));
     assert(!version_newer("0.5", "0.5") && !version_newer("0.4", "0.5") && !version_newer("", "0.5"));
 
@@ -2405,6 +2417,13 @@ int main() {
     ts->sasl_ok = true;
     feed(":srv 001 me :Welcome");
     assert(sent().find("NickServ") == std::string::npos);
+    {  // CHANMODES with an empty group: the ones after it keep their place, so +i takes no argument and bob gets the +o
+        std::string was = std::exchange(ts->chanmodes, "b,,l,imn");
+        chb->nicks["cmbob"] = NickEntry{};
+        feed(":x!u@h MODE #c +io cmbob");
+        assert(chb->nicks["cmbob"].prefix == "@");
+        feed(":x!u@h MODE #c -i"), chb->nicks.erase("cmbob"), ts->chanmodes = was;
+    }
     {  // on connect: umodes, then perform (in order, $nick), then autojoin; +x with a login waits for 396
         assert((perform_lines(" /msg a b && msg c d &&") == std::vector<std::string>{"/msg a b", "/msg c d"}) && perform_join({"/a", "/b"}) == "/a && /b");
         assert(perform_show("/msg x@channels.undernet.org login me pw && /msg Bot ident pw2 me && /join #a") ==
@@ -2433,6 +2452,8 @@ int main() {
         feed(":srv 001 me :Welcome"), sent();  // no 396: joined 10s on
         core.tick(time(nullptr) + 11);
         assert(!ts->join_hold && sent().find("JOIN #K,#c,") != std::string::npos);
+        feed(":srv 001 $nick :Welcome");  // filled in once: a server that calls us "$nick" held this for ever
+        assert(sent().find(":login $nick pw\r\n") != std::string::npos);
         ts->cfg.join_wait = false;
         feed(":srv 001 me :Welcome");
         assert(!ts->join_hold && sent().find("JOIN #K,#c,") != std::string::npos);
@@ -3746,6 +3767,21 @@ int main() {
         assert(fread(fb, 1, sizeof fb, f) == 11 && std::string(fb) == "hello world");
         fclose(f), close(peer), close(lfd);
         assert(access("build/dcctest/.r.txt.part", F_OK) != 0);  // whole: the mark is gone
+        {   // no answer to the resume, and it can't start again (the folder went): it fails once, not every second
+            Dcc* keep = d;
+            f = fopen("build/dcctest/w.txt", "wb"), fputs("hello", f), fclose(f), fclose(fopen("build/dcctest/.w.txt.part", "wb"));
+            feed(":bob!u@h PRIVMSG me :\x01" "DCC SEND w.txt 2130706433 9 11\x01");
+            core.exec(chb, "/dcc get");
+            d = core.dccs.back().get();
+            assert(d->st == Dcc::RESUME);
+            std::string dir = std::exchange(core.cfg["general"]["dcc_dir"], "/dev/null/x");
+            d->at -= 31, core.dcc_tick(time(nullptr) + 1);
+            assert(d->st == Dcc::FAILED);
+            core.cfg["general"]["dcc_dir"] = dir;
+            core.exec(chb, "/dcc close " + std::to_string(d->id));
+            unlink("build/dcctest/w.txt"), unlink("build/dcctest/.w.txt.part"), sent(), d = keep;
+            ts->tokens += 1;  // the RESUME's: the flood limit is on here, and the sends below need theirs
+        }
         {   // a file that merely has the name isn't a broken download: left alone, the new one takes another name
             Dcc* keep = d;
             f = fopen("build/dcctest/u.txt", "wb"), fputs("abc", f), fclose(f);
@@ -4394,15 +4430,18 @@ int main() {
             for (auto& t : {tok, tok2, tok3}) unlink((core.share_dir() + "/" + t).c_str());
         }
         {  // a new X-Forwarded-For each try (an ssh tunnel passes the browser's as is): the 127.0.0.1 peer still locks, after 20
-            auto bad = [&](int i) {
+            auto bad = [&](int i, const std::string& net = "10.0.0.") {
                 std::string body = "{\"user\":\"u\",\"pass\":\"no\"}";
-                auto [fd, r] = talk("POST /login HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 10.0.0." + std::to_string(i) +
+                auto [fd, r] = talk("POST /login HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: " + net + std::to_string(i) +
                                         "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body, 1);
                 close(fd);
                 return r;
             };
             for (int i = 1; i <= 20; i++) assert(bad(i).rfind("HTTP/1.1 401", 0) == 0);
             assert(bad(21).rfind("HTTP/1.1 429", 0) == 0);
+            web.fails.clear();
+            for (int i = 1; i <= 5; i++) assert(bad(i, "2001:db8:1:2::").rfind("HTTP/1.1 401", 0) == 0);  // a new IPv6 address of the same /64 each try
+            assert(bad(6, "2001:db8:1:2::").rfind("HTTP/1.1 429", 0) == 0 && bad(1, "2001:db8:1:3::").rfind("HTTP/1.1 401", 0) == 0);
             web.fails.clear();
         }
         {  // a Cookie header with a segment of only spaces answered with a crash (substr at npos): it's just no session

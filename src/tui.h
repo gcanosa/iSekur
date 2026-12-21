@@ -36,6 +36,7 @@ private:
     std::string confirm;  // "question\n/command" from a menu, waiting for y/n
     std::string confirm_title;  // the menu item that asked
     size_t back = 0;  // Up/Down: how far back in the tab's sent lines (Buffer::sent), 0: at what you type
+    std::u32string unsent;  // what was on the line when Up left it: Down brings it back
     bool browsing() const;  // the line is the history entry Up/Down brought back, unedited
     std::map<std::string, std::string> keymap;
     void apply_cfg();  // mouse, colors, keys

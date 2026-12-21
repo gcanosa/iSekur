@@ -1,6 +1,7 @@
 #include "net.h"
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <netdb.h>
@@ -491,6 +492,18 @@ static std::string header(const std::string& hdrs, const char* name) {  // name 
     return "";
 }
 
+// where a Location: header points, from the page at url
+std::string redirect_url(const std::string& url, const std::string& loc) {
+    // a scheme comes before any / ? #: "/login?next=https://x" is a path of this host
+    if (size_t sep = loc.find("://"); sep != std::string::npos && loc.find_first_of("/?#") == sep + 1) return loc;
+    if (loc.rfind("//", 0) == 0) return url.substr(0, url.find(':') + 1) + loc;
+    size_t root = url.find_first_of("/?#", url.find("://") + 3);
+    std::string base = url.substr(0, root);
+    if (loc[0] == '/') return base + loc;
+    std::string dir = root == std::string::npos ? "/" : url.substr(root, url.find_first_of("?#", root) - root);
+    return base + dir.substr(0, dir.rfind('/') + 1) + loc;
+}
+
 bool https_fetch(std::string& url, size_t cap, int& status, std::string& ctype, std::string& body, std::string& err, const std::string& post,
                  const std::vector<std::pair<std::string, std::string>>* headers) {
     for (int hop = 0; hop < 5; hop++) {
@@ -501,16 +514,7 @@ bool https_fetch(std::string& url, size_t cap, int& status, std::string& ctype, 
             ctype = header(hdrs, "content-type:");
             return true;
         }
-        if (loc.rfind("//", 0) == 0) loc = url.substr(0, url.find(':') + 1) + loc;  // relative ones: from this URL's host or folder
-        else if (loc.find("://") == std::string::npos) {
-            size_t root = url.find('/', url.find("://") + 3);
-            std::string base = root == std::string::npos ? url : url.substr(0, root);
-            if (loc[0] == '/') loc = base + loc;
-            else {
-                std::string dir = root == std::string::npos ? "/" : url.substr(root, url.find_first_of("?#", root) - root);
-                loc = base + dir.substr(0, dir.rfind('/') + 1) + loc;
-            }
-        }
+        loc = redirect_url(url, loc);
         if (!strncasecmp(url.c_str(), "https://", 8) && !strncasecmp(loc.c_str(), "http://", 7)) {  // never down from TLS to plain text
             err = "redirected from https to plain http: not followed";
             return false;
@@ -660,6 +664,15 @@ void Conn::ws_wrap() {
         at = nl + 1;
     }
     out.erase(0, at);
+}
+
+std::string lock_key(const std::string& ip) {
+    in6_addr a;
+    if (inet_pton(AF_INET6, ip.substr(0, ip.find('%')).c_str(), &a) != 1) return ip;
+    char b[INET6_ADDRSTRLEN] = "";
+    if (IN6_IS_ADDR_V4MAPPED(&a)) return inet_ntop(AF_INET, a.s6_addr + 12, b, sizeof b) ? b : ip;  // ::ffff:1.2.3.4
+    memset(a.s6_addr + 8, 0, 8);
+    return inet_ntop(AF_INET6, &a, b, sizeof b) ? std::string(b) + "/64" : ip;
 }
 
 bool Conn::accept_from(int lfd, SSL_CTX* sctx) {

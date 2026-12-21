@@ -461,6 +461,7 @@ void Core::dcc_tick(time_t now) {
         if (d->st == Dcc::RESUME && now - d->at > RESUME_SECS) {
             print(where(*this, d->srv), LK::INFO, tag(d) + d->nick + " didn't answer the resume: downloading it again from the start");
             start(*this, where(*this, d->srv), d, true);
+            if (d->st == Dcc::RESUME) finish(*this, d, "can't start it again");  // start() said why; else it tries, and says it, every second
         }
         if (d->st != Dcc::RUN) continue;
         d->rate = d->got - d->rate_got, d->rate_got = d->got;

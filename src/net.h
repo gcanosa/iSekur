@@ -105,6 +105,7 @@ std::string sock_name(int fd);  // "127.0.0.1:6698", "[::1]:6698"
 std::string https_head(const std::string& host, const std::string& path);
 // GET https://host/path, at most cap bytes of body. true with a 200 and the body in out; false with why in out
 bool https_get(const std::string& host, const std::string& path, size_t cap, std::string& out);
+std::string redirect_url(const std::string& url, const std::string& loc);  // a Location: header, made whole
 // blocking, for a thread: GET an https:// URL for a plugin (isekur.http). Redirects followed (https only), the body cut
 // at cap, 10s connect and 15s read timeouts. Hosts that resolve to loopback, private or link-local addresses are
 // refused: links people post mustn't reach your LAN. false with why in err; true with the status (any), the final url
@@ -125,3 +126,5 @@ struct Upload {
 };
 bool https_upload(Upload& u, int& status, std::string& body, std::string& err);
 bool public_addr(const struct sockaddr* sa);
+// what failed logins are counted by: an IPv4 address as it is, an IPv6 one by its /64 (one person has all of that)
+std::string lock_key(const std::string& ip);

@@ -7,6 +7,7 @@
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
+#include <sstream>
 #include "core.h"
 
 static const char* WANT_CAPS[] = {
@@ -1028,7 +1029,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (!s->cfg.umodes.empty()) s->send("MODE " + s->nick + " " + s->cfg.umodes);
         s->perform_to.clear();
         for (auto c : s->cfg.perform) {
-            for (size_t at; (at = c.find("$nick")) != std::string::npos;) c.replace(at, 5, s->nick);
+            for (size_t at = 0; (at = c.find("$nick", at)) != std::string::npos; at += s->nick.size()) c.replace(at, 5, s->nick);  // past what went in: a server can call us "$nick"
             if (auto w = split(c, ' '); w.size() > 2 && irc_lower(w[0]) == "/msg") s->perform_to.insert(s->lower(w[1].substr(0, w[1].find('@')))), s->ident_at = time(nullptr);
             exec(s->status, c);
             if (s->state != SS::CONNECTED) return;  // a /disconnect, /quit in the list
@@ -1366,9 +1367,10 @@ void Core::handle(Server* s, const Msg& m) {
         }
         Buffer* b = find(s, tgt);
         if (!b) return;
-        auto groups = split(s->chanmodes + ",,,", ',');
-        std::string A = groups.size() > 0 ? groups[0] : "", B = groups.size() > 1 ? groups[1] : "",
-                    C = groups.size() > 2 ? groups[2] : "";
+        std::string grp[3];  // A, B, C of CHANMODES; not split(): it drops an empty one ("b,,l,imn") and the rest would move up
+        std::istringstream cm(s->chanmodes);
+        for (auto& g : grp) std::getline(cm, g, ',');
+        const auto& [A, B, C] = grp;
         bool add = true;
         size_t arg = 2;
         for (char ch : m.p(1)) {

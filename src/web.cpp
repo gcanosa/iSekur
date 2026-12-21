@@ -537,9 +537,9 @@ void Web::http(Client& cl) {
         if (!same_origin) { respond(cl.conn, 403, "Forbidden", "text/plain", "bad origin"); return; }
         // through a proxy or an ssh tunnel (a 127.0.0.1 peer) the address is X-Forwarded-For, which an ssh tunnel takes
         // from the browser as is: a new one each try would never lock. So that peer counts every try too, more loosely
-        std::string via = ip != cl.conn.host ? "via " + cl.conn.host : "";
+        std::string via = ip != cl.conn.host ? "via " + cl.conn.host : "", key = lock_key(ip);
         auto until = [&](const std::string& k) { auto it = fails.find(k); return it == fails.end() ? 0 : it->second.second; };
-        time_t locked = std::max(until(ip), via.empty() ? 0 : until(via));
+        time_t locked = std::max(until(key), via.empty() ? 0 : until(via));
         if (locked > now) {
             respond(cl.conn, 429, "Too Many Requests", "application/json",
                     "{\"wait\":" + std::to_string(locked - now) + "}");
@@ -551,7 +551,7 @@ void Web::http(Client& cl) {
         bool user_ok = u.size() == user.size() && CRYPTO_memcmp(u.data(), user.data(), u.size()) == 0;
         bool pass_ok = check_password(form["pass"], pass_hash);
         if (user_ok && pass_ok) {
-            fails.erase(ip), fails.erase(via);
+            fails.erase(key), fails.erase(via);
             token = random_hex(32);
             sessions[sha256_hex(token)] = now + SESSION_TTL;
             save_sessions();
@@ -565,9 +565,9 @@ void Web::http(Client& cl) {
                 auto& f = fails[k];
                 if (++f.first >= free) f.second = now + std::min<time_t>(3600, 60L << std::min(f.first - free, 6));
             };
-            fail(ip, 5);
+            fail(key, 5);
             if (!via.empty()) fail(via, 20);
-            locked = std::max(until(ip), via.empty() ? 0 : until(via));
+            locked = std::max(until(key), via.empty() ? 0 : until(via));
             c.print(c.bufs.front().get(), LK::ERROR, "\u2715 Webchat login failed: " + from + (locked > now ? ", locked out " + fmt_dur((long)(locked - now)) : ""));
             respond(cl.conn, 401, "Unauthorized", "application/json", "{}");
         }

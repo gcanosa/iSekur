@@ -47,7 +47,7 @@ private:
     bool sasl_on() const { return !certfps.empty(); }  // needs TLS, which certfp requires
     std::vector<std::unique_ptr<Client>> clients;
     size_t fd_start = 0, fd_count = 0;
-    std::map<std::string, std::pair<int, time_t>> fails;  // ip -> (count, locked until)
+    std::map<std::string, std::pair<int, time_t>> fails;  // lock_key(ip) -> (count, locked until)
     Client* origin = nullptr;  // the client whose line is going out now: it doesn't get its own echo
     // with echo-message upstream: what clients sent, waiting for the server's echo, so a client
     // that didn't ask for echoes doesn't get its own line back

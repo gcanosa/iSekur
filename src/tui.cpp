@@ -4118,12 +4118,13 @@ void Tui::key(int mod, int k, uint32_t ch) {
     case TB_KEY_END: case TB_KEY_CTRL_E: cur = input.size(); break;
     case TB_KEY_CTRL_K: input.erase(cur); break;
     case TB_KEY_ARROW_UP:
+        if (c.active && !back) unsent = input;
         if (c.active && back < c.active->sent.size()) input = from_utf8(c.active->sent[c.active->sent.size() - ++back]), cur = input.size();
         break;
     case TB_KEY_ARROW_DOWN:
         if (c.active && back && back <= c.active->sent.size()) {
             --back;
-            input = back ? from_utf8(c.active->sent[c.active->sent.size() - back]) : U"";
+            input = back ? from_utf8(c.active->sent[c.active->sent.size() - back]) : unsent;
             cur = input.size();
         }
         break;

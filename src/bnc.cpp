@@ -480,7 +480,8 @@ void Bnc::login(Client& cl) {
     if (size_t col = pw.find(':'); col != std::string::npos) u = pw.substr(0, col), pw = pw.substr(col + 1);
     if (size_t sl = u.find('/'); sl != std::string::npos) net = u.substr(sl + 1), u = u.substr(0, sl);
     if (size_t at = u.find('@'); at != std::string::npos) u = u.substr(0, at);  // ZNC's user@client
-    auto& f = fails[cl.ip];
+    const std::string key = lock_key(cl.ip);
+    auto& f = fails[key];
     auto refuse = [&](const std::string& why) {
         send(cl, std::string(":") + SRV + " 464 " + cl.nick + " :" + why);
         send(cl, "ERROR :Closing link: " + why);
@@ -499,7 +500,7 @@ void Bnc::login(Client& cl) {
             for (auto it = fails.begin(); it != fails.end();) it = it->second.second < now ? fails.erase(it) : std::next(it);
         return;
     }
-    fails.erase(cl.ip);
+    fails.erase(key);
     if (net.empty() && c.servers.size() == 1) net = c.servers.front()->cfg.name;
     Server* s = server(net);
     // no such network: logged in all the same, with none; *isekur says why and picks or adds one

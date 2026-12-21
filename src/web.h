@@ -28,7 +28,7 @@ struct Web {
     std::string theme_json();
     std::string themecat_json();  // the page's theme message: the theme (in the tint's colors, if one is on), its layout, the themes' names
     void radio_data(const char* d, size_t n);  // the radio's MP3 to every /radio/stream; (nullptr, 0): it ended, they close
-    std::map<std::string, std::pair<int, time_t>> fails;  // failed logins: ip (or "via <proxy peer>") -> (count, locked until)
+    std::map<std::string, std::pair<int, time_t>> fails;  // failed logins: lock_key(ip) (or "via <proxy peer>") -> (count, locked until)
     time_t ws_seen = 0;  // last time a browser was attached
     // phones: login -> last time it was attached and unlocked (lock_web_grace); any lock empties it
     std::map<std::string, time_t> phone_seen;
