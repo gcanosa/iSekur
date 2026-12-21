@@ -1839,7 +1839,6 @@ void Core::handle(Server* s, const Msg& m) {
             text = "\x1d\x03" "14\xe2\x86\xaa " + (t ? t->nick + ": " + reply_snippet(t->text) : std::string("an earlier message")) + "\x0f " + text;
         }
         if (kind != LK::NOTICE && !self && !ctx) spoke_note(s, b, who, ts);
-        std::string shown = only + text, where = ctx ? whisper : b->name;  // for the highlight event
         Line l{ts, kind, who, only + text, self, hl};
         l.e2e = locked;
         l.whisper = whisper;
@@ -1854,8 +1853,7 @@ void Core::handle(Server* s, const Msg& m) {
         bool was = quiet_add;
         quiet_add = was || replay, add(b, l), quiet_add = was;
         if (hl) ring(s);
-        if (hl)  // last: a handler may close the tab. Unlike "message", a reply to you counts and what a plugin hid isn't here
-            plugin_emit("highlight", s, where, {{"nick", who}, {"text", shown}, {"notice", notice}, {"action", kind == LK::ACTION}, {"private", ctx || !s->is_chan(tgt)}});
+        if (hl) hilight_out(b, ctx ? whisper : b->name, ctx || !s->is_chan(tgt));
         return;
     }
     // after our own QUIT the server's "Closing Link: host (Quit: bye)" is the goodbye, not a failure

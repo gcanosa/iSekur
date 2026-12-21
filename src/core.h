@@ -882,6 +882,7 @@ struct Core {
     void mark_all_read();  // Ctrl+R / Cmd+R: no tab has activity or unread lines
     int index_of(Buffer* b) const;
     void add(Buffer* b, Line l);
+    void hilight_out(Buffer* b, const std::string& target, bool priv);  // the highlight just added to b: to the plugins, else a copy in the first window
     void print(Buffer* b, LK k, const std::string& text);
     void info_note(Buffer* b, const std::string& text);
     // the run log (<config>.log, or stdout/stderr with --foreground): one timestamped line, colors stripped. Off with the

@@ -1513,14 +1513,20 @@ void Core::add(Buffer* b, Line l) {
     if (ln.said.empty()) log_line(b, ln);
     else { Line o = ln; o.text = ln.said; log_line(b, o); }
     notify(Ev::LINE, b, &ln);
-    // copy highlights and private messages to the first window, so whatever
-    // happened while you were away is in one place
-    Buffer* home = bufs.front().get();
-    if (ln.hilight && b != home && b->srv && opt_on(b->srv, "hilight_window", true)) {
-        Line copy = ln;
-        copy.text = "\x02[" + b->srv->cfg.name + "/" + b->name + "]\x02 " + ln.text;
-        add(home, copy);
-    }
+}
+
+// after add() of a highlight, last: a handler may close the tab. Highlights and private messages are copied to the first
+// window, so whatever happened while you were away is in one place, unless a plugin took this one (highmon's own tab)
+void Core::hilight_out(Buffer* b, const std::string& target, bool priv) {
+    Line l = b->lines.back();
+    const Server* s = b->srv;
+    std::string where = "\x02[" + s->cfg.name + "/" + b->name + "]\x02 ";
+    // unlike "message", a reply to you counts and what a plugin hid isn't here
+    if (plugin_emit("highlight", s, target, {{"nick", l.nick}, {"text", l.said.empty() ? l.text : l.said}, {"notice", l.kind == LK::NOTICE},
+                                             {"action", l.kind == LK::ACTION}, {"private", priv}})) return;
+    if (!opt_on(s, "hilight_window", true)) return;
+    l.text = where + l.text;
+    add(bufs.front().get(), std::move(l));
 }
 
 bool Core::show(Buffer* b, Line& l) {
@@ -2195,7 +2201,8 @@ void Core::notify_seen(Server* s, const std::string& nick, bool on, const std::s
     }
     if (!known && !on) return;  // offline when we started watching: nothing happened
     std::string t = on ? "\x02" + nick + "\x02 is online" + (host.empty() ? "" : " (" + host + ")") : nick + " went offline";
-    add(s->status, Line{time(nullptr), LK::INFO, "", t, false, on});  // online: a hilight, copied to window 1
+    add(s->status, Line{time(nullptr), LK::INFO, "", t, false, on});
+    if (on) hilight_out(s->status, "", false);  // online: a hilight, copied to window 1
     if (Buffer* q = find(s, nick); q && q->type == BT::QUERY) print(q, LK::INFO, t);
     if (on) ring(s, true);
 }

@@ -6124,26 +6124,37 @@ print("loaded")
             std::string net = ps->cfg.name;
             assert(hm.size() == 2 && hm[0].nick == "bob" && mirc_strip(hm[0].text) == "[" + net + "/#chan] me: there?" && hm[0].kind == LK::MSG);
             assert(hm[1].nick == "carol" && mirc_strip(hm[1].text) == "[" + net + " private] waves" && hm[1].kind == LK::ACTION);
-            assert(ph->lines.size() == home + 2 && !tab()->activity && !tab()->unread && pc.active == pchan);  // the console's own copies, and no more
+            assert(ph->lines.size() == home && !tab()->activity && !tab()->unread && pc.active == pchan);  // not in the console too
             // a reply to you, which "message" doesn't know is a highlight
             pc.add(pchan, Line{time(nullptr), LK::MSG, "me", "what I said", true}), pchan->lines.back().msgid = "hm1";
             in("@+draft/reply=hm1 :bob!u@h PRIVMSG #chan :yes");
             assert(hm.size() == 3 && mirc_strip(hm[2].text).find("yes") != std::string::npos);
             in(":bob!u@h INVITE me #other"), in(":bob!u@h INVITE dave #other");
             assert(hm.size() == 4 && hm[3].kind == LK::INFO && mirc_strip(hm[3].text) == "[" + net + "] bob invites you to #other");
+            pc.exec(ps->status, "/notify add hmdave");
+            in(":srv 730 me :hmdave!u@h");  // /notify's "is online"
+            assert(hm.size() == 5 && mirc_strip(hm[4].text).rfind("[" + net + "] hmdave ", 0) == 0);
+            pc.exec(ps->status, "/notify del hmdave");
+            // what highmon doesn't show goes to the console, as without it
+            auto cmd_has = [&](const std::string& t) { return !ph->lines.empty() && mirc_strip(ph->lines.back().text) == t; };
             pc.exec(ph, "/plugin set highmon private off");
             in(":carol!u@h PRIVMSG me :psst");
-            assert(hm.size() == 4);
+            assert(hm.size() == 5 && cmd_has("[" + net + "/carol] psst"));
             pc.exec(ph, "/plugin disable highmon " + net + "/#chan");
             in(":bob!u@h PRIVMSG #chan :me: again");
-            assert(hm.size() == 4);
+            assert(hm.size() == 5 && cmd_has("[" + net + "/#chan] me: again"));
             pc.exec(ph, "/plugin enable highmon " + net + "/#chan");
             pc.close(tab());
             in(":bob!u@h PRIVMSG #chan :me: back");  // closed: the next one opens it again
             assert(tab() && tab()->lines.size() == 1 && pc.active == pchan);
             pc.exec(pchan, "/highmon");
             assert(pc.active == tab());
+            pc.exec(ph, "/plugin set highmon cmd on");  // both
+            in(":bob!u@h PRIVMSG #chan :me: both");
+            assert(tab()->lines.back().nick == "bob" && cmd_has("[" + net + "/#chan] me: both"));
             pc.close(tab()), pc.exec(ph, "/plugin remove highmon"), pc.select(pchan);
+            in(":bob!u@h PRIVMSG #chan :me: gone");
+            assert(!tab() && cmd_has("[" + net + "/#chan] me: gone"));
             if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);
         }
         // awaylog: highlights and PMs while detached, one summary (INFO badge) in the tab you're on once you're back
