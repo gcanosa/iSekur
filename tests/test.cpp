@@ -2949,6 +2949,41 @@ int main() {
         feed(":srv CAP me ACK :sasl");  // nothing to log in with
         assert(sent().empty());
     }
+    {  // SASL 3.2: the mechanism follows CAP LS sasl=...; a sasl_mech of your own is tried as it is
+        ts->cfg.sasl_user = "me", ts->cfg.sasl_pass = "pw", ts->cfg.sasl_mech.clear(), ts->cfg.cert.clear();
+        ts->cap_vals["sasl"] = "";
+        assert(sasl_mech(ts) == "PLAIN");
+        ts->cap_vals["sasl"] = "EXTERNAL,SCRAM-SHA-256";
+        assert(sasl_mech(ts) == "SCRAM-SHA-256");
+        ts->cap_vals["sasl"] = "PLAIN,SCRAM-SHA-256";
+        assert(sasl_mech(ts) == "PLAIN");
+        ts->cfg.sasl_user.clear(), ts->cfg.cert = "c.pem", ts->cap_vals["sasl"] = "EXTERNAL";
+        assert(sasl_mech(ts) == "EXTERNAL");
+        ts->cfg.sasl_user = "me", ts->cap_vals["sasl"] = "EXTERNAL";
+        assert(sasl_mech(ts) == "EXTERNAL");
+        ts->cfg.sasl_mech = "PLAIN";
+        assert(sasl_mech(ts) == "PLAIN");
+        ts->cfg.sasl_user.clear(), ts->cfg.sasl_pass.clear(), ts->cfg.cert.clear(), ts->cfg.sasl_mech.clear(), ts->cap_vals.erase("sasl");
+    }
+    {  // netsplit / netjoin batches: one line per tab, the nick list still follows each QUIT and JOIN
+        feed(":" + ts->nick + "!u@h JOIN #ns");
+        Buffer* nb = core.find(ts, "#ns");
+        feed(":a1!u@h JOIN #ns"), feed(":a2!u@h JOIN #ns"), feed(":b1!u@h JOIN #ns");
+        size_t n0 = nb->lines.size();
+        feed(":srv BATCH +s1 netsplit hub.test leaf.test");
+        feed("@batch=s1 :a1!u@h QUIT :hub.test leaf.test"), feed("@batch=s1 :a2!u@h QUIT :hub.test leaf.test");
+        assert(nb->lines.size() == n0 && !nb->nicks.count("a1") && nb->nicks.count("b1"));
+        feed(":srv BATCH -s1");
+        assert(nb->lines.size() == n0 + 1 && nb->lines.back().kind == LK::QUIT);
+        assert(nb->lines.back().text == "Netsplit hub.test <-> leaf.test: a1, a2 quit");
+        feed(":srv BATCH +j1 netjoin hub.test leaf.test");
+        feed("@batch=j1 :a1!u@h JOIN #ns"), feed("@batch=j1 :a2!u@h JOIN #ns");
+        feed(":srv BATCH -j1");
+        assert(nb->lines.size() == n0 + 2 && nb->nicks.count("a2"));
+        assert(nb->lines.back().text == "Netsplit over hub.test <-> leaf.test: a1, a2 joined");
+        core.close(nb);
+        assert(ts->splits.empty());
+    }
     {  // account-notify: our own login ends "read markers need an account" even without a 900; someone else's doesn't
         ts->markread_off = true;
         feed(":other!u@h ACCOUNT acct");

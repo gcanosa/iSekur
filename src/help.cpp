@@ -66,7 +66,7 @@ static const std::vector<CmdInfo> CMDS = {
      {"/servers", "/servers sekurnet"}},
     {"login", "Connection", "sasl|cert|nickserv|password|none", "How this network logs you in",
      "Asks for what the method needs and saves it for the network of this tab; passwords are hidden and kept encrypted in the config. "
-     "sasl: your services account (account name, password), used while connecting; SCRAM instead of PLAIN: /set server.sekurnet.sasl_mech SCRAM-SHA-256. "
+     "sasl: your services account (account name, password), used while connecting; SCRAM instead of PLAIN: /set server.sekurnet.sasl_mech SCRAM-SHA-256 (left empty, a server that lists its mechanisms without PLAIN gets SCRAM-SHA-256 or EXTERNAL). "
      "cert: a .pem client certificate (CertFP, SASL EXTERNAL); a key in its own file: /set server.sekurnet.key. "
      "nickserv: /msg NickServ IDENTIFY when it connects, for networks without SASL. password: the server password, for a bouncer "
      "(ZNC user/network:pass). soju: a SASL login with just your user name adds every network you have there as a server of its own "

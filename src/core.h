@@ -226,6 +226,7 @@ struct LogHit { size_t file, line; Line l; };
 enum class BT { STATUS, CHANNEL, QUERY };
 struct Server;
 void sasl_begin(Server* s);  // irc.cpp: AUTHENTICATE <mech>
+std::string sasl_mech(Server* s);  // irc.cpp: the mechanism to log in with
 bool sasl_wanted(Server* s);  // a SASL login (account or certificate) is set and auto_identify is on
 
 struct Core;
@@ -418,6 +419,9 @@ struct Server {
     int label_buf = 0, label_next = 1;     // label_buf: Core::exec is running for that tab: its lines get labels
     struct Multi { Msg open; std::string cmd; std::vector<std::string> lines; };
     std::map<std::string, Multi> multi;    // draft/multiline batches being received
+    // netsplit / netjoin batches: their QUITs / JOINs, gathered per tab, shown as one line each when the batch ends
+    struct Split { bool join; std::string a, b; std::map<std::string, std::vector<std::string>> who; };
+    std::map<std::string, Split> splits;
     std::function<void(const char*, const std::string&)> raw_hook;  // /rawlog: every line in or out, set while its *raw tab is open
     std::set<std::string> join_focus;      // lower(chan) of our /join: its JOIN takes focus; autojoin's don't
     std::set<std::string> who_auto;        // channels whose WHO we asked for on join: the replies aren't shown

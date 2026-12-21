@@ -239,9 +239,20 @@ static void send_auth(Server* s, const std::string& payload) {
     if (e.empty() || e.size() % 400 == 0) s->send("AUTHENTICATE +");
 }
 
-static std::string sasl_mech(Server* s) {
+// sasl_mech set: that one (a server that lacks it says so with 908). Otherwise PLAIN, or EXTERNAL with only a cert;
+// when CAP LS 302 lists the server's mechanisms (sasl=PLAIN,EXTERNAL) and ours isn't there, another one we can do
+std::string sasl_mech(Server* s) {
     if (!s->cfg.sasl_mech.empty()) return s->cfg.sasl_mech;
-    return s->cfg.sasl_user.empty() && !s->cfg.cert.empty() ? "EXTERNAL" : "PLAIN";
+    bool user = !s->cfg.sasl_user.empty(), cert = !s->cfg.cert.empty();
+    std::string mech = !user && cert ? "EXTERNAL" : "PLAIN";
+    auto v = s->cap_vals.find("sasl");
+    if (v == s->cap_vals.end() || v->second.empty()) return mech;
+    auto offered = split(v->second, ',');
+    auto has = [&](const char* x) { return std::find(offered.begin(), offered.end(), x) != offered.end(); };
+    if (has(mech.c_str())) return mech;
+    if (user && has("SCRAM-SHA-256")) return "SCRAM-SHA-256";
+    if (cert && has("EXTERNAL")) return "EXTERNAL";
+    return mech;
 }
 
 bool sasl_wanted(Server* s) {
@@ -332,7 +343,7 @@ void Core::connect(Server* s) {
     s->status->sync_until = time(nullptr) + 5;  // the handshake's own lines (hostname lookup, CAP) aren't activity either
     s->typed_at = 0;  // what was typed on the last connection (a /disconnect) gets none of this one's replies (221)
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
-    s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->who_auto.clear(), s->names_asked.clear(), s->names_got.clear();
+    s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->splits.clear(), s->who_auto.clear(), s->names_asked.clear(), s->names_got.clear();
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
     s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->bulkq.clear(), s->kb_wait.clear();
     s->tokens = s->flood_burst, s->tokens_at = now_ms();
@@ -731,6 +742,14 @@ static void spoke_note(Server* s, Buffer* b, const std::string& nick, time_t ts)
     if (b->type != BT::CHANNEL || nick.empty()) return;
     time_t& t = b->spoke[s->lower(nick)];
     t = std::max(t, ts);
+}
+
+// a netsplit / netjoin batch's line in one tab: who left or came back, the first 20 by name
+static std::string split_text(const Server::Split& sp, const std::vector<std::string>& nicks) {
+    std::string list;
+    for (size_t i = 0; i < nicks.size() && i < 20; i++) list += (i ? ", " : "") + nicks[i];
+    if (nicks.size() > 20) list += " and " + std::to_string(nicks.size() - 20) + " more";
+    return (sp.join ? "Netsplit over " : "Netsplit ") + sp.a + " <-> " + sp.b + ": " + list + (sp.join ? " joined" : " quit");
 }
 
 // what a JOIN, PART, KICK, QUIT, NICK, MODE or TOPIC says in channel chan: live and replayed lines read the same,
@@ -1197,6 +1216,10 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
 
+    // in a netsplit / netjoin batch: gathered for its one line per tab
+    Server::Split* in_split = nullptr;
+    if (auto bt = m.tags.find("batch"); bt != m.tags.end())
+        if (auto f = s->splits.find(bt->second); f != s->splits.end() && f->second.join == (cmd == "JOIN")) in_split = &f->second;
     if (cmd == "JOIN") {
         const std::string& ch = m.p(0);
         if (is_me(m.nick)) {
@@ -1229,7 +1252,8 @@ void Core::handle(Server* s, const Msg& m) {
             // account-notify without extended-join: ask for the joiner's account (778 below), low priority; ponytail: one WHO per join, no batching
             s->send("WHO " + m.nick + " %tuhnfar,778", true), s->who_auto.insert(s->lower(m.nick));
         }
-        line(b, LK::JOIN, m.nick, event_text(m, ch, false, &theme));
+        if (in_split) { if (!hide_jpq) in_split->who[b->name].push_back(m.nick); }
+        else line(b, LK::JOIN, m.nick, event_text(m, ch, false, &theme));
         notify(Ev::BUFFER, b);
         plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", false}});
         return;
@@ -1262,7 +1286,8 @@ void Core::handle(Server* s, const Msg& m) {
             if (!in) continue;
             b->typing.erase(s->lower(m.nick));
             if (b->type == BT::QUERY && !on_notify(s, m.nick)) s->online[s->lower(m.nick)] = false;  // its "has quit" says it: no "is offline" after
-            line(b, LK::QUIT, m.nick, event_text(m, b->name, false));
+            if (in_split) { if (!hide_jpq) in_split->who[b->name].push_back(m.nick); }
+            else line(b, LK::QUIT, m.nick, event_text(m, b->name, false));
             notify(Ev::BUFFER, b);
         }
         plugin_emit("quit", s, "", {{"nick", m.nick}, {"host", host_of(m)}, {"reason", m.p(0)}});
@@ -1405,7 +1430,14 @@ void Core::handle(Server* s, const Msg& m) {
             if (Buffer* b = find(s, m.p(2))) b->replay_from = b->added;
         } else if (ref[0] == '+' && m.p(1) == "draft/multiline" && m.params.size() > 2)
             s->multi[id] = Server::Multi{m, "PRIVMSG", {}};
+        else if (ref[0] == '+' && (m.p(1) == "netsplit" || m.p(1) == "netjoin"))
+            s->splits[id] = Server::Split{m.p(1) == "netjoin", m.p(2), m.p(3), {}};
         else if (ref[0] == '-') {
+            if (auto sp = s->splits.find(id); sp != s->splits.end()) {
+                for (auto& [name, nicks] : sp->second.who)
+                    if (Buffer* b = find(s, name)) line(b, sp->second.join ? LK::JOIN : LK::QUIT, "", split_text(sp->second, nicks));
+                s->splits.erase(sp);
+            }
             bouncer_report(s);  // the end of soju's network list
             // what a join's replay brought was said before it: above "You have joined", where it happened
             if (auto h = s->hist_batches.find(id); h != s->hist_batches.end())
