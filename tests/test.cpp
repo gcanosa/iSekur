@@ -6236,7 +6236,11 @@ print("loaded")
             pc.popup_out.clear(), pc.popup = {}, pc.locked = true;
             in(":bob!u@h PRIVMSG #chan :me: secret");
             assert(pc.popup_out.empty() && !pc.popup.until);  // nothing over a lock screen
-            pc.locked = false, pc.tty = was, pc.listener = wl;
+            pc.locked = false;
+            pc.exec(ph, "/popup test");  // the box at once, the desktop's in 5 seconds: a terminal shows none while it has the focus
+            pc.plugin_emit("tick", nullptr, "");
+            assert(pc.popup.text == "popup works" && pc.popup_out.empty() && last(ph).find("in 5 seconds") != std::string::npos);
+            pc.popup = {}, pc.tty = was, pc.listener = wl;
             pc.exec(ph, "/plugin remove popup"), pc.select(pchan);
             // the sequence each terminal knows
             assert(popup_seq("xterm-ghostty", "", "", "a;b", "c;d", false) == "\x1b]777;notify;a,b;c;d\x07");

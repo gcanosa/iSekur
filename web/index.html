@@ -771,6 +771,10 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 /* popups: DCC incoming, complete, failed, stopped */
 #toasts { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--vvb, 0px) + 90px); z-index: 20; display: grid; gap: 8px; max-width: min(380px, calc(100vw - 32px)); }
 .toast { background: var(--menu-bg, var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 9px 12px; font-size: calc(13px * var(--z, 1)); box-shadow: 0 6px 24px #0007; cursor: pointer; animation: rise .25s ease-out both; }
+/* isekur.popup's: someone wants you, so larger than the others */
+.toast.pop { width: min(440px, calc(100vw - 32px)); padding: 14px 18px; border-left-width: 4px; font-size: calc(16px * var(--z, 1)); line-height: 1.4; }
+.toast.pop b { margin-bottom: 4px; }
+#toasts:has(.pop) { max-width: min(440px, calc(100vw - 32px)); }
 .toast.err { border-left-color: var(--error-fg, #ff5f5f); }
 .toast b { display: block; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
 .toast.err b { color: var(--error-fg, #ff5f5f); }
@@ -2472,7 +2476,7 @@ function onMsg(ev) {
   } else if (m.t === "plugins") {
     plug = m; if (dplug.open) renderPlugins();
   } else if (m.t === "popup") {  // isekur.popup's box: a click goes to its tab (system notifications are the bell's)
-    const t = el("div", "toast");
+    const t = el("div", "toast pop");
     t.append(el("b", "", m.title), el("span", "", m.x));
     t.onclick = () => { t.remove(); if (bufs.has(m.buf)) select(m.buf); };
     $("#toasts").append(t);
