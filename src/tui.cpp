@@ -1028,6 +1028,7 @@ void Tui::draw() {
         else if (b->name == "*raw" && b->srv) topic = "Raw log: \xe2\x86\x90 from the server, \xe2\x86\x92 to it · /rawlog off or Ctrl+W stops it";
         else if (b->name == "*about" && !b->srv) topic = "About iSekur";
         else if (b->name == "*guide" && !b->srv) topic = "First steps guide: ← → turn the pages · /guide N jumps · q, Esc or Ctrl+W closes";
+        else if (b->type == BT::QUERY && !b->srv) topic = b->topic;  // a plugin's (isekur.tab)
         else if (b->type == BT::QUERY) topic = "Query with " + b->name;
         else if (b->srv) {
             static const char* st[] = {"disconnected", "connecting", "registering", "connected"};

@@ -485,9 +485,35 @@ Core::FoldCfg Core::fold_cfg(const Buffer* b) const {
     return f;
 }
 
+// tab{topic, nick, text, action, notice, focus}: the plugin's own tab, "*" + its name: opened when it isn't there (you stay
+// where you are, unless focus) and, with text, a line added. tab(): whether it is open. The user closes it like any other
+static int l_tab(lua_State* L) {
+    Core& c = *self(L)->c;
+    std::string name = "*" + self(L)->name;
+    if (lua_isnoneornil(L, 1)) { lua_pushboolean(L, c.find(nullptr, name) != nullptr); return 1; }
+    luaL_checktype(L, 1, LUA_TTABLE);
+    if (c.bufs.empty()) luaL_error(L, "no tabs yet");  // the first one is the console
+    auto str = [&](const char* k) {
+        lua_getfield(L, 1, k);
+        std::string v = lua_isstring(L, -1) ? one_line(lua_tostring(L, -1)) : "";
+        lua_pop(L, 1);
+        return v;
+    };
+    auto yes = [&](const char* k) { lua_getfield(L, 1, k); bool v = lua_toboolean(L, -1); lua_pop(L, 1); return v; };
+    Buffer* b = c.open(nullptr, BT::QUERY, name);
+    if (std::string t = str("topic"); !t.empty() && t != b->topic) b->topic = t, c.dirty = true, c.notify(Ev::BUFFER, b);
+    if (std::string t = str("text"); !t.empty()) {
+        std::string nick = str("nick");
+        LK k = yes("action") ? LK::ACTION : yes("notice") ? LK::NOTICE : nick.empty() ? LK::INFO : LK::MSG;
+        c.add(b, Line{time(nullptr), k, nick, t, false, false, true});  // not a highlight: the line it copies has rung already
+    }
+    if (yes("focus")) c.select(b);
+    return 0;
+}
+
 // what the isekur table gets from this file (host.cpp's load registers it)
 const luaL_Reg plug::api_ui[] = {
     {"window", l_window}, {"choose", l_choose}, {"copy", l_copy}, {"screen", l_screen}, {"put", l_put}, {"inactive", l_inactive}, {"view", l_view},
     {"lock", l_lock}, {"tint", l_tint}, {"panel", l_panel}, {"sort_tabs", l_sort_tabs}, {"theme", l_theme}, {"nick_color", l_nick_color},
-    {"nicklist_colors", l_nicklist_colors}, {"fold", l_fold},
+    {"nicklist_colors", l_nicklist_colors}, {"fold", l_fold}, {"tab", l_tab},
     {nullptr, nullptr}};

@@ -413,7 +413,7 @@ std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const
         m.push_back({"Delete server...", "?Delete " + s->cfg.name + ": disconnect, close its tabs and remove it from the config?\n/server del " + s->cfg.name});
         return m;
     }
-    if (b->type == BT::QUERY && s && (b->name == "*channels" || b->name == "*snotices" || b->name == "*raw")) {  // iSekur's own tabs: no nick behind them
+    if (b->type == BT::QUERY && (!s || b->name == "*channels" || b->name == "*snotices" || b->name == "*raw")) {  // iSekur's own tabs: no nick behind them
         if (b->name == "*channels") {
             m.push_back({"Refresh list", "/list"});
             if (!s->list_filter.empty()) m.push_back({"Clear filter", "/list filter"});

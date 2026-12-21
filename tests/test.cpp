@@ -4494,6 +4494,16 @@ int main() {
             assert(chb->sent.size() == 500 && chb->sent.back() == "599");
             more("");
         }
+        {  // someone's first private message opens its tab and still notifies; the next one comes as a line
+            more("");
+            feed(":firstpm!u@h PRIVMSG me :hi there");
+            std::string one = more("");
+            size_t al = one.find("{\"t\":\"alert\"");
+            assert(al != std::string::npos && one.find("hi there", al) != std::string::npos && one.find("{\"t\":\"line\",\"buf\":" + std::to_string(core.find(ts, "firstpm")->id)) == std::string::npos);
+            feed(":firstpm!u@h PRIVMSG me :again");
+            assert(more("").find("{\"t\":\"alert\"") == std::string::npos);
+            core.close(core.find(ts, "firstpm")), more("");
+        }
         core.notify(Ev::BUFFER, chb);  // the first update after a browser comes in has it once more,
         assert(buf_msg(more("")).find("\"nicks\":[") != std::string::npos);
         core.notify(Ev::BUFFER, chb);  // after that, say an unread count changed: the list stays out
@@ -6098,6 +6108,44 @@ print("loaded")
         pc.exec(ph, "/plugin remove autoaway");
         assert(last(ph) == "autoaway removed, with its settings and saved data" && access((pdir + "/autoaway.lua").c_str(), F_OK) != 0);
         assert(!pc.cfg.count("plugin.autoaway") && !pc.cfg.count("plugin.autoaway@sn"));
+        {  // highmon: every highlight in its own tab, once, without moving you there
+            pc.exec(ph, "/plugin install highmon");
+            wait_catalog();
+            assert(said("highmon " + ver["highmon"] + " installed and on"));
+            auto in = [&](const std::string& l) { assert(irc_parse(l, pm)), pc.handle(ps, pm); };
+            auto tab = [&] { return pc.find(nullptr, "*highmon"); };
+            pc.select(pchan);
+            assert(!tab());
+            pc.plugin_emit("tick", nullptr, "");
+            assert(tab() && tab() == pc.bufs.back().get() && pc.active == pchan && tab()->lines.empty() && !tab()->topic.empty());
+            size_t home = ph->lines.size();
+            in(":bob!u@h PRIVMSG #chan :me: there?"), in(":bob!u@h PRIVMSG #chan :not for you"), in(":carol!u@h PRIVMSG me :\x01" "ACTION waves\x01");
+            auto& hm = tab()->lines;
+            std::string net = ps->cfg.name;
+            assert(hm.size() == 2 && hm[0].nick == "bob" && mirc_strip(hm[0].text) == "[" + net + "/#chan] me: there?" && hm[0].kind == LK::MSG);
+            assert(hm[1].nick == "carol" && mirc_strip(hm[1].text) == "[" + net + " private] waves" && hm[1].kind == LK::ACTION);
+            assert(ph->lines.size() == home + 2 && !tab()->activity && !tab()->unread && pc.active == pchan);  // the console's own copies, and no more
+            // a reply to you, which "message" doesn't know is a highlight
+            pc.add(pchan, Line{time(nullptr), LK::MSG, "me", "what I said", true}), pchan->lines.back().msgid = "hm1";
+            in("@+draft/reply=hm1 :bob!u@h PRIVMSG #chan :yes");
+            assert(hm.size() == 3 && mirc_strip(hm[2].text).find("yes") != std::string::npos);
+            in(":bob!u@h INVITE me #other"), in(":bob!u@h INVITE dave #other");
+            assert(hm.size() == 4 && hm[3].kind == LK::INFO && mirc_strip(hm[3].text) == "[" + net + "] bob invites you to #other");
+            pc.exec(ph, "/plugin set highmon private off");
+            in(":carol!u@h PRIVMSG me :psst");
+            assert(hm.size() == 4);
+            pc.exec(ph, "/plugin disable highmon " + net + "/#chan");
+            in(":bob!u@h PRIVMSG #chan :me: again");
+            assert(hm.size() == 4);
+            pc.exec(ph, "/plugin enable highmon " + net + "/#chan");
+            pc.close(tab());
+            in(":bob!u@h PRIVMSG #chan :me: back");  // closed: the next one opens it again
+            assert(tab() && tab()->lines.size() == 1 && pc.active == pchan);
+            pc.exec(pchan, "/highmon");
+            assert(pc.active == tab());
+            pc.close(tab()), pc.exec(ph, "/plugin remove highmon"), pc.select(pchan);
+            if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);
+        }
         // awaylog: highlights and PMs while detached, one summary (INFO badge) in the tab you're on once you're back
         pc.exec(ph, "/plugin install awaylog");
         wait_catalog();

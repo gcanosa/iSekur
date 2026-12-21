@@ -1538,6 +1538,8 @@ void Web::on_event(Ev e, Buffer* b, const Line* l) {
         if (fresh || pending.count(b->id)) flush_buf(b);
         if (!fresh) broadcast("{\"t\":\"line\",\"buf\":" + std::to_string(b->id) + ",\"u\":" +
                              std::to_string(b->unread) + ",\"line\":" + line_json(*l, ts_fmt(c)) + "}");
+        else if (l->hilight)  // someone's first private message, which opened its tab: history to the page, so it wouldn't notify
+            broadcast("{\"t\":\"alert\",\"buf\":" + std::to_string(b->id) + ",\"line\":" + line_json(*l, ts_fmt(c)) + "}");
         break;
     }
     case Ev::BUFFER: pending.insert(b->id); break;
