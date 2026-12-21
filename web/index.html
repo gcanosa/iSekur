@@ -1706,7 +1706,7 @@ function renderSide() {
     const t = document.createElement("div");
     t.className = "tab" + (id === active ? " active" : id === split ? " split" : "") + (act ? " a" + act : "") +
       (b.home ? " home" : srvRow ? " server srv" : "") +
-      (b.srv && !b.home && !srvRow ? " child" : "") +
+      (b.type !== "status" ? " child" : "") +
       ((b.type === "channel" && !b.joined) || b.state !== "connected" ? " off" : "");
     t.dataset.id = id, t.dataset.net = b.net;
     const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;

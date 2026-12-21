@@ -1155,7 +1155,7 @@ void Tui::draw() {
         for (int i = side_top; i < nt && i - side_top < rows; i++) {
             Buffer* t = c.bufs[(size_t)vis[(size_t)i]].get();
             int y2 = y0 + i - side_top;
-            bool kid = t->srv && t->type != BT::STATUS;
+            bool kid = t->type != BT::STATUS;  // of a network, or of the console
             bool last = kid && (i + 1 == nt || c.bufs[(size_t)vis[(size_t)i + 1]]->srv != t->srv);
             Style s = lsty[(size_t)i];
             fill(y2, side_x, sx1, s);

@@ -6125,7 +6125,9 @@ print("loaded")
             pc.select(pchan);
             assert(!tab());
             pc.plugin_emit("tick", nullptr, "");
-            assert(tab() && tab() == pc.bufs.back().get() && pc.active == pchan && tab()->lines.empty() && !tab()->topic.empty());
+            assert(tab() && tab() == pc.bufs[1].get() && pc.active == pchan && tab()->lines.empty() && !tab()->topic.empty());  // under the console
+            pc.exec(ps->status, "/move 1"), pc.exec(ps->status, "/move 9");  // the networks move below it
+            assert(pc.bufs[0].get() == ph && pc.bufs[1].get() == tab());
             size_t home = ph->lines.size();
             in(":bob!u@h PRIVMSG #chan :me: there?"), in(":bob!u@h PRIVMSG #chan :not for you"), in(":carol!u@h PRIVMSG me :\x01" "ACTION waves\x01");
             auto& hm = tab()->lines;

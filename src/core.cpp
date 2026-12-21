@@ -1348,10 +1348,10 @@ Buffer* Core::open(Server* s, BT t, const std::string& name) {
         if (!b->quiet && opt_on(s, "typing_effect", false)) b->quiet = b->quiet_typing = true;  // joins and parts would be noise among typed lines
     }
     Buffer* bp = b.get();
-    // keep each server's buffers together, status first
+    // keep each server's buffers together, status first; those without one (a plugin's, *guide, *about) under the console
     size_t pos = bufs.size();
     for (size_t i = 0; i < bufs.size(); i++)
-        if (bufs[i]->srv == s && s) pos = i + 1;
+        if (bufs[i]->srv == s) pos = i + 1;
     if (s && t != BT::STATUS) {  // tab_order knows it: before the first tab that was after it (one it doesn't know counts as after)
         auto ord = split(ini_get(cfg, "server." + s->cfg.name, "tab_order"), ' ');
         auto rank = [&](const std::string& n) {
@@ -3006,7 +3006,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             int seen = 0;
             for (size_t i = 0; i < rest.size(); i++) {
                 if (rest[i]->srv && rest[i]->type == BT::STATUS && ++seen == n) { pos = i; break; }
-                if (rest[i]->srv || !pos) pos = i + 1;  // after the last server's tabs (the console stays first)
+                if (rest[i]->srv || pos == i) pos = i + 1;  // after the last server's tabs (the console and the tabs under it stay first)
             }
             rest.insert(rest.begin() + (long)pos, std::make_move_iterator(mine.begin()), std::make_move_iterator(mine.end()));
             bufs = std::move(rest);
