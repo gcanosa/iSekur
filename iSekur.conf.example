@@ -87,7 +87,7 @@ quit_message =
 part_message =
 
 # CTCP answers (at most one reply every 2s per server, against floods).
-# VERSION says e.g. "iSekur 0.6.1 :: Linux 6.8.0/x86_64 :: ... :: <github link>".
+# VERSION says e.g. "iSekur 0.6.2 :: Linux 6.8.0/x86_64 :: ... :: <github link>".
 ctcp_version = on
 ctcp_time    = on
 ctcp_ping    = on
