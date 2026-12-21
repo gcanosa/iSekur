@@ -1584,6 +1584,10 @@ void Web::on_event(Ev e, Buffer* b, const Line* l) {
     case Ev::SPEAK:  // a plugin's text (nick: its language): the browser says it
         broadcast("{\"t\":\"speak\",\"lang\":" + json_str(l->nick) + ",\"text\":" + json_str(l->text) + "}");
         break;
+    case Ev::POPUP:
+        broadcast("{\"t\":\"popup\",\"buf\":" + std::to_string(b ? b->id : 0) + ",\"secs\":" + std::to_string((long long)l->ts) +
+                  ",\"title\":" + json_str(l->nick) + ",\"x\":" + json_str(l->text) + "}");
+        break;
     case Ev::NOTE:
         broadcast("{\"t\":\"note\",\"buf\":" + std::to_string(b->id) + ",\"err\":" + (l->kind == LK::ERROR ? "true" : "false") +
                   ",\"title\":" + json_str(l->nick) + ",\"x\":" + json_str(l->text) + "}");

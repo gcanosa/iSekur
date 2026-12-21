@@ -987,6 +987,8 @@ void Tui::draw() {
     if (c.logs_win) c.logs_win = false, logs_init();
     if (c.bans_win) c.bans_win = false, bw = BanWin{}, bw.open = true, bw.buf = c.bans_buf;
     if (c.bell) c.bell = false, tb_send("\a", 1);
+    for (auto& p : c.popup_out) desktop_popup(p);
+    c.popup_out.clear();
     if (!c.copy_out.empty()) copy_text(c.copy_out), c.copy_out.clear();  // isekur.copy
     const Theme& T = c.look(false);
     mirc_colors = T.lay("mirc_colors", "on") != "off";  // the drawn theme's, whichever was loaded last
@@ -4295,6 +4297,37 @@ void Tui::copy_text(const std::string& out) {
     c.flash = "Copied " + std::to_string(n) + (n == 1 ? " character" : " characters"), c.flash_until = now_ms() + 1000;
 }
 
+static bool on_path(const std::string& prog) {
+    std::string path = getenv("PATH") ? getenv("PATH") : "";
+    for (size_t a = 0; a <= path.size();) {
+        size_t b = path.find(':', a);
+        if (b == std::string::npos) b = path.size();
+        if (access((path.substr(a, b - a) + "/" + prog).c_str(), X_OK) == 0) return true;
+        a = b + 1;
+    }
+    return false;
+}
+
+// a program of the desktop, on its own: never a shell
+static void spawn(const std::vector<std::string>& args) {
+    std::vector<char*> av;
+    for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
+    av.push_back(nullptr);
+    pid_t p = fork();  // twice: nothing of it is left to reap, and its output stays off our screen
+    if (p == 0) {
+        if (fork() == 0) {
+            int nul = ::open("/dev/null", O_RDWR);
+            dup2(nul, 0), dup2(nul, 1), dup2(nul, 2);
+            for (int fd = 3; fd < 1024; fd++) close(fd);
+            setsid();
+            execvp(av[0], av.data());
+            _exit(127);
+        }
+        _exit(0);
+    }
+    if (p > 0) waitpid(p, nullptr, 0);
+}
+
 // A link (http(s)://, from linkify) in this machine's browser. Over SSH, with no display or no opener
 // it is copied instead: the browser would open on the wrong machine (the terminal's own Cmd/Ctrl+click works there).
 void Tui::open_link(const std::string& url) {
@@ -4308,33 +4341,55 @@ void Tui::open_link(const std::string& url) {
     const char* opener = "xdg-open";
     bool gui = getenv("DISPLAY") || getenv("WAYLAND_DISPLAY");
 #endif
-    bool found = false;
-    std::string path = getenv("PATH") ? getenv("PATH") : "";
-    for (size_t a = 0; a <= path.size() && !found;) {
-        size_t b = path.find(':', a);
-        if (b == std::string::npos) b = path.size();
-        found = access((path.substr(a, b - a) + "/" + opener).c_str(), X_OK) == 0;
-        a = b + 1;
-    }
-    if (getenv("SSH_CONNECTION") || getenv("SSH_TTY") || !gui || !found) {
+    if (remote || !gui || !on_path(opener)) {
         copy_text(url);
         c.flash = "Link copied (this machine can't open it): paste it in a browser", c.flash_until = now_ms() + 3000;
         return;
     }
-    pid_t p = fork();  // twice: nothing of the browser is left to reap, and its output stays off our screen
-    if (p == 0) {
-        if (fork() == 0) {
-            int nul = ::open("/dev/null", O_RDWR);
-            dup2(nul, 0), dup2(nul, 1), dup2(nul, 2);
-            for (int fd = 3; fd < 1024; fd++) close(fd);
-            setsid();
-            execlp(opener, opener, url.c_str(), (char*)nullptr);  // url starts with http:// or https://: never an option
-            _exit(127);
-        }
-        _exit(0);
-    }
-    if (p > 0) waitpid(p, nullptr, 0);
+    spawn({opener, url});  // url starts with http:// or https://: never an option
     c.flash = "Opening " + url, c.flash_until = now_ms() + 2000;
+}
+
+// isekur.popup's desktop notification: by the terminal when it is one that shows them (a click then brings it to the front),
+// else by this machine's own program, else (SSH) the sequence most terminals know: the others ignore it
+void Tui::desktop_popup(const Core::Popup& p) {
+    auto env = [](const char* k) { const char* v = getenv(k); return std::string(v ? v : ""); };
+    auto seq = [&](bool any) { return popup_seq(env("TERM"), env("TERM_PROGRAM"), env("LC_TERMINAL"), p.title, p.text, any); };
+    std::string s = seq(false);
+    if (s.empty() && !remote) {
+#if defined(__APPLE__)
+        spawn({"osascript", "-e", "on run a", "-e", "display notification (item 2 of a) with title (item 1 of a)", "-e", "end run", "--", p.title, p.text});
+        return;
+#else
+        if ((getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")) && on_path("notify-send")) { spawn({"notify-send", "-c", "im.received", "--", p.title, popup_body(p.text)}); return; }
+#endif
+    }
+    if (s.empty()) s = seq(true);
+    if (!s.empty()) tb_send(s.data(), s.size());
+}
+
+// isekur.popup's box, top right, over any window: never over the lock screen or a screensaver
+void Tui::draw_popup() {
+    pop_box = Box{}, pop_x0 = pop_x1 = -1;
+    int W = tb_width(), H = tb_height(), bw = std::min(W - 2, 46);
+    if (!c.popup.until || c.locked || c.lock_anim || !c.screen_by.empty() || bw < 16 || H < 8) return;
+    const Theme& T = c.look(false);
+    Style bs = sty(T, "menu", "nicklist"), hs = bs, ls = sty(T, "menu_border", "separator");
+    ls.bg = bs.bg, hs.attr |= A_BOLD;
+    std::vector<std::string> lines = wrap_words(c.popup.text, bw - 4);
+    if (lines.size() > 4) lines.resize(4), lines.back() += " \u2026";
+    int x0 = W - bw - 1, x1 = W - 2, y0 = 1, bh = (int)lines.size() + 2, y1 = y0 + bh - 1;
+    for (int y = y0; y <= y1; y++) fill(y, x0, x1 + 1, bs), cell(x0, y, U'│', ls), cell(x1, y, U'│', ls);
+    for (int x = x0; x <= x1; x++) cell(x, y0, U'─', ls), cell(x, y1, U'─', ls);
+    cell(x0, y0, U'┌', ls), cell(x1, y0, U'┐', ls), cell(x0, y1, U'└', ls), cell(x1, y1, U'┘', ls);
+    std::tie(pop_x0, pop_x1) = box_title(T, x0, x1, y0, c.popup.title, hs);
+    for (size_t i = 0; i < lines.size(); i++) text(x0 + 2, y0 + 1 + (int)i, x1 - 1, lines[i], bs, false);
+    pop_box = {x0, y0, bw, bh};
+}
+
+void Tui::present() {
+    draw_popup();
+    ::present();
 }
 
 // the word drawn under x,y in the chat, without the punctuation around it
@@ -4398,6 +4453,12 @@ void Tui::mouse(int mod, int k, int x, int y) {
         bool onf = false;
         for (auto& fh : fhits) onf = onf || (fh.y == y && x >= fh.x0 && x < fh.x1);
         if (onf != fold_hov) fold_hov = onf, c.dirty = true;  // onto an eventshidemgr row or off one: its highlight
+        return;
+    }
+    if ((k == TB_KEY_MOUSE_LEFT || k == TB_KEY_MOUSE_RIGHT) && !(mod & TB_MOD_MOTION) && pop_box.in(x, y)) {  // isekur.popup's: a click goes to its tab, its × or a right click only closes it
+        int id = k == TB_KEY_MOUSE_RIGHT || (y == pop_box.y && x >= pop_x0 && x <= pop_x1) ? 0 : c.popup.buf;
+        c.popup = {}, pop_box = Box{}, c.dirty = true;
+        if (Buffer* b = id ? tab_by_id(id) : nullptr) c.select(b);
         return;
     }
     if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && xbtn.kind && y == xbtn.y && x >= xbtn.x0 && x <= xbtn.x1) { close_box(); return; }

@@ -17,6 +17,7 @@ struct Tui {
     void fds(int& tty, int& resize);
     void on_readable();  // drain pending terminal events
     void draw();
+    bool remote = false;  // the terminal is over SSH: this machine's desktop isn't the user's
     long long ts_anim_until = 0;  // timestamp_hover: a time fading in or out, redraw ~30 times a second until then
 
     int blink_wait() const;      // ms to the next on/off of a blinking cursor (-1: none is drawn)
@@ -137,6 +138,11 @@ private:
     struct XBtn { int y = -1, x0 = 0, x1 = -1; char kind = 0; };
     XBtn xbtn;
     void close_box();
+    void present();          // draw()'s end: isekur.popup's box over whatever it drew, then the frame goes out
+    void draw_popup();
+    void desktop_popup(const Core::Popup& p);
+    Box pop_box;             // where that box is (w 0: none), for clicks
+    int pop_x0 = -1, pop_x1 = -1;  // its close button's columns
     void draw_lock(int W, int H, long long ms);  // the lock screen; ms: how far into Core::lock_anim
     std::u32string lock_in;  // the lock screen's password, apart from the input line
     long long peek_at = 0;  // locked under a screensaver: the password box is over it since (last key), 0 = only the screensaver

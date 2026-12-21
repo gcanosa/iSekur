@@ -510,6 +510,7 @@ int main(int argc, char** argv) {
     c.radio_sink = [&](const char* d, size_t n) { web.radio_data(d, n); };
 
     Tui tui(c);
+    tui.remote = getenv("SSH_CONNECTION") || getenv("SSH_TTY");
     if (local && !tui.init(err)) { fprintf(stderr, "terminal: %s\n", err.c_str()); return 1; }
     c.tty = local;
     if (local && c.lock_on()) c.set_lock(true, false);  // just the password: the screensaver waits for its idle time
@@ -565,6 +566,7 @@ int main(int argc, char** argv) {
         if (anim0 || typing || (c.tty && c.lock_anim)) wait = std::min(wait, 33);
         if (c.tty && now_ms() < tui.ts_anim_until) wait = std::min(wait, 33), c.dirty = true;  // timestamp_hover: a time fading
         if (!c.screen_by.empty()) wait = std::min(wait, 1000 / c.screen_fps);
+        if (c.tty && c.popup.until) wait = std::min(wait, (int)std::max(0LL, c.popup.until - now_ms()));
         if (c.flash_until) wait = std::min(wait, (int)std::max(0LL, c.flash_until - now_ms()));
         if (c.radio_on() || !c.radio.dying.empty()) wait = std::min(wait, 1000);  // its timeouts and restarts
         bool reels = c.tty && c.pwin.open && c.pwin.reels == 1;  // a plugin window's cassette turns in the terminal: ~8 frames a second
@@ -583,6 +585,7 @@ int main(int argc, char** argv) {
         if (typing || reels) c.dirty = true;
         if (c.tty && tui.blink_flipped()) c.dirty = true;
         if (c.tty && tui.in_selecting) tui.input_edge();
+        if (c.popup.until && now_ms() >= c.popup.until) c.popup = {}, c.dirty = true;
         if (c.flash_until && now_ms() >= c.flash_until) c.flash.clear(), c.flash_until = 0, c.dirty = true;
         guard("DCC", [&] { c.dccs_poll(fds, dcc0); });
         probe.lap("DCC");
@@ -616,7 +619,7 @@ int main(int argc, char** argv) {
         else if (c.tty && (hung || c.detach_req)) {
             tui.shutdown();
             ses.release('D');
-            c.tty = false;
+            c.tty = false, c.popup_out.clear();
             tty_off = time(nullptr);
             crumb("tty", hung ? "gone" : "detach");
             std::string msg = std::string(hung ? "\u25c0 Terminal gone: " : "\u25c0 Detached: ") + ses.who + ", attached " +
@@ -625,6 +628,7 @@ int main(int argc, char** argv) {
         }
         c.detach_req = false;
         if (t >= 0) {
+            tui.remote = ses.who.find(" (ssh)") != std::string::npos;
             if (!tui.init(err, t)) {
                 c.print(home, LK::ERROR, "Attach failed: " + err), ses.release('F');
             }

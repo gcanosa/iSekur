@@ -2471,6 +2471,12 @@ function onMsg(ev) {
     if (m.buf === bBuf && m.mode === bMode) { bans = m; bansAt = Date.now(); if (dbans.open) renderBans(); }
   } else if (m.t === "plugins") {
     plug = m; if (dplug.open) renderPlugins();
+  } else if (m.t === "popup") {  // isekur.popup's box: a click goes to its tab (system notifications are the bell's)
+    const t = el("div", "toast");
+    t.append(el("b", "", m.title), el("span", "", m.x));
+    t.onclick = () => { t.remove(); if (bufs.has(m.buf)) select(m.buf); };
+    $("#toasts").append(t);
+    setTimeout(() => t.remove(), m.secs * 1000);
   } else if (m.t === "note") {
     toast(m);
   } else if (m.t === "dcc") {

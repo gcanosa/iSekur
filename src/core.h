@@ -380,11 +380,15 @@ struct PluginInfo {
     bool has_panel() const { return !panel_lines.empty() || panel_sky >= 0 || !panel_actions.empty(); }
 };
 struct CatalogRow { std::string name, version, local, desc; bool installed, update, edited, too_new; std::string author = {}, contact = {}; bool official = false; };  // local: the installed version
+// a desktop notification as the escape sequence this terminal knows, "" when it isn't one known to have them; any: send the
+// common one anyway (over SSH, where nothing else reaches the user's desktop). title and text: no control characters
+std::string popup_seq(const std::string& term, const std::string& prog, const std::string& lc_term, std::string title, const std::string& text, bool any);
+std::string popup_body(const std::string& text);  // for notify-send, which reads markup and backslash escapes in it
 std::string plugin_version(const std::string& lua);  // its "-- version: 1.2" line near the top, "" if none
 std::string plugin_header(const std::string& lua, const std::string& key);  // "-- key: value" near the top, "" if none
 std::string plugin_sec(const std::string& name, const std::string& scope);  // [plugin.name], [plugin.name@scope]  // auto_away & co. still in [general] or a [server.X]: auto-away is a plugin now
 inline constexpr unsigned long long UPLOAD_MAX = 1ULL << 30;  // a file given to iSekur (webchat upload, /upload): 1 GB
-#define PLUGIN_API 20  // isekur.api: the catalog hides plugins that need a newer one
+#define PLUGIN_API 21  // isekur.api: the catalog hides plugins that need a newer one
 bool plugin_name_ok(const std::string& n);  // letters, digits, _ -
 // what a terminal types when files are dropped on it ("a b" 'a b' a\ b file:///a%20b), as paths; empty unless every word is a regular file
 std::vector<std::string> dropped_paths(const std::string& text);
@@ -519,7 +523,7 @@ struct UpdateCheck {
     std::string ver;
     std::atomic<bool> done{false};
 };
-enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT };  // TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
+enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT, POPUP };  // TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
 
 struct Core {
     Ini cfg, unsaved;  // unsaved: /set changes not yet written by /save
@@ -761,6 +765,11 @@ struct Core {
     struct Choice { std::string by, id, title; std::vector<std::string> text, items; int sel = 1; std::string input, value; };
     std::deque<Choice> choices;
     void choice_act(int index, const std::string& text = "");
+    // isekur.popup (API 21): desktop: a system notification, sent on the terminal's next frame; box: drawn over the terminal's
+    // top right corner until `until` (0: none), and a toast in the webchat. buf: the tab a click on the box goes to, 0 none
+    struct Popup { std::string title, text; int buf = 0; long long until = 0; };
+    std::vector<Popup> popup_out;  // the desktop ones waiting for that frame
+    Popup popup;                   // the box: one at a time, a new one takes its place
     std::string copy_out;  // isekur.copy: put in the terminal's clipboard (OSC 52) on its next frame
     void copy_text_out(const std::string& text);
     void pwin_act(const std::string& action, int index, int button = 0, const std::string& text = "");  // a click or a key in it: "pick", "button" (button: 1-based; index: its list row), "slider" (index: its value), "tab" (index: the tab), "search" (text), "back" (Backspace), "close"

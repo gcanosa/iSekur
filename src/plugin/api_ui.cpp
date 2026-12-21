@@ -511,9 +511,77 @@ static int l_tab(lua_State* L) {
     return 0;
 }
 
+// a line as a notification can carry it: no formatting or control characters (an ESC would end the terminal's sequence), n characters at most
+static std::string popup_line(const std::string& s, size_t n) {
+    std::string out;
+    bool cut = false;
+    mirc_walk(s, Style{}, [&](uint32_t cp, const Style&) {
+        if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) cp = ' ';
+        if (n) n--, utf8_put(out, cp);
+        else cut = true;
+    });
+    return cut ? out + "\u2026" : out;
+}
+
+std::string popup_seq(const std::string& term, const std::string& prog, const std::string& lc_term, std::string title, const std::string& text, bool any) {
+    auto has = [&](const char* s) { return term.find(s) != std::string::npos; };
+    if (term == "linux") return "";  // the console would print it
+    bool tmux = prog == "tmux" || term.rfind("tmux", 0) == 0;
+    bool osc9 = prog == "iTerm.app" || lc_term == "iTerm2" || has("kitty");
+    bool osc777 = has("ghostty") || term.rfind("foot", 0) == 0 || prog == "ghostty" || prog == "WezTerm";
+    if (!any && (tmux || (!osc9 && !osc777))) return "";  // tmux passes it on only with allow-passthrough
+    std::replace(title.begin(), title.end(), ';', ',');   // it ends the title there
+    std::string s = osc9 ? "\x1b]9;" + title + ": " + text + "\x07" : "\x1b]777;notify;" + title + ";" + text + "\x07";
+    return tmux ? "\x1bPtmux;\x1b" + s + "\x1b\\" : s;
+}
+
+std::string popup_body(const std::string& text) {
+    std::string o;
+    for (char ch : text) o += ch == '&' ? "&amp;" : ch == '<' ? "&lt;" : ch == '>' ? "&gt;" : ch == '\\' ? "\\\\" : std::string(1, ch);
+    return o;
+}
+
+// popup{title, text, srv, target, desktop, box, secs}: a notification: the desktop's, through the terminal iSekur is on (desktop, the
+// default), and/or a box in the terminal and the webchat (box) for secs; a click on the box goes to srv's tab target. false: nothing
+// is attached to show it, or the screen is locked (it would show what the lock hides)
+static int l_popup(lua_State* L) {
+    Core& c = *self(L)->c;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    auto str = [&](const char* k) {
+        lua_getfield(L, 1, k);
+        std::string v = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+        lua_pop(L, 1);
+        return v;
+    };
+    auto yes = [&](const char* k, bool def) { lua_getfield(L, 1, k); bool v = lua_isnil(L, -1) ? def : lua_toboolean(L, -1); lua_pop(L, 1); return v; };
+    Core::Popup p{popup_line(str("title"), 80), popup_line(str("text"), 300)};
+    if (p.title.empty()) p.title = self(L)->name;
+    lua_getfield(L, 1, "secs");
+    double secs = lua_isnumber(L, -1) ? std::clamp((double)lua_tonumber(L, -1), 1.0, 60.0) : 8;
+    lua_pop(L, 1);
+    bool desktop = yes("desktop", true) && c.tty, box = yes("box", false) && (c.tty || c.web_up);
+    if (c.locked || (!desktop && !box)) { lua_pushboolean(L, 0); return 1; }
+    std::string srv = str("srv");
+    Buffer* to = nullptr;
+    for (auto& s : c.servers)
+        if (s->cfg.name == srv)
+            to = str("target").empty() ? s->status : c.find(s.get(), str("target"));
+    p.buf = to ? to->id : 0;
+    if (desktop) c.popup_out.push_back(p);
+    if (box) {
+        p.until = now_ms() + (long long)(secs * 1000);
+        c.popup = p;
+        Line l{(time_t)secs, LK::INFO, p.title, p.text};  // the time is how long it stays
+        c.notify(Ev::POPUP, to, &l);
+    }
+    c.dirty = true;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 // what the isekur table gets from this file (host.cpp's load registers it)
 const luaL_Reg plug::api_ui[] = {
     {"window", l_window}, {"choose", l_choose}, {"copy", l_copy}, {"screen", l_screen}, {"put", l_put}, {"inactive", l_inactive}, {"view", l_view},
     {"lock", l_lock}, {"tint", l_tint}, {"panel", l_panel}, {"sort_tabs", l_sort_tabs}, {"theme", l_theme}, {"nick_color", l_nick_color},
-    {"nicklist_colors", l_nicklist_colors}, {"fold", l_fold}, {"tab", l_tab},
+    {"nicklist_colors", l_nicklist_colors}, {"fold", l_fold}, {"tab", l_tab}, {"popup", l_popup},
     {nullptr, nullptr}};

@@ -6167,6 +6167,45 @@ print("loaded")
             assert(!tab() && cmd_has("[" + net + "/#chan] me: gone"));
             if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);
         }
+        {  // popup (API 21, isekur.popup): a highlight as a desktop notification, a box, both or neither
+            pc.exec(ph, "/plugin install popup");
+            wait_catalog();
+            assert(said("popup " + ver["popup"] + " installed and on"));
+            auto in = [&](const std::string& l) { assert(irc_parse(l, pm)), pc.handle(ps, pm); };
+            std::string net = ps->cfg.name, web;
+            bool was = pc.tty;
+            auto wl = pc.listener;
+            pc.listener = [&](Ev e, Buffer* b, const Line* l) { if (e == Ev::POPUP) web = l->nick + "|" + l->text + "|" + (b ? b->name : "-"); };
+            pc.popup_out.clear(), pc.popup = {}, pc.tty = true, pc.select(ph);
+            in(":bob!u@h PRIVMSG #chan :me: \x02hi\x02 \x1b]52;c;x\x07 there"), in(":bob!u@h PRIVMSG #chan :not for you");
+            assert(pc.popup_out.size() == 1 && !pc.popup.until && web.empty());  // the desktop's only, by default
+            assert(pc.popup_out[0].title == "bob in #chan (" + net + ")" && pc.popup_out[0].buf == pchan->id);
+            assert(pc.popup_out[0].text.find("me: hi ") == 0 && pc.popup_out[0].text.find_first_of("\x02\x07\x1b") == std::string::npos);
+            pc.popup_out.clear(), pc.active_at = time(nullptr), pc.select(pchan);
+            in(":bob!u@h PRIVMSG #chan :me: seen");
+            assert(pc.popup_out.empty());  // you're looking at it
+            pc.active_at = time(nullptr) - 100;
+            in(":bob!u@h PRIVMSG #chan :me: away from the keyboard");
+            assert(pc.popup_out.size() == 1);
+            pc.popup_out.clear(), pc.select(ph);
+            pc.exec(ph, "/plugin set popup box on"), pc.exec(ph, "/plugin set popup desktop off");
+            in(":bob!u@h PRIVMSG #chan :\x01" "ACTION pokes me\x01");
+            assert(pc.popup_out.empty() && pc.popup.until > now_ms() && pc.popup.text == "* bob pokes me" && web == pc.popup.title + "|* bob pokes me|#chan");
+            pc.exec(ph, "/plugin set popup desktop on");
+            in(":bob!u@h PRIVMSG #chan :me: both");
+            assert(pc.popup_out.size() == 1 && pc.popup.text == "me: both");
+            pc.popup_out.clear(), pc.popup = {}, pc.locked = true;
+            in(":bob!u@h PRIVMSG #chan :me: secret");
+            assert(pc.popup_out.empty() && !pc.popup.until);  // nothing over a lock screen
+            pc.locked = false, pc.tty = was, pc.listener = wl;
+            pc.exec(ph, "/plugin remove popup"), pc.select(pchan);
+            // the sequence each terminal knows
+            assert(popup_seq("xterm-ghostty", "", "", "a;b", "c;d", false) == "\x1b]777;notify;a,b;c;d\x07");
+            assert(popup_seq("xterm-256color", "iTerm.app", "", "a", "b", false) == "\x1b]9;a: b\x07" && popup_seq("xterm-kitty", "", "", "a", "b", false) == "\x1b]9;a: b\x07");
+            assert(popup_seq("xterm-256color", "", "", "a", "b", false).empty() && popup_seq("xterm-256color", "", "", "a", "b", true) == "\x1b]777;notify;a;b\x07");
+            assert(popup_seq("tmux-256color", "tmux", "", "a", "b", false).empty() && popup_seq("tmux-256color", "tmux", "", "a", "b", true) == "\x1bPtmux;\x1b\x1b]777;notify;a;b\x07\x1b\\");
+            assert(popup_seq("linux", "", "", "a", "b", true).empty() && popup_body("<b>&\\n") == "&lt;b&gt;&amp;\\\\n");
+        }
         // awaylog: highlights and PMs while detached, one summary (INFO badge) in the tab you're on once you're back
         pc.exec(ph, "/plugin install awaylog");
         wait_catalog();
