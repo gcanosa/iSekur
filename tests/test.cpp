@@ -6156,13 +6156,52 @@ print("loaded")
             pc.exec(ph, "/plugin enable highmon " + net + "/#chan");
             pc.close(tab());
             in(":bob!u@h PRIVMSG #chan :me: back");  // closed: the next one opens it again
-            assert(tab() && tab()->lines.size() == 1 && pc.active == pchan);
+            assert(tab() && tab()->lines.size() == 6 && mirc_strip(tab()->lines.back().text) == "[" + net + "/#chan] me: back" && pc.active == pchan);  // with what it had
             pc.exec(pchan, "/highmon");
             assert(pc.active == tab());
             pc.exec(ph, "/plugin set highmon cmd on");  // both
             in(":bob!u@h PRIVMSG #chan :me: both");
             assert(tab()->lines.back().nick == "bob" && cmd_has("[" + net + "/#chan] me: both"));
+            // kept on disk: what a crash leaves is the file as it is right after a line, with no unloading
+            std::string data = pdir + "/highmon.data";
+            auto disk = [&] { std::ifstream f(data, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+            auto rows = [&] { std::string d = disk(); return std::count(d.begin(), d.end(), '\n'); };
+            auto crash = [&](const std::string& d) {  // the plugin starts again on that file, its tab gone
+                pc.close(tab());
+                std::ofstream(data, std::ios::binary) << d;
+                pc.exec(ph, "/plugin reload highmon"), pc.plugin_emit("tick", nullptr, "");
+            };
+            pc.plugin_emit("tick", nullptr, "");  // a second line in the same second waits for this
+            std::string d = disk();
+            struct stat st;
+            assert(rows() == 7 && d.find("me: both") != std::string::npos && stat(data.c_str(), &st) == 0 && (st.st_mode & 077) == 0);
+            size_t p0 = d.find('\t') + 1;
+            time_t old = time(nullptr) - 3 * 86400;
+            d.replace(p0, d.find("\\n", p0) - p0, std::to_string(old));  // the first one said three days ago
+            crash(d);
+            assert(tab() && tab()->lines.size() == 7 && tab()->lines[0].ts == old && tab()->lines[0].nick == "bob" && tab()->lines[0].kind == LK::MSG);
+            assert(tab()->lines[1].kind == LK::ACTION && mirc_strip(tab()->lines[6].text) == "[" + net + "/#chan] me: both" && !tab()->activity);
+            pc.exec(ph, "/plugin set highmon keep 2");
+            crash(d);
+            assert(tab()->lines.size() == 6 && rows() == 6 && tab()->lines[0].kind == LK::ACTION);  // three days is too old
+            pc.cfg["server." + net]["keep_history"] = "off";
+            in(":bob!u@h PRIVMSG #chan :me: off the record");
+            pc.plugin_emit("tick", nullptr, "");
+            assert(tab()->lines.size() == 7 && rows() == 6 && disk().find("off the record") == std::string::npos);
+            pc.cfg["server." + net].erase("keep_history");
+            pc.exec(pchan, "/clear");
+            assert(rows() == 6);  // another tab's
+            pc.exec(tab(), "/clear");
+            assert(tab()->lines.empty() && rows() == 0);
+            crash(disk());
+            assert(tab() && tab()->lines.empty());
+            in(":bob!u@h PRIVMSG #chan :me: anew"), pc.plugin_emit("tick", nullptr, "");
+            assert(rows() == 1);
+            pc.exec(ph, "/plugin set highmon keep -1");
+            in(":bob!u@h PRIVMSG #chan :me: ram"), pc.close(tab()), pc.exec(ph, "/plugin reload highmon"), pc.plugin_emit("tick", nullptr, "");
+            assert(rows() == 0 && tab()->lines.empty());
             pc.close(tab()), pc.exec(ph, "/plugin remove highmon"), pc.select(pchan);
+            assert(access(data.c_str(), F_OK) != 0);
             in(":bob!u@h PRIVMSG #chan :me: gone");
             assert(!tab() && cmd_has("[" + net + "/#chan] me: gone"));
             if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);

@@ -163,6 +163,8 @@ static int l_store_set(lua_State* L) {  // store_set(key, value): nil removes it
     p->store_dirty = true;
     return 0;
 }
+// store_save(): on disk now, for what a crash mustn't take; false: it couldn't be written (tried again later)
+static int l_store_save(lua_State* L) { lua_pushboolean(L, store_flush(self(L))); return 1; }
 static int l_store_keys(lua_State* L) {  // every key in the store (unordered)
     Plugin* p = self(L);
     store_load(p);
@@ -603,7 +605,7 @@ static int l_json_decode(lua_State* L) {
 const luaL_Reg plug::api_core[] = {
     {"on", l_on}, {"command", l_command}, {"setting", l_setting}, {"opt", l_opt}, {"set", l_set},
     {"say", l_say}, {"send", l_send}, {"print", l_print}, {"exec", l_exec}, {"store_get", l_store_get},
-    {"store_set", l_store_set}, {"store_keys", l_store_keys}, {"active", l_active}, {"date", l_date},
+    {"store_set", l_store_set}, {"store_keys", l_store_keys}, {"store_save", l_store_save}, {"active", l_active}, {"date", l_date},
     {"is_chan", l_is_chan}, {"servers", l_servers}, {"channels", l_channels}, {"away", l_away},
     {"attached", l_attached}, {"idle", l_idle}, {"sent", l_sent}, {"detached_for", l_detached_for}, {"time", l_time},
     {"me", l_me}, {"nick", l_nick}, {"rank", l_rank}, {"http", l_http}, {"json_decode", l_json_decode}, {"upload", l_upload}, {"share", l_share}, {"embed", l_embed}, {"proxy", l_proxy},

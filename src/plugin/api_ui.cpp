@@ -485,7 +485,7 @@ Core::FoldCfg Core::fold_cfg(const Buffer* b) const {
     return f;
 }
 
-// tab{topic, nick, text, action, notice, focus}: the plugin's own tab, "*" + its name: opened when it isn't there (you stay
+// tab{topic, nick, text, action, notice, focus, time}: the plugin's own tab, "*" + its name: opened when it isn't there (you stay
 // where you are, unless focus) and, with text, a line added. tab(): whether it is open. The user closes it like any other
 static int l_tab(lua_State* L) {
     Core& c = *self(L)->c;
@@ -505,7 +505,13 @@ static int l_tab(lua_State* L) {
     if (std::string t = str("text"); !t.empty()) {
         std::string nick = str("nick");
         LK k = yes("action") ? LK::ACTION : yes("notice") ? LK::NOTICE : nick.empty() ? LK::INFO : LK::MSG;
-        c.add(b, Line{time(nullptr), k, nick, t, false, false, true});  // not a highlight: the line it copies has rung already
+        lua_getfield(L, 1, "time");  // a line it kept from before: when it was said
+        time_t now = time(nullptr), at = lua_isnumber(L, -1) ? std::clamp((time_t)lua_tonumber(L, -1), (time_t)0, now) : now;
+        lua_pop(L, 1);
+        bool was = c.quiet_add;
+        c.quiet_add = was || at < now;  // an old line doesn't type itself out
+        c.add(b, Line{at, k, nick, t, false, false, true});  // not a highlight: the line it copies has rung already
+        c.quiet_add = was;
     }
     if (yes("focus")) c.select(b);
     return 0;

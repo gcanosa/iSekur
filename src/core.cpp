@@ -1493,7 +1493,7 @@ void Core::add(Buffer* b, Line l) {
     // e2e_effect: an encrypted line (de)crypts itself, in place of /typing; /typing: other people's messages type themselves out
     if (l.e2e && (l.kind == LK::MSG || l.kind == LK::ACTION) && opt_on(b->srv, "e2e_effect", true))
         l.fx_at = l.fx_at ? l.fx_at : now_ms(), typing_until = std::max(typing_until, l.fx_at + E2E_FX_MS + 50);
-    else if (!l.self && (l.kind == LK::MSG || l.kind == LK::ACTION || l.kind == LK::NOTICE) && opt_on(b->srv, "typing_effect", false))
+    else if (!l.self && (l.kind == LK::MSG || l.kind == LK::ACTION || l.kind == LK::NOTICE) && !quiet_add && opt_on(b->srv, "typing_effect", false))
         l.typed_at = now_ms(), typing_until = std::max(typing_until, l.typed_at + 2100);
     if (!plugin_depth) show(b, l);  // a plugin's string is what the screens show (lolcat); the log keeps what was said
     b->lines.push_back(std::move(l));
@@ -1527,7 +1527,8 @@ void Core::hilight_out(Buffer* b, const std::string& target, bool priv) {
     std::string where = "\x02[" + s->cfg.name + "/" + b->name + "]\x02 ";
     // unlike "message", a reply to you counts and what a plugin hid isn't here
     if (plugin_emit("highlight", s, target, {{"nick", l.nick}, {"text", l.said.empty() ? l.text : l.said}, {"notice", l.kind == LK::NOTICE},
-                                             {"action", l.kind == LK::ACTION}, {"private", priv}})) return;
+                                             {"action", l.kind == LK::ACTION}, {"private", priv},
+                                             {"saved", !l.nolog && (opt_on(s, "log", false) || opt_on(s, "keep_history", true))}})) return;
     if (!opt_on(s, "hilight_window", true)) return;
     l.text = where + l.text;
     add(bufs.front().get(), std::move(l));
