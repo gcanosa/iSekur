@@ -36,15 +36,16 @@ status_info = up
 cpu_levels = 50 75 90
 mem_levels = 70 85 95
 
-input_prompt = on            ; what stands left of the input line, terminal and webchat: the tab's name, or the theme's own (weechat: your nick); off: nothing
+input_prompt = on            ; what stands left of the input line: the tab's name, or the theme's own (weechat: your nick); off: nothing. In the webchat the empty line's hint says it instead, unless the theme has its own or looks like a terminal client
 mouse     = on               ; click tabs/nicks, wheel scrolls, drag copies; F3 toggles
 cursor    = blink            ; the text cursor, drawn by iSekur so it shows over SSH too: blink | block (steady) | off (invisible)
 
 web_font      = theme      ; webchat font: theme (its font, else mono) | mono | sans | serif | classic (Courier) | terminal (Lucida/Monaco) | humanist (Verdana)
-web_font_size = 14         ; webchat text size in px (Alt+[ and Alt+] there change it)
+web_font_size = 16         ; webchat text size in px (Alt+[ and Alt+] there change it); its lists, bars and windows grow with it
+web_compact   = off        ; on: the webchat's lines and lists closer together, the time and nick on every line
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
-web_tree_width = 220       ; the webchat's tab list width in px (120-600)
+web_tree_width = 248       ; the webchat's tab list width in px (120-600)
 web_unread_badge = on      ; off: no count of unread messages next to the webchat's tabs
 
 # The iSekur banner at startup: in the theme's colors, or white and gray.

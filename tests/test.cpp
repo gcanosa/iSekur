@@ -155,7 +155,7 @@ struct TuiTest {
         assert((evs == std::vector<Ev>{Ev::TINT, Ev::TINT}));  // the theme only: no tab's lines go to the webchat again
         core.listener = heard;
         core.cfg["general"]["web_font_size"] = "", core.theme.layout.erase("font_size");
-        assert(core.web_font_step(-1) == 13 && size() == "13");
+        assert(core.web_font_step(-1) == 15 && size() == "15");
         core.cfg["general"]["web_font_size"] = "40";
         assert(core.web_font_step(1) == 40 && !(core.unsaved.count("general") && core.unsaved["general"].count("web_font_size")));
         core.cfg["general"]["web_font_size"] = fs;
@@ -5371,6 +5371,13 @@ end)
             sy.theme.el["default"] = Style{0xffffff, 0x101010, 0};
             sy.theme.el["tabbar"] = Style{0xffffff, 0x415364, 0}, sy.theme.el["tab_hilight"] = Style{0xffffff, 0xe74c3c, 0};
             Web tw(sy);
+            {  // /set web_compact: the page hears it at once
+                bool told = false;
+                auto heard = std::exchange(sy.listener, [&](Ev e, Buffer*, const Line*) { told |= e == Ev::THEME; });
+                sy.exec(yb, "/set web_compact on");
+                assert(told && tw.theme_json().find("\"compact\":\"on\"") != std::string::npos);
+                sy.exec(yb, "/set web_compact off"), sy.listener = heard;
+            }
             // a highlighted tab's color is drawn on the tab list: tinted for that, not for the badge's red (where it would turn black)
             assert(tw.theme_json().find("\"tab_hilight\":{\"fg\":\"" + rgb_hex(tint_fg(0xffffff, 0x415364, tt)) + "\"") != std::string::npos);
             assert(tint_fg(0xffffff, 0xe74c3c, tt) != tint_fg(0xffffff, 0x415364, tt));
