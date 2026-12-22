@@ -774,6 +774,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), 
 /* isekur.popup's: someone wants you, so larger than the others */
 .toast.pop { width: min(440px, calc(100vw - 32px)); padding: 14px 18px; border-left-width: 4px; font-size: calc(16px * var(--z, 1)); line-height: 1.4; }
 .toast.pop b { margin-bottom: 4px; }
+.toast.pop button { display: block; margin-top: 10px; padding: 5px 12px; font: inherit; font-size: calc(13px * var(--z, 1)); color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
 #toasts:has(.pop) { max-width: min(440px, calc(100vw - 32px)); }
 .toast.err { border-left-color: var(--error-fg, #ff5f5f); }
 .toast b { display: block; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
@@ -2475,12 +2476,18 @@ function onMsg(ev) {
     if (m.buf === bBuf && m.mode === bMode) { bans = m; bansAt = Date.now(); if (dbans.open) renderBans(); }
   } else if (m.t === "plugins") {
     plug = m; if (dplug.open) renderPlugins();
-  } else if (m.t === "popup") {  // isekur.popup's box: a click goes to its tab (system notifications are the bell's)
+  } else if (m.t === "popup") {  // isekur.popup's box: a click goes to its tab. Not looking at the page: the system's too (the bell's tag, so a line shows once)
     const t = el("div", "toast pop");
     t.append(el("b", "", m.title), el("span", "", m.x));
     t.onclick = () => { t.remove(); if (bufs.has(m.buf)) select(m.buf); };
+    if ("Notification" in window && Notification.permission !== "denied" && !canNotify() && !notifyNo) {  // never asked here: offer it
+      const o = el("button", "", "Notify me outside the browser too");
+      o.onclick = e => { e.stopPropagation(); t.remove(); $("#bell").click(); };
+      t.append(o);
+    }
     $("#toasts").append(t);
     setTimeout(() => t.remove(), m.secs * 1000);
+    if (canNotify() && (document.hidden || !document.hasFocus())) notify(m.title, m.x, "isekur-" + m.buf, m.buf);
   } else if (m.t === "note") {
     toast(m);
   } else if (m.t === "dcc") {
@@ -5206,8 +5213,8 @@ function beep(soft) {
 }
 // Highlights and private messages you're not looking at: a count in the tab
 // title, plus a desktop notification once the bell is switched on.
-let missed = 0, notifyOn = false;
-try { notifyOn = localStorage.getItem("notify") === "1"; } catch (e) {}
+let missed = 0, notifyOn = false, notifyNo = false;  // notifyNo: switched off here, so don't offer it again
+try { const v = localStorage.getItem("notify"); notifyOn = v === "1"; notifyNo = v === "0"; } catch (e) {}
 const canNotify = () => notifyOn && "Notification" in window && Notification.permission === "granted";
 // window = win95: Windows 2000 ones, like the other buttons' .px icons
 const PX_BELL = '<svg class="px" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><defs><linearGradient id="w2b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset="1" stop-color="#c88a00"/></linearGradient></defs><path d="M8 1.6c-2.6 0-4 2-4 4.6v3L2.4 11.6v1h11.2v-1L12 9.2v-3c0-2.6-1.4-4.6-4-4.6z" fill="url(#w2b)" stroke="#7a5600" stroke-width=".9" stroke-linejoin="round"/><path d="M6.4 13.2a1.6 1.6 0 0 0 3.2 0z" fill="#7a5600"/></svg>', PX_BELLOFF = '<svg class="px" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><defs><linearGradient id="w2b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset="1" stop-color="#c88a00"/></linearGradient></defs><path d="M8 1.6c-2.6 0-4 2-4 4.6v3L2.4 11.6v1h11.2v-1L12 9.2v-3c0-2.6-1.4-4.6-4-4.6z" fill="url(#w2b)" stroke="#7a5600" stroke-width=".9" stroke-linejoin="round"/><path d="M6.4 13.2a1.6 1.6 0 0 0 3.2 0z" fill="#7a5600"/><path d="M2 2l12 12" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M2 2l12 12" stroke="#d80c0c" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -5226,21 +5233,30 @@ function alertFor(b, id, l) {
 let swReg = null;
 navigator.serviceWorker?.register("/sw.js").then(r => swReg = r, () => {});
 navigator.serviceWorker?.addEventListener("message", e => noteClick(e.data));
-function noteClick(d) { if (d === "files") openFiles(); else select(d); }
+function noteClick(d) { if (d === "files") openFiles(); else if (bufs.has(d)) select(d); }
+const noted = {};  // tag: when it last came
 function notify(title, body, tag, data) {
+  // a tab's next one replaces its last, silently unless renotify; not within a second: the popup's and the line's are the same message
+  const now = Date.now(), renotify = now - (noted[tag] || 0) > 1000;
+  noted[tag] = now;
   // showNotification rejects until the worker is active (the first visit, or an update): then the page's own one
-  const plain = () => { try { const n = new Notification(title, {body, tag}); n.onclick = () => { window.focus(); noteClick(data); n.close(); }; } catch (e) {} };
-  if (swReg) return swReg.showNotification(title, {body, tag, data}).catch(plain);
+  const plain = () => { try { const n = new Notification(title, {body, tag, renotify}); n.onclick = () => { window.focus(); noteClick(data); n.close(); }; } catch (e) {} };
+  if (swReg) return swReg.showNotification(title, {body, tag, renotify, data}).catch(plain);
   plain();
 }
 function seen() { missed = 0; document.title = "iSekur Webchat"; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) seen(); });
 $("#bell").onclick = async () => {
-  if (!("Notification" in window)) { $("#bell").title = "This browser has no notifications"; return; }
+  const no = text => askBox({title: "Notifications", text});
+  if (!("Notification" in window)) return no("This browser has no notifications here. On an iPhone or iPad, add the webchat to the Home Screen and open it from there.");
+  if (!isSecureContext) return no("Browsers only allow notifications over HTTPS with a certificate they trust, or on localhost.");
   notifyOn = !canNotify();
   if (notifyOn && Notification.permission !== "granted") notifyOn = await Notification.requestPermission() === "granted";
+  notifyNo = !notifyOn;
   try { localStorage.setItem("notify", notifyOn ? "1" : "0"); } catch (e) {}
   bell();
+  if (notifyOn) notify("iSekur", "Notifications are on", "isekur-on");  // seen at once whether the system lets them through
+  else if (Notification.permission === "denied") no("The browser blocks notifications from this page: allow them in its settings for this site, then click the bell again.");
 };
 bell();
 // the word under the pointer in the chat (split on spaces only: "#chan" keeps its "#")
