@@ -730,6 +730,9 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   :is(.inline, .compact) .l { display: flow-root; margin: 0; padding-block: .125rem; } :is(.inline, .compact) .l.art { padding-block: 0; }
   :is(.inline, .compact) .l > :is(.nk, .tx) { display: inline; padding: 0; font-size: 1rem; line-height: 1.45; } .compact .l .nk { padding-right: .5rem; } .compact .l .ts { display: block; float: right; margin-left: .75rem; } .inline .l .ts { display: none; }
   .compact .l.hl .nk { margin-right: .5rem; padding: 0 .375rem; }
+  /* a MOTD (and /whois) is drawn in columns: text as small as its widest row needs (--cols: motdFit()), so none wraps. .62: a monospaced letter's width */
+  :root .l.l.motd { display: block; margin: 0; padding: 0 max(.875rem, env(safe-area-inset-right)) 0 max(.875rem, env(safe-area-inset-left)); } :root .l.l.motd > :is(.nk, .ts) { display: none; }
+  :root .l.l.motd > .tx { display: block; line-height: 1.4; font-size: min(.8125rem, calc((100vw - max(.875rem, env(safe-area-inset-left)) - max(.875rem, env(safe-area-inset-right))) / (var(--cols, 80) * .62))); }
   :is(.newmark, .daymark) { display: flex; gap: .75rem; padding: 0 .875rem; }
   :is(.newmark, .daymark)::before, :is(.newmark, .daymark)::after { content: ""; flex: 1; height: 1px; align-self: center; border: 0; background: currentColor; opacity: .5; }
   #input { margin: 0; padding: .25rem max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)) !important; }
@@ -1262,13 +1265,19 @@ function addLine(parent, b, l) {
     if (same(".ts")) d.classList.add("st");
     if (l.k === "msg" && q.classList.contains("k-msg") && !l.h && !q.classList.contains("hl") && same(".nk")) d.classList.add("sn");
   }
-  parent.append(d); foldAdd(d, b, l); return d;
+  parent.append(d); foldAdd(d, b, l); if (parent.style && d.matches(".motd")) motdFit(parent); return d;
 }
 const isCompact = () => document.documentElement.classList.contains("compact");  // /set web_compact on
 // the time column is as wide as the longest time in the box: the format is the user's own (/set timestamp; off: no column)
 function tsFit(box) {
   const n = [...box.querySelectorAll(".ts")].map(t => t.textContent.length);
   n.length ? box.style.setProperty("--tsn", Math.max(...n)) : box.style.removeProperty("--tsn");
+  motdFit(box);
+}
+// a phone sizes a MOTD's text to its widest row. One over 80 columns is prose: it wraps, and doesn't make the others tiny
+function motdFit(box) {
+  const n = [...box.querySelectorAll(".motd > .tx")].map(t => [...t.textContent.trimEnd()].length).filter(n => n <= 80);
+  box.style.setProperty("--cols", Math.max(20, ...n));
 }
 // at each midnight "end of Thu 10 Dec" under the day's last line and "start of Fri 11 Dec" over what comes next, as the terminal draws them.
 // l goes into box next; none: only the clock moved. A "start of" mark counts as its day's (de_, dy_). Lines only this page shows have no day.
@@ -2169,7 +2178,7 @@ function onMsg(ev) {
     for (const l of m.lines) addLine(frag, b, l);
     if (box.firstElementChild?.classList.contains("daymark")) box.firstElementChild.remove();  // its first line is no longer the first
     dayMark(frag, b.lines[m.lines.length]);  // between them and the ones shown
-    box.prepend(frag); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
+    box.prepend(frag); motdFit(box); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
     moreLines();  // still too few to scroll (a run of hidden joins)
   } else if (m.t === "alert") {  // the line that opened a tab: it came with the tab's lines
     const b = bufs.get(m.buf); if (b) alertFor(b, m.buf, m.line);
