@@ -1573,6 +1573,7 @@ function barVars(b) {
 }
 let flash = "";  // a word on the status bar for a moment (Alt+C: "Copied 42 characters")
 function renderStatus() {
+  moreShown = !atBottom();  // before the line is emptied: on a phone it then has no height, and Safari, asked to measure, scrolls the chat back by that much (the last message ended up under it)
   const b = bufs.get(active), st = $("#stl"), si = $("#sti"); st.textContent = si.textContent = "";
   $("#clip").classList.toggle("on", !!(b && b.drop && !b.ask));  // a plugin takes files in this tab (shown on touch screens only)
   if (!b) return;
@@ -1581,7 +1582,6 @@ function renderStatus() {
   const away = Object.entries(stat.srv).filter(([, v]) => v[2]).map(([n]) => n).join(", ");  // every network you're away on, any tab
   const acts = order.map((id, i) => [i + 1, id, bufs.get(id)]).filter(([, , x]) => x && x.act), actList = sep => acts.flatMap(([n, id, x], i) => {
     const a = el("span", "act a" + x.act, n); a.title = label(x); a.onclick = () => select(id); return i ? [sep, a] : [a]; });
-  moreShown = !atBottom();
   if (classicTheme()) {
     const seg = (txt, cls) => st.append("[", el("b", cls, txt), "] "), own = (theme.fm || {}).status;
     if (own !== undefined) {
