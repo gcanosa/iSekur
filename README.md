@@ -26,7 +26,7 @@ your browser or phone shows the same live session.
   With ZNC, backlog playback, other clients' messages and `*status` work.
 - **A webchat built in.** It shows the same live session over HTTPS in a browser and installs
   as an app on a phone, with notifications and Face ID unlock. You don't need a separate relay or web client.
-- **46 themes** (24-bit dark, light, soft contrast, the classic mIRC, high contrast, mono, and no color at all: `NO_COLOR` works)
+- **48 themes** (24-bit dark, light, soft contrast, the classic mIRC, high contrast, mono, and no color at all: `NO_COLOR` works)
   with a live picker, a 256-color fallback, and theme files that work as templates for your own. `/theme` also installs
   (and uninstalls) the community's themes from [isekur-themes](https://github.com/gcanosa/isekur-themes).
 - **Modern IRC.** TLS, WebSocket, SASL (PLAIN, SCRAM-SHA-256, EXTERNAL), and most of IRCv3:

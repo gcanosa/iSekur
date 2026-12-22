@@ -1,0 +1,66 @@
+# SekurNet, dark. /theme sekurnet
+# The look of www.sekurnet.org, where six colored wires run through every page. The palette is those six and four more, in
+# an order that gives each letter of the iSekur banner its own wire; a join, part or quit is a wire that ends in a ring.
+[colors]
+default        = #ffffff #121218
+topic          = #aeacbd #1d1c27
+tabbar         = #aeacbd #1d1c27
+tab_server     = #ff9fd6 #1d1c27 bold
+tab_home       = #2cc9b5 #1d1c27 bold
+tab_active     = #121218 #ffffff bold
+tab_data       = #9aabff #1d1c27
+tab_msg        = #ffd84a #1d1c27 bold
+tab_hilight    = #ff8066 #1d1c27 bold
+tab_quiet      = #928fa6 #1d1c27 italic
+tab_quiet_act  = #121218 #aeacbd bold
+status         = #aeacbd #1d1c27
+status_hi      = #ffffff #1d1c27
+status_info    = #ffffff #1d1c27
+status_ok      = #2cc9b5
+status_warn    = #ffd84a
+status_high    = #ff8a2b
+status_crit    = #ff5a3c bold
+status_bat     = #928fa6 #3a3848
+input          = #ffffff #121218
+input_prompt   = #ff5a3c #121218 bold
+set_key        = #ff5a3c #121218 bold
+set_value      = #ffd84a #121218
+timestamp      = #928fa6 #121218
+separator      = #3a3848 #121218
+nicklist       = #dddbe6 #121218
+nicklist_title = #aeacbd #121218 bold
+nicklist_border= #3a3848 #121218
+nicklist_op    = #2cc9b5 #121218 bold
+nicklist_voice = #9aabff #121218
+menu           = #ffffff #1d1c27
+menu_sel       = #121218 #ffffff bold
+menu_border    = #3a3848 #1d1c27
+msg_self       = #2cc9b5 #121218 bold
+marker         = #ff5a3c
+hilight        = #121218 #ff5a3c bold
+hilight_text   = #ff8066 #121218
+hilight_line   = #ff8066 #592823
+join           = #2cc9b5 #121218
+part           = #ff8a2b #121218
+quit           = #ff6b5e #121218
+notice         = #ffd84a #121218 bold
+action         = #ff9fd6 #121218 italic
+info           = #9aabff #121218
+event          = #aeacbd #121218
+error          = #ff5a3c #121218 bold
+
+[nicks]
+palette = #ffd84a #ff8a2b #ffc9a8 #ff4b3e #cfa5ff #ff9fd6 #5b7cff #6fc8ff #19b8a6 #ff6f9f
+
+[layout]
+nicklist       = on
+nicklist_width = 18
+tab_bar_width  = 20
+nick_width     = 12
+separator      = │
+timestamp      = %H:%M
+# nick_brackets = <>    wrap the nick in the chat: <nick>; unset: the bare nick
+event_marker   = ━━○
+# font         = ui-monospace, monospace    the webchat's font stack
+# window       = mac    dialog window buttons: mac | win95; unset: the title on the border
+# mirc_colors  = on    off: mIRC color codes in messages show as plain text
