@@ -470,21 +470,32 @@ dialog button:disabled { opacity: .45; cursor: default; }
 #dpab .from { display: inline-flex; align-items: center; gap: .3125rem; font-size: .8125rem; color: var(--muted); } #dpab .from.off { color: var(--t-ok); }
 #dpab p { margin: .875rem 0 0; font-size: .9375rem; }
 #dpab dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .375rem 1rem; margin: 1rem 0 0; font-size: .9375rem; } #dpab dt { color: var(--muted); } #dpab dd { margin: 0; overflow-wrap: anywhere; }
-:is(#dpab dd, #abox, #thinfo) a { color: inherit; text-underline-offset: .2em; }  /* the text's own color: an accent is under 4.5:1 on some dialogs */
-/* About: the banner with the terminal's light sweep, a slanted white band crossing it every 3.5s; a newer release is a badge in the top right corner, to the downloads */
+:is(#dpab dd, #abox, #thinfo) a:not(#aupd) { color: inherit; text-underline-offset: .2em; }  /* the text's own color: an accent is under 4.5:1 on some dialogs */
+/* About: the banner with the terminal's light sweep, a slanted white band crossing it every 3.5s; a newer release is a badge under it, to the downloads */
 #dabout { width: min(45rem, calc(100vw - 2rem)); }
-#abox { position: relative; font-size: .9375rem; line-height: 1.5; }
-#abox #aupd { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: .3125rem; padding: .1875rem .75rem; border-radius: 99px; background: var(--accent); color: var(--t-go-fg); font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
-html:not(.win-mac, .win-95) #abox #aupd { right: 2.25rem; }  /* left of the window's × */
-#abanner { position: relative; display: inline-block; white-space: pre; line-height: 1; margin-bottom: .375rem; overflow: hidden; }
+#abox { display: grid; gap: 1rem; justify-items: center; font-size: .9375rem; line-height: 1.5; }
+#aupd { display: flex; align-items: center; gap: .3125rem; padding: .1875rem .75rem; border-radius: 99px; background: var(--accent); color: var(--t-go-fg); font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; } #aupd[hidden] { display: none; }
+#abanner { position: relative; display: inline-block; white-space: pre; line-height: 1; overflow: hidden; }
 #abanner::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 18%; pointer-events: none;
   background: linear-gradient(90deg, transparent, #ffffffb0, transparent); transform: skewX(-25deg) translateX(-200%);
   mix-blend-mode: overlay; animation: shine 3.5s ease-in-out infinite; }
-#atext { white-space: pre-wrap; overflow-wrap: anywhere; } #atext > div { animation: rise .5s ease-out both; }
+#atext { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.125rem; width: 100%; overflow-wrap: anywhere; } #atext > * { animation: rise .35s ease-out both; }
+#atext > :nth-child(2) { animation-delay: .06s; } #atext > :nth-child(3) { animation-delay: .12s; } #atext > :nth-child(4) { animation-delay: .18s; } #atext > :nth-child(5) { animation-delay: .24s; }
+#atext .hd { text-align: center; } #atext .hd b { font-size: 1.25rem; font-weight: 600; }
+#atext .cur { position: absolute; } #atext .rest { opacity: 0; }
+#atext .tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .375rem; } #atext .tags span { padding: .125rem .625rem; border: 1px solid var(--line); border-radius: 99px; font-size: .875rem; color: var(--muted); }
+#atext .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; }
+#atext .links a { display: grid; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: var(--rad); background: var(--t-field); text-decoration: none; } #atext .links b { font-weight: 600; } #atext .links b::after { content: " ↗"; font-weight: 400; color: var(--muted); }
+#atext .links small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--muted); } @media (hover: hover) { #atext .links a:hover { border-color: var(--t-win-accent); } }
+#atext .net { display: grid; gap: .25rem; padding: .125rem 0 .125rem .875rem; border-left: 3px solid var(--t-win-accent); } #atext .net code { font: .875rem/1.5 var(--mono); color: var(--muted); }
+#atext dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem 1rem; margin: 0; } #atext dt { color: var(--muted); } #atext dd { margin: 0; }
+#ahint { margin-right: auto; font-size: .8125rem; color: var(--muted); }
 @keyframes shine { 0% { left: 0; transform: skewX(-25deg) translateX(-200%); } 34%, 100% { left: 100%; transform: skewX(-25deg) translateX(100%); } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { #abanner::after { animation: none; display: none; } }
-@media (max-width: 760px) { #abanner { font-size: min(1em, calc((100vw - 5rem) / 28)); } }  /* its 46 columns in a phone's window */
+@media (max-width: 760px) { #abanner { font-size: min(1em, calc((100vw - 9rem) / 28)); }  /* its 46 columns in a phone's window, clear of the × */
+  #atext .links a { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem; } #atext .links small { text-align: right; }
+  #abox, #atext { gap: .75rem; } #ahint { display: none; } }  /* no Esc on a phone */
 /* + : the servers, a list to pick one from (or New) and its form */
 #dsrv { width: min(48rem, calc(100vw - 2rem)); }
 #srvbody { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1.25rem; }
@@ -520,8 +531,8 @@ html:not(.win-mac, .win-95) #abox #aupd { right: 2.25rem; }  /* left of the wind
 #thbody, #thpick, #thside { display: contents; }  /* narrow: one column; wide: see the media query below */
 #thlist { display: flex; flex-direction: column; gap: .125rem; max-height: clamp(5.625rem, calc(var(--vvh, 100dvh) - 30rem), 22.5rem); overflow-y: auto; }  /* what the screenshot and buttons leave */
 #thlist .grp { padding: .5rem .75rem .25rem; font-size: .8125rem; color: var(--muted); } #thlist .none { padding: 0 .75rem; font-size: .875rem; color: var(--muted); }
-#thlist .ck { width: 1.25rem; font-weight: 700; color: var(--t-win-accent); } #thlist button.on .ck { color: inherit; }  /* the running theme's mark; the highlighted row's own color over its bar */
-#thlist .mine { margin-left: .375rem; padding: 0 .25rem; border: 1px solid currentColor; border-radius: 4px; font-size: .75rem; line-height: 1.3; }  /* not shipped with iSekur: the text's color, readable on the row's */
+#thlist .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #thlist .ck { flex: none; width: 1.25rem; font-weight: 700; color: var(--t-win-accent); } #thlist button.on .ck { color: inherit; }  /* the running theme's mark; the highlighted row's own color over its bar */
+#thlist .mine { flex: none; white-space: nowrap; margin-left: .375rem; padding: 0 .25rem; border: 1px solid currentColor; border-radius: 4px; font-size: .75rem; line-height: 1.3; }  /* not shipped with iSekur: the text's color, readable on the row's */
 #thshot { display: flex; justify-content: center; min-height: 1.25rem; font-size: .8125rem; color: var(--muted); }  /* the picked theme's screenshot */
 #thshot img { width: 15rem; max-width: 100%; max-height: min(24vh, 10.625rem); object-fit: contain; border-radius: 4px; }
 #thinfo { display: none; }
@@ -529,7 +540,7 @@ html:not(.win-mac, .win-95) #abox #aupd { right: 2.25rem; }  /* left of the wind
 @media (min-width: 641px) and (min-height: 501px) {
   #dtheme { width: min(52rem, calc(100vw - 2rem)); }
   #dtheme form { display: flex; flex-direction: column; max-height: calc(var(--vvh, 100dvh) - 3.125rem); }
-  #thbody { flex: 0 1 auto; display: grid; grid-template: minmax(0, 1fr) / 15.625rem minmax(0, 1fr); gap: 1.25rem; height: 27.5rem; min-height: 0; }
+  #thbody { flex: 0 1 auto; display: grid; grid-template: minmax(0, 1fr) / 18rem minmax(0, 1fr); gap: 1.25rem; height: 27.5rem; min-height: 0; }
   #thpick, #thside { display: flex; flex-direction: column; gap: .625rem; min-height: 0; } #thside { overflow-y: auto; }
   #thlist { flex: 1; min-height: 0; max-height: none; }
   #thshot { flex: 0 0 auto; height: min(15.625rem, 55%); align-items: center; overflow: hidden; border-radius: var(--rad); background: var(--t-field); }  /* a fixed frame: nothing jumps between themes with and without one */
@@ -804,7 +815,6 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 .win-95 dialog input[type=checkbox]:focus-visible, .win-95 #setlist .sw input:focus-visible + i { outline: 1px dotted #000; outline-offset: 2px; }
 .win-95 kbd { border: 1px solid; border-color: var(--out); border-radius: 0; background: #c0c0c0; box-shadow: inset -1px -1px #808080; font: 400 .75rem/1.5 var(--tahoma); }
 .win-95 #pluglist .tag { border-radius: 0; background: #fff; }
-.win-95 #abox [style*="rgb(127, 127, 127)"] { color: #404040 !important; }  /* mIRC gray 14, set inline: faint on the gray face */
 .win-95 #dpw .lcd { background: #000; border: 2px solid; border-color: var(--in); } .win-95 #dpw .lcd :is(.txt, .dim, .cass, .sky) { color: #00ff66; }
 /* a menu, its separators etched */
 .win-95 #ctx { padding: 2px; } .win-95 #ctx .hd { padding-left: 2.25rem; } .win-95 #ctx hr { margin: 3px 1px; border-bottom: 1px solid #fff; }
@@ -1019,9 +1029,9 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <div id="dchoice-l" class="cl" role="listbox"></div>
   <div class="btns"><button value="cancel" formnovalidate>Cancel</button></div>
 </form></dialog>
-<dialog id="dabout"><form method="dialog">
-  <div id="abox"><a id="aupd" hidden target="_blank" rel="noopener" href="https://github.com/gcanosa/iSekur/releases/latest"><span aria-hidden="true">⬆</span><span></span></a><div id="abanner"></div><div id="atext"></div></div>
-  <div class="btns"><button class="go" value="ok">Close</button></div>
+<dialog id="dabout" aria-label="About iSekur"><form method="dialog">
+  <div id="abox"><div id="abanner"></div><a id="aupd" hidden target="_blank" rel="noopener" href="https://github.com/gcanosa/iSekur/releases/latest"><span aria-hidden="true">⬆</span><span></span></a><div id="atext"></div></div>
+  <div class="btns"><span id="ahint"></span><button class="go" value="ok" autofocus>Close</button></div>
 </form></dialog>
 <script>
 // a script that dies before boot() (an old browser missing something, even a syntax error) leaves a blank page: say why
@@ -3111,7 +3121,7 @@ function renderThemes() {
       if (a !== avail) return;
       any = true;
       const b = document.createElement("button");
-      b.type = "button"; b.textContent = n; b.className = i === thSel ? "on" : ""; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === thSel);
+      b.type = "button"; b.append(el("span", "n", n)); b.title = n; b.className = i === thSel ? "on" : ""; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === thSel);
       const c = document.createElement("span"); c.className = "ck"; c.textContent = !a && n === thOrig ? "✓" : ""; b.prepend(c);  // ✓ the theme in use, in its accent
       if (!a && thCat.mine.includes(n)) { const m = document.createElement("span"); m.className = "mine"; m.textContent = "◆"; m.title = "Added: not part of iSekur"; m.setAttribute("aria-label", m.title); b.append(m); }
       if (!a && thCat.upd?.includes(n)) b.append(el("span", "mine", "↑ update"));
@@ -3933,25 +3943,35 @@ function cryptFx(tx, self) {
 }
 let typer = 0;
 function renderAbout(m) {
-  const ban = $("#abanner"), txt = $("#atext"); ban.textContent = txt.textContent = "";
+  const ban = $("#abanner"), txt = $("#atext"); ban.textContent = txt.textContent = $("#ahint").textContent = "";
   clearInterval(typer);
-  const typed = [];
+  const typed = [], bare = s => s.replace(/\x03\d{0,2}|[\x02\x0f]/g, "");
+  const say = (d, l, i) => { mirc(d, l); if (m.typed.includes(i) && !matchMedia("(prefers-reduced-motion: reduce)").matches) typed.push([d, l]); return d; };
+  const head = el("div", "hd"), tags = el("div", "tags"), links = el("div", "links"), net = el("div", "net"), meta = el("dl");
   m.lines.forEach((l, i) => {
-    const d = document.createElement("div");
-    if (!l) d.textContent = " ";
-    else if (m.typed.includes(i) && !matchMedia("(prefers-reduced-motion: reduce)").matches) typed.push([d, l]), d.textContent = " ";
-    else mirc(d, l);
-    if (i < 6) ban.append(d); else d.style.animationDelay = (i - 6) * 60 + "ms", txt.append(d);
+    if (i < 6) { const d = el("div"); mirc(d, l || " "); return ban.append(d); }
+    if (!l) return;
+    const [, name, about] = l.match(/^\x02(.+?)\x02 +(.+)/) || [], [, k, v] = l.match(/^\x0314(\w*) +\x0f(.+)/) || [], s = bare(l);
+    if (name) head.append(el("b", "", name), say(el("div"), about, i));
+    else if (/^https:/.test(v)) {
+      const a = el("a"); a.href = a.title = v; a.target = "_blank"; a.rel = "noopener";
+      a.append(el("b", "", k), el("small", "", v.replace(/^https:\/\/|\/$/g, ""))); links.append(a);
+      if (k === "Download") $("#aupd").href = v;  // the board has its own releases
+    } else if (k === "") net.append(el("code", "", v));
+    else if (k === "Sponsored" || k === "Support") net.append(say(el("div"), v, i));
+    else if (k) { const d = el("dd"); mirc(d, v); meta.append(el("dt", "", k), d); }
+    else if (s[0] === "/") $("#ahint").textContent = s;
+    else tags.append(...s.split(" · ").map(t => el("span", "", t)));
   });
-  // the typed lines, one after the other, ~30 characters a second with a ▌ cursor
+  txt.append(...[head, tags, links, net, meta].filter(x => x.firstChild));
+  // the typed lines, one after the other, ~30 characters a second with a ▌ cursor; what is still to come keeps its place, unseen
+  const draw = ([d, l], n) => { d.textContent = ""; mirc(d, mircPrefix(l, n)); const r = bare(l).slice(n); if (r) d.append(el("span", "cur", n ? "\u258C" : ""), el("span", "rest", r)); return !r; };
+  typed.forEach(t => draw(t, 0));
   let k = 0, n = 0, wait = 12;
   typer = setInterval(() => {
     if (wait-- > 0) return;
     if (k >= typed.length) return clearInterval(typer);
-    const [d, l] = typed[k];
-    d.textContent = ""; mirc(d, mircPrefix(l, ++n));
-    if (mircPrefix(l, n) !== l) d.insertAdjacentText("beforeend", "\u258C");
-    else k++, n = 0, wait = 9;
+    if (draw(typed[k], ++n)) k++, n = 0, wait = 9;
   }, 33);
 }
 // ⚙ : every setting, edited in place; changes go out as /set lines (and /save)
