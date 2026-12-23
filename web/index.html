@@ -1457,9 +1457,9 @@ function addLine(parent, b, l) {
   const p = dayMark(parent, l), d = lineEl(b, l), q = parent.lastElementChild;
   if (p && p.de_ > l.de) d.de_ = p.de_, d.dy_ = p.dy_;  // stamped before the lines above it: it stays in their day
   // what repeats the line above, its minute (st) or its writer (sn), stays in the page for copying and screen readers but isn't
-  // drawn. Not under a line that /quiet or a fold may hide, nor in a theme that imitates a terminal client or with web_compact
+  // drawn. Not under a line that /quiet or a fold may hide, nor in a theme that imitates a terminal client, with web_compact or with web_nick_grouping off
   const same = s => q.querySelector(s).textContent === d.querySelector(s).textContent, alike = c => q.classList.contains(c) === d.classList.contains(c);
-  if (q && q.classList.contains("l") && !classicTheme() && !isCompact() && alike("noise") && alike("idle")) {
+  if (q && q.classList.contains("l") && !classicTheme() && !isCompact() && !/^(off|false|no|0)$/i.test(theme.group || "") && alike("noise") && alike("idle")) {
     if (same(".ts")) d.classList.add("st");
     if (l.k === "msg" && q.classList.contains("k-msg") && !l.h && !q.classList.contains("hl") && same(".nk")) d.classList.add("sn");
   }

@@ -49,6 +49,7 @@ cursor    = blink            ; the text cursor, drawn by iSekur so it shows over
 web_font      = theme      ; webchat font: theme (its font, else mono) | mono | sans | serif | classic (Courier) | terminal (Lucida/Monaco) | humanist (Verdana)
 web_font_size = 16         ; webchat text size in px (Alt+[ and Alt+] there change it); its lists, bars and windows grow with it
 web_compact   = off        ; on: the webchat's lines and lists closer together, the time and nick on every line
+web_nick_grouping = on     ; the webchat shows the nick once over someone's messages in a row; off: the time and nick on every line
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 248       ; the webchat's tab list width in px (120-600)

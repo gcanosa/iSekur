@@ -1199,6 +1199,7 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/set timestamp %H:%M:%S") "    seconds in the time stamps",
         "  " G_CMD("/set timestamp_hover both") "  the time only under the mouse",
         "  " G_CMD("/set nick_width 16") "         room for longer nicks",
+        "  " G_CMD("/set web_nick_grouping off") " webchat: the nick on every line",
         "  " G_CMD("/set tab_bar_position left") " the tabs as a tree down the side",
         "  " G_CMD("/set nicklist_side left") "    the nick list at the left",
         "  " G_CMD("/set cursor block") "          or blink (default), off",

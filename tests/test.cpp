@@ -5547,7 +5547,10 @@ end)
                 auto heard = std::exchange(sy.listener, [&](Ev e, Buffer*, const Line*) { told |= e == Ev::THEME; });
                 sy.exec(yb, "/set web_compact on");
                 assert(told && tw.theme_json().find("\"compact\":\"on\"") != std::string::npos);
-                sy.exec(yb, "/set web_compact off"), sy.listener = heard;
+                sy.exec(yb, "/set web_compact off"), told = false;
+                sy.exec(yb, "/set web_nick_grouping off");  // and web_nick_grouping
+                assert(told && tw.theme_json().find("\"group\":\"off\"") != std::string::npos);
+                sy.exec(yb, "/set web_nick_grouping on"), sy.listener = heard;
             }
             // a highlighted tab's color is drawn on the tab list: tinted for that, not for the badge's red (where it would turn black)
             assert(tw.theme_json().find("\"tab_hilight\":{\"fg\":\"" + rgb_hex(tint_fg(0xffffff, 0x415364, tt)) + "\"") != std::string::npos);
