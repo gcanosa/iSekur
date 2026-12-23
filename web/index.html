@@ -254,7 +254,7 @@ html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a 
 .newmark, .daymark { display: grid; grid-template-columns: minmax(max-content, calc(var(--time) + var(--nick) - .75rem)) .75rem minmax(0, 1fr); justify-items: end; align-items: center; padding: 0 1rem; font-size: .8125rem; line-height: 2.25rem; white-space: nowrap; }
 .newmark { font-weight: 600; color: var(--t-marker); } .daymark { color: var(--day-fg, var(--t-dim)); }
 :is(.newmark, .daymark)::after { content: ""; grid-column: 3; justify-self: stretch; align-self: stretch; border-left: 1px solid var(--t-rail); background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
-.daymark::after { background-image: linear-gradient(var(--t-rail), var(--t-rail)); }
+.daymark::after { background-image: linear-gradient(color-mix(in srgb, currentColor 50%, transparent) 0 0); }  /* half its color, as in the inline layout */
 /* timestamp_align = right: the time in its own column at the right edge */
 .tsright .l { grid-template: "nk tx ts" / var(--nick) minmax(0, 1fr) var(--time); } .tsright .l .ts { text-align: right; }
 .tsright :is(.newmark, .daymark) { grid-template-columns: minmax(max-content, calc(var(--nick) - .75rem)) .75rem minmax(0, 1fr); }
