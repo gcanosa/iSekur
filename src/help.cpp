@@ -1,5 +1,6 @@
 // Command reference: /help, /help <command>, and the list Tab completes from.
 #include "core.h"
+#include <cstring>
 
 // mIRC colors, so the terminal and the webchat both show them
 #define BOLD "\x02"
