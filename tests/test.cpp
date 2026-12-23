@@ -319,6 +319,12 @@ int main() {
     // a tab before the ';' ends the value too: "user = Ident<TAB>; the ident part" once went out as the USER line
     assert(ini_get(ini_parse("[a]\nk = Ident\t; the ident (user@) part; default: the nick\n"), "a", "k") == "Ident");
     assert(ini_get(ini_parse("[a]\nk = Ident ; the ident (user@) part\n"), "a", "k") == "Ident");
+    for (const char* v : {" :: ", ":: ", " ::", " ", " ; ", "a ;b", "\"hi\"", "\"", "say \"hi\"", "::"}) {  // a plugin's text comes back as it was, spaces and all
+        std::string t = ini_update("[plugin.p]\nsep = \" | \"  ; note\nz = 1\n", Ini{{"plugin.p", {{"sep", v}, {"new", v}}}});
+        Ini back = ini_parse(t);
+        assert(back["plugin.p"]["sep"] == v && back["plugin.p"]["new"] == v && back["plugin.p"]["z"] == "1" && t.find("; note") != std::string::npos);
+    }
+    assert(ini_parse("[plugin.p]\nk = \"hi\" ; note\n")["plugin.p"]["k"] == "\"hi\"" && ini_parse("[a]\nk = \" x \"\n")["a"]["k"] == "\" x \"");  // as before
     {   // /set keeps a tab-separated comment on the line, as it does a space-separated one
         Ini ch;
         ch["a"]["k"] = "Other";
@@ -5952,6 +5958,9 @@ print("loaded")
         pc.exec(ph, "/plugin set t greet yo there");
         pc.exec(ph, "/ptest opt");
         assert(last(ph) == "yo there false");
+        pc.exec(ph, "/plugin set t greet  :: "), pc.exec(ph, "/ptest opt");  // the spaces around it stay
+        assert(last(ph) == " ::  false");
+        pc.exec(ph, "/plugin set t greet yo there");
         pc.exec(ph, "/ptest usage");
         assert(last(ph) == "Usage: /ptest thing" && ph->lines.back().kind == LK::ERROR);
         pc.exec(ph, "/ptest loop");  // killed by the step cap, still loaded

@@ -557,6 +557,15 @@ void Core::plugin_cmd(Buffer* b, const std::string& args) {
     if (sub == "set") {
         if (argv.size() < 3) { plug_print(b, LK::ERROR, usage); return; }
         std::string val = after_words(args, 3);
+        // the spaces a text starts with are its own (sysinfo's separator " :: "): only the one after the key isn't
+        bool text = !secret_key(argv[2]);
+        for (auto& p : plugins)
+            if (auto o = p->name == name ? p->opts.find(argv[2]) : p->opts.end(); o != p->opts.end()) text &= o->second.type == LUA_TSTRING && o->second.choices.empty();
+        if (text) {
+            size_t at = 0;
+            for (int i = 0; i < 3; i++) at = args.find_first_not_of(' ', at), at = std::min(args.find(' ', at), args.size());
+            val = at < args.size() ? args.substr(at + 1) : "";
+        }
         for (auto& p : plugins)  // a setting with choices takes only those (in any case)
             if (auto o = p->name == name ? p->opts.find(argv[2]) : p->opts.end(); o != p->opts.end() && !o->second.choices.empty() && !val.empty()) {
                 auto& cs = o->second.choices;

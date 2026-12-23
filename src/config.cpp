@@ -26,6 +26,20 @@ std::string trim(const std::string& s) {
 // where a line's inline comment starts (the space or tab before its ';'), or npos; '#' can't be one: #chan, #rrggbb
 static size_t comment_at(const std::string& s, size_t from = 0) { return std::min(s.find(" ;", from), s.find("\t;", from)); }
 
+// a plugin's text may start or end with spaces (a separator: " :: "), or hold a " ;": [plugin.*] keeps such a value in quotes.
+// Quotes around one that doesn't need them are its own, as they always were
+static bool ini_quotes(const std::string& sec, const std::string& v) {
+    return sec.rfind("plugin.", 0) == 0 && !v.empty() && (trim(v) != v || comment_at(v) != std::string::npos || (v.size() > 1 && v[0] == '"' && v.back() == '"'));
+}
+// s from `from` on is such a value: where its quotes open and close
+static bool ini_quoted(const std::string& sec, const std::string& s, size_t from, size_t& a, size_t& z) {
+    a = s.find_first_not_of(" \t", from);
+    if (a == std::string::npos || s[a] != '"') return false;
+    for (z = s.find('"', a + 1); z != std::string::npos; z = s.find('"', z + 1))
+        if (trim(s.substr(z + 1)).empty() || comment_at(s, z + 1) == s.find_first_not_of(" \t", z + 1) - 1) return ini_quotes(sec, s.substr(a + 1, z - a - 1));
+    return false;
+}
+
 Ini ini_parse(const std::string& text) {
     Ini ini;
     std::string sec, line;
@@ -41,8 +55,11 @@ Ini ini_parse(const std::string& text) {
         size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
         std::string val = line.substr(eq + 1);
-        if (size_t sc = comment_at(val); sc != std::string::npos) val.erase(sc);
-        std::string k = trim(line.substr(0, eq)), v = trim(val), &cur = ini[sec][k];
+        size_t a, z;
+        bool quoted = ini_quoted(sec, val, 0, a, z);
+        if (quoted) val = val.substr(a + 1, z - a - 1);
+        else if (size_t sc = comment_at(val); sc != std::string::npos) val.erase(sc);
+        std::string k = trim(line.substr(0, eq)), v = quoted ? val : trim(val), &cur = ini[sec][k];
         // perform = one command per line, as many lines as you like: "a && b" here (perform_lines splits it)
         if (k == "perform" && !cur.empty()) { if (!v.empty()) cur += " && " + v; }
         else cur = v;
@@ -129,8 +146,8 @@ bool is_on(const std::string& v) { return v == "on" || v == "true" || v == "yes"
 // Rewrite `text` with the values in `changes`, keeping comments and order:
 // existing keys are replaced in place, new ones go at the end of their section.
 // k = v as written: perform's "a && b" as one perform = line per command
-static std::string ini_lines(const std::string& k, const std::string& v) {
-    if (k != "perform") return k + " = " + v;
+static std::string ini_lines(const std::string& sec, const std::string& k, const std::string& v) {
+    if (k != "perform") return k + " = " + (ini_quotes(sec, v) ? '"' + v + '"' : v);
     std::string o;
     for (auto& p : perform_parts(v)) o += (o.empty() ? "" : "\n") + k + " = " + p;
     return o.empty() ? k + " = " : o;
@@ -154,7 +171,7 @@ std::string ini_update(const std::string& text, const Ini& changes) {
         std::string tail = out.substr(cut);
         out.resize(cut);
         for (auto& [k, v] : it->second)
-            if (done.insert({sname, k}).second) out += ini_lines(k, v) + "\n";
+            if (done.insert({sname, k}).second) out += ini_lines(sname, k, v) + "\n";
         out += tail;
     };
     std::set<std::string> seen;
@@ -169,8 +186,9 @@ std::string ini_update(const std::string& text, const Ini& changes) {
             std::string k = trim(t.substr(0, t.find('=')));
             auto it = changes.find(sec);
             if (it != changes.end() && it->second.count(k)) {
-                size_t sc = comment_at(line, line.find('='));  // keep the line's comment, aligned as it was
-                std::string kv = ini_lines(k, it->second.at(k)), note = sc == std::string::npos ? "" : line.substr(sc + 1);
+                size_t from = line.find('=') + 1, a, z;
+                size_t sc = comment_at(line, ini_quoted(sec, line, from, a, z) ? z + 1 : from - 1);  // keep the line's comment, aligned as it was
+                std::string kv = ini_lines(sec, k, it->second.at(k)), note = sc == std::string::npos ? "" : line.substr(sc + 1);
                 if (!note.empty() && kv.find('\n') == std::string::npos) kv += std::string(sc + 1 > kv.size() ? sc + 1 - kv.size() : 1, ' ') + note;
                 if (done.insert({sec, k}).second) out += kv + "\n";
                 continue;  // duplicate keys collapse into the first one
