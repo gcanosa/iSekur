@@ -336,7 +336,7 @@ void Core::connect(Server* s) {
     s->conn.close();
     s->user_quit = false;
     s->caps.clear(), s->caps_ls.clear();
-    s->sasl_step = 0, s->cap_done = false, s->sasl_ok = false, s->nick_tries = 0, s->whois.clear(), s->list.clear(), s->listing = false;
+    s->sasl_step = 0, s->cap_done = false, s->sasl_ok = false, s->nick_tries = 0, s->whois.clear(), s->who.clear(), s->list.clear(), s->listing = false;
     s->away = s->pre_away = false;
     s->account.clear(), s->keep.clear(), s->keep_try = s->keep_at = 0, s->keep_offered = false;
     s->bouncer_seen.clear(), s->bouncer_added.clear();
@@ -708,6 +708,129 @@ static void set_host(Core& c, Server* s, const std::string& nick, const std::str
 static std::string host_of(const Msg& m) {
     size_t bang = m.prefix.find('!');
     return bang == std::string::npos ? "" : m.prefix.substr(bang + 1);
+}
+
+// ---- /whois ----------------------------------------------------------------
+// one reply into the block's fields (label -> value). What has no field of its own keeps the server's words, under Info
+static void whois_add(std::map<std::string, std::string>& w, const Msg& m, bool nonick) {
+    const std::string& cmd = m.cmd;
+    auto more = [&](const char* k, const std::string& v, const char* sep) { std::string& o = w[k]; o += (o.empty() || v.empty() ? "" : sep) + v; };
+    auto tag = [&](const std::string& t) { if (w["Status"].find("✓ " + t) == std::string::npos) more("Status", "✓ " + t, "  "); };
+    std::string txt;  // the words, without the nick
+    if (nonick) txt = m.p(1).substr(m.p(1).find(' ') + 1);
+    else for (size_t i = 2; i < m.params.size(); i++) txt += (i > 2 ? " " : "") + m.params[i];
+    std::string low = txt;
+    to_lower(low);
+    auto cut = [&](const char* pre) { size_t n = strlen(pre); return low.rfind(pre, 0) == 0 && txt.size() > n ? txt.substr(n) : ""; };
+    if (cmd == "317") {  // nick idle signon :seconds idle, signon time
+        long idle = atol(m.p(2).c_str());
+        std::string t;
+        if (idle >= 86400) t += std::to_string(idle / 86400) + "d ";
+        if (idle >= 3600) t += std::to_string(idle / 3600 % 24) + "h ";
+        if (idle >= 60) t += std::to_string(idle / 60 % 60) + "m ";
+        w["Idle"] = t + std::to_string(idle % 60) + "s";
+        if (m.params.size() > 4) w["Signed on"] = fmt_time(atol(m.p(3).c_str()), "%Y-%m-%d %H:%M");
+    } else if (cmd == "312") w["Server"] = m.p(2) + (m.params.size() > 3 && !m.p(3).empty() ? "  " + m.p(3) : "");
+    else if (cmd == "319") {
+        for (auto& c : split(m.p(2), ' ')) if (!c.empty()) more("Channels", c, "  ");
+    } else if (cmd == "301") w["Away"] = m.p(2).empty() || m.p(2) == "*" ? "yes" : m.p(2);  // draft/pre-away: * = not present, no reason
+    else if (cmd == "330" && m.params.size() > 3) tag(m.p(2) == w["nick"] ? "Logged in" : "Logged in as " + m.p(2));
+    else if (cmd == "307") tag("Registered");
+    else if (cmd == "335") tag("Bot");
+    else if (cmd == "313") {  // "is an IRC operator", "is a Network Administrator": the server's own title
+        std::string t = cut("is an ");
+        if (t.empty()) t = cut("is a ");
+        if (t.empty() || t.size() > 40) tag("IRC operator"), more("Info", txt, "\n");
+        else t[0] = (char)toupper((unsigned char)t[0]), tag(t);
+    } else if ((cmd == "671" || cmd == "275") && (low.find("secur") != std::string::npos || low.find("ssl") != std::string::npos || low.find("tls") != std::string::npos)) {
+        tag("Secure");
+        size_t a = txt.find('['), z = txt.rfind(']');  // "is using a secure connection [TLSv1.3, ...]"
+        if (a != std::string::npos && z != std::string::npos && z > a + 1) w["TLS"] = txt.substr(a + 1, z - a - 1);
+    } else if (cmd == "338" && m.params.size() > 3) {  // nick [user@host] ip :actually using host
+        w["Real host"].clear();
+        for (size_t i = 2; i + 1 < m.params.size(); i++) more("Real host", m.params[i], "  ");
+    } else if (std::string h = cut("is connecting from ") + cut("is actually connecting from "); !h.empty()) w["Real host"] = h;
+    else if (std::string o = cmd == "379" ? cut("is using modes ") : ""; !o.empty()) w["Modes"] = o;
+    else if (!txt.empty()) more("Info", txt, "\n");
+}
+
+// The block: "╭─ nick ───", a "│ Label      value" row each (WHOIS_LABEL columns for the label, a row's own label blank when
+// it goes on), "╰───". Plain text, so a log or a copy reads well; the screens color it by its shape (badge_kind 'w': whois_rows
+// in tui.cpp, whoisEl in web/index.html)
+std::string whois_text(const std::map<std::string, std::string>& w) {
+    auto get = [&](const char* k) { auto it = w.find(k); return it == w.end() ? std::string() : it->second; };
+    std::string o = "╭─ " + get("nick") + " ─────────";
+    for (const char* k : {"Name", "Status", "Away", "Address", "Real host", "Server", "Channels", "Modes", "Idle", "Signed on", "TLS", "Info"}) {
+        std::string label = k, v = get(k);
+        if (v.empty()) continue;
+        for (auto& r : split(v, '\n')) label.resize(WHOIS_LABEL, ' '), o += "\n│ " + label + r, label.clear();
+    }
+    return o + "\n╰─────────";
+}
+
+// The themes that copy a client word a whois as it does. "\n" in the format starts a row, a row with an empty $word is left out,
+// one with $status or $info comes once for each of them. %K %G ... are irssi's and BitchX's colors, %n back to the text's,
+// %| (irssi's too) where a long row goes on. whoisOwn in web/index.html is the same
+std::vector<std::string> whois_own(const std::string& format, const std::string& block) {
+    static const std::map<std::string, const char*> WORD = {{"Name", "name"}, {"Away", "away"}, {"Address", "address"}, {"Real host", "real"}, {"Server", "server"},
+        {"Channels", "channels"}, {"Modes", "modes"}, {"Idle", "idle"}, {"Signed on", "signon"}, {"TLS", "tls"}};
+    std::map<std::string, std::string> v = {{"nick", ""}, {"about", ""}, {"status", ""}, {"info", ""}};
+    for (auto& [k, w] : WORD) v[w] = "";
+    std::vector<std::string> status, info;
+    std::string label;
+    for (auto& r : split(block, '\n')) {
+        r = mirc_strip(r);
+        if (r.rfind("╭─ ", 0) == 0) { v["nick"] = r.substr(strlen("╭─ "), r.rfind(" ─") - strlen("╭─ ")); continue; }
+        if (r.rfind("│ ", 0) != 0) continue;
+        r = r.substr(strlen("│ "));
+        std::string l = r.substr(0, WHOIS_LABEL), x = r.size() > WHOIS_LABEL ? r.substr(WHOIS_LABEL) : "";
+        if (l.find_first_not_of(' ') != std::string::npos) label = l.substr(0, l.find_last_not_of(' ') + 1);
+        if (label == "Info") info.push_back(x);
+        else if (label == "Status") {
+            for (size_t i = 0, e; (i = x.find("✓ ", i)) != std::string::npos; i = e) {
+                i += strlen("✓ "), e = std::min(x.size(), x.find("  ✓ ", i));
+                std::string t = x.substr(i, e - i);
+                status.push_back(t == "Secure" ? "using a secure connection" : t.rfind("Logged in", 0) == 0 ? "l" + t.substr(1) : t == "Registered" ? "a registered nick" : t == "Bot" ? "a bot"
+                    : (strchr("AEIOU", t[0]) ? "an " : "a ") + t);
+            }
+        } else if (auto w = WORD.find(label); w != WORD.end()) v[w->second] = x;
+    }
+    if (size_t e = v["server"].find("  "); e != std::string::npos) v["about"] = v["server"].substr(e + 2), v["server"].resize(e);
+    if (!v["tls"].empty()) for (auto& t : status) if (t == "using a secure connection") t += " [" + v["tls"] + "]";
+    for (size_t i; (i = v["channels"].find("  ")) != std::string::npos;) v["channels"].erase(i, 1);
+    auto paint = [](const std::string& t) {
+        static const char* const LET = "krgybmpcwKRGYBMPCW";
+        static const char* const NUM[] = {"01", "05", "03", "07", "02", "06", "06", "10", "15", "14", "04", "09", "08", "12", "13", "13", "11", "00"};
+        std::string o;
+        for (size_t i = 0; i < t.size(); i++) {
+            char c = t[i] == '%' && i + 1 < t.size() ? t[i + 1] : 0;
+            const char* p = c ? strchr(LET, c) : nullptr;
+            if (p) o += std::string("\x03") + NUM[p - LET], i++;
+            else if (c == 'n') o += '\x0f', i++;
+            else if (c == '_') o += '\x02', i++;
+            else if (c == '|') o += '\v', i++;
+            else o += t[i];
+        }
+        return o;
+    };
+    std::vector<std::string> out;
+    for (size_t i = 0, e; i <= format.size(); i = e + 2) {
+        e = std::min(format.size(), format.find("\\n", i));
+        std::string row = format.substr(i, e - i);
+        const char* many = row.find("$status") != std::string::npos ? "status" : row.find("$info") != std::string::npos ? "info" : nullptr;
+        for (auto& x : !many ? std::vector<std::string>{""} : *many == 's' ? status : info) {
+            if (many) v[many] = x;
+            std::string o;
+            for (auto& [t, val] : bar_format("{" + row + "}", v)) o += val ? t : paint(t);
+            if (!o.empty()) out.push_back(o);
+        }
+    }
+    return out;
+}
+
+void Core::whois_show(Server* s, Buffer* b) {
+    plug_print(b, LK::INFO, whois_text(s->who), "", 'w');
+    s->whois.clear(), s->who.clear();
 }
 
 // /names: a count, then the nicks in equal cells "[@nick   ]", by rank then name. The padding is no-break spaces: the
@@ -1885,74 +2008,23 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
 
-    // whois: a framed block in the tab you asked from; labels gray, the values that matter bold
-    auto lab = [](const char* l) { return std::string("\x03" "14") + l + "\x0f"; };
-    // 'm': monospaced in the webchat, or a proportional theme font (lounge) breaks the frame and the channel indent
-    auto row = [&](const std::string& t) { plug_print(reply_buf(), LK::INFO, t, "", 'm'); };
-    // ponytail: a framed row wrapped at ~60 columns (at a space, else hard, UTF-8 safe) so a long host keeps the │ frame
-    auto boxed = [&](std::string t) {
-        const size_t W = 60;
-        for (bool first = true; ; first = false) {
-            std::string pre = first ? "│ " : "│   ";
-            if (mirc_strip(t).size() <= W) { row(pre + t); return; }
-            size_t cut = t.rfind(' ', W);
-            if (cut == std::string::npos || cut < W / 3) {
-                cut = W;
-                while (cut && (t[cut] & 0xc0) == 0x80) cut--;
-                if (!cut) cut = W;  // not UTF-8 (anyone's realname or away can be raw bytes): cut anyway, never loop on it
-            }
-            row(pre + t.substr(0, cut));
-            t = t.substr(cut + (t[cut] == ' '));
-        }
-    };
+    // whois: collected until its 318, then one block in the tab you asked from (whois_text), since what matters most (oper, a
+    // secure connection, the account) comes last on most servers
     // "me nick user host * :real name"; some servers (SekurIRCd) leave out the "*"
     if (cmd == "311" && m.params.size() > 4) {
+        if (!s->whois.empty()) whois_show(s, reply_buf());  // the one before never got its 318
         s->whois = s->lower(m.p(1));
-        row("┌─ whois \x02" + m.p(1) + "\x02 ─────────");
-        boxed("\x02" + m.p(1) + "\x02 (" + m.p(2) + "@" + m.p(3) + "): " + m.params.back());
+        s->who = {{"nick", m.p(1)}, {"Address", m.p(2) + "@" + m.p(3)}, {"Name", m.params.back()}};
         return;
     }
     // Unreal's 275 has no nick parameter: "me :Nick is connected via SSL (secure link)"
     bool nonick = cmd == "275" && m.params.size() == 2 && m.p(1).find(' ') != std::string::npos &&
                   s->lower(m.p(1).substr(0, m.p(1).find(' '))) == s->whois;
     if (!s->whois.empty() && ((m.params.size() > 2 && s->lower(m.p(1)) == s->whois) || nonick)) {
-        if (cmd == "318") {
-            s->whois.clear();
-            row("└─────────");
-            return;
-        }
-        // every reply about this nick belongs in the frame, whichever numeric the ircd picked (275 SSL, 308, 310, 616...); errors don't
+        if (cmd == "318") { whois_show(s, reply_buf()); return; }
+        // every reply about this nick belongs in the block, whichever numeric the ircd picked (275 SSL, 308, 310, 616...); errors don't
         if (cmd.size() == 3 && isdigit((unsigned char)cmd[0]) && cmd[0] != '4' && cmd[0] != '5') {
-            std::string txt;
-            if (cmd == "317") {  // nick idle signon :seconds idle, signon time
-                long idle = atol(m.p(2).c_str());
-                std::string t;
-                if (idle >= 86400) t += std::to_string(idle / 86400) + "d";
-                if (idle >= 3600) t += std::to_string(idle / 3600 % 24) + "h";
-                if (idle >= 60) t += std::to_string(idle / 60 % 60) + "m";
-                t += std::to_string(idle % 60) + "s";
-                txt = lab("idle") + " \x02" + t + "\x02";
-                if (m.params.size() > 4) txt += ", " + lab("signed on") + " " + fmt_time(atol(m.p(3).c_str()), "%Y-%m-%d %H:%M");
-            } else if (cmd == "312") txt = lab("server") + " \x02" + m.p(2) + "\x02" + (m.params.size() > 3 ? " (" + m.p(3) + ")" : "");
-            else if (cmd == "319") {  // ponytail: wrap at ~60 cols so the │ frame survives a long list
-                std::string ln = lab("channels");
-                size_t vis = 8;  // the label's visible width
-                for (auto& c : split(m.p(2), ' ')) {
-                    if (vis > 9 && vis + 1 + c.size() > 60) row("│ " + ln), ln = "        ", vis = 8;
-                    ln += " " + c, vis += 1 + c.size();
-                }
-                txt = ln;
-            }
-            else if (cmd == "301") txt = "\x02" "away\x02" + (m.p(2) == "*" && s->caps.count("draft/pre-away") ? "" : ": " + m.p(2));  // pre-away: * = not present, no reason
-            else if (cmd == "330" && m.params.size() > 3) txt = lab("logged in as") + " \x02" + m.p(2) + "\x02";
-            else if (nonick) txt = "\x02" + m.p(1).substr(m.p(1).find(' ') + 1) + "\x02";
-            else {
-                for (size_t i = 2; i < m.params.size(); i++) txt += (i > 2 ? " " : "") + m.params[i];
-                // what you'd look for in a whois: oper, bot, a secure connection, the real address
-                if (cmd == "313" || cmd == "335" || cmd == "275" || cmd == "671") txt = "\x02" + txt + "\x02";
-                else if (cmd == "338" && m.params.size() > 3) txt = "\x02" + m.p(2) + "\x02" + txt.substr(m.p(2).size());
-            }
-            boxed(txt);
+            whois_add(s->who, m, nonick);
             return;
         }
     }

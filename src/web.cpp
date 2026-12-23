@@ -1153,9 +1153,9 @@ std::string Web::theme_json() {
     if (auto nw = ini_get(c.cfg, "general", "nick_width"); !nw.empty()) lay["nick_width"] = nw;  // /set nick_width beats the theme's
     lay["complete_suffix"] = c.complete_suffix();  // nick completion at a line's start, like the terminal's
     for (auto& [k, v] : lay) o += (first ? "" : ",") + json_str(k) + ":" + json_str(v), first = false;
-    o += "},\"fm\":{";  // [formats] status and prompt: the page lays out its own status line and prompt
+    o += "},\"fm\":{";  // [formats] the page lays out itself: its status line and prompt, a whois
     first = true;
-    for (const char* k : {"status", "prompt"})
+    for (const char* k : {"status", "prompt", "whois"})
         if (auto f = T.formats.find(k); f != T.formats.end()) o += (first ? "" : ",") + json_str(k) + ":" + json_str(f->second), first = false;
     o += "},\"nicks\":[";
     auto nk = [&](RGB n) { return tw ? tint_fg(n, dbg, tn) : n; };

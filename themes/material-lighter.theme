@@ -50,6 +50,9 @@ error          = #e53935 #fafafa bold
 [nicks]
 palette = #e53935 #da5f3e #be7e27 #6f8d44 #31989f #6182b8 #7c4dff #ef4e69
 
+[formats]
+# whois = $nick is $address ($name)\n$nick on $channels    /whois in your own rows, as mirc.theme does; unset: a card
+
 [layout]
 nicklist       = on
 nicklist_width = 18

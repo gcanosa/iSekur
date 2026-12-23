@@ -531,7 +531,110 @@ static void clip(Row& r, int w, Style st) {
 }
 
 // what a copy needs of a line's rows: its time, its nick column, where its text starts, each text row's width
-struct WrapInfo { std::string ts, marker; bool ts_right = false; int indent = 0, tsx = -1, tsw = 0; std::vector<int> bw; };
+struct WrapInfo { std::string ts, marker; bool ts_right = false; int hang = 0, indent = 0, tsx = -1, tsw = 0; std::vector<int> bw; };
+
+// how many of a row's cells from i on fit in room columns, broken at a space if there is one
+static size_t fit(const Row& v, size_t i, int room, size_t from = 0) {  // from: no break at a space before it
+    int w = 0;
+    size_t j = i, sp = 0;
+    while (j < v.size() && w + v[j].w <= room) {
+        if (v[j].cp == ' ' && j >= from) sp = j;
+        w += v[j++].w;
+    }
+    return j < v.size() && v[j].cp != ' ' && sp > i ? sp + 1 : std::max(j, i + 1);
+}
+
+// a whois in the wording of a theme with [formats] whois (irssi, bitchx, mirc...). starts: which rows aren't the rest of a long one
+static std::vector<Row> whois_own_rows(const Theme& T, const std::string& f, const std::string& block, int avail, std::vector<bool>& starts) {
+    std::vector<Row> out;
+    for (auto t : whois_own(f, block)) {
+        Row row, lead;
+        size_t h = t.find('\v');
+        if (h != std::string::npos) cells(lead, t.substr(0, h), T.get("info")), t.erase(h, 1);
+        cells(row, t, T.get("info")), linkify(row, T);
+        int hang = width(lead);
+        if (avail - hang < 16) hang = std::min(2, avail / 4);
+        for (size_t i = 0; i < row.size();) {
+            Row r(i ? (size_t)hang : 0, Cell{' ', T.get("default"), 1});
+            size_t j = fit(row, i, avail - (i ? hang : 0), lead.size());  // "***" doesn't stay alone on a row
+            r.insert(r.end(), row.begin() + (long)i, row.begin() + (long)j);
+            out.push_back(r), starts.push_back(!i);
+            for (i = j; i < row.size() && row[i].cp == ' ';) i++;
+        }
+    }
+    return out;
+}
+
+// a whois (whois_text): its frame as wide as the room (72 at most), the nick in its color, dim labels, and a value too long for
+// its row goes on under itself, inside the frame (a narrow screen has no label column: the value follows its label). The webchat's whoisEl draws the same as a card
+static std::vector<Row> whois_rows(const Core& c, const Line& l, const Buffer* b, int avail) {
+    const Theme& T = c.look(false);
+    const Style body = T.get("default"), dim = T.get("timestamp");
+    auto col = [&](RGB fg) { Style s = body; s.fg = readable(fg, body.bg); return s; };
+    const int W = std::min(avail, 72), lw = (int)WHOIS_LABEL;
+    const bool narrow = W < 36;
+    std::vector<Row> out;
+    std::string label;  // whose value it is: a row without one goes on with the last one's
+    for (auto& t : split(l.text, '\n')) {
+        Row r;
+        bool top = t.rfind("╭─ ", 0) == 0;
+        if (top || t.rfind("╰", 0) == 0) {
+            if (top) {
+                std::string nick = t.substr(strlen("╭─ "));
+                nick = nick.substr(0, nick.rfind(" ─"));  // the last space is the one before the line
+                Style ns = col(c.nick_color(b->srv, nick, T));
+                ns.attr |= A_BOLD;
+                cells(r, "╭─ ", dim, false), cells(r, nick, ns, false), cells(r, " ", dim, false);
+                clip(r, std::max(4, W - 2), dim);
+            } else cells(r, "╰", dim, false);
+            while (width(r) < W) r.push_back({U'─', dim, 1});
+            out.push_back(r);
+            continue;
+        }
+        t = t.substr(std::min(t.size(), strlen("│ ")));
+        std::string lab = t.substr(0, WHOIS_LABEL), v = t.size() > WHOIS_LABEL ? t.substr(WHOIS_LABEL) : "";
+        if (lab.find_first_not_of(' ') != std::string::npos) label = lab.substr(0, lab.find_last_not_of(' ') + 1);
+        Row val;
+        if (label == "Channels") {
+            Style ls = col(link_style(T).fg);
+            for (auto& ch : split(v, ' ')) {
+                size_t k = 0;  // "@#chan", "@&local", "&local": the marks before the name
+                while (k + 1 < ch.size() && strchr("~&@%+!", ch[k]) && strchr("~&@%+!#", ch[k + 1])) k++;
+                if (!val.empty()) cells(val, "  ", body, false);
+                if (k) cells(val, ch.substr(0, k), col(sty(T, ch[0] == '+' ? "nicklist_voice" : "nicklist_op", "nicklist").fg), false);
+                cells(val, ch.substr(k), ls, false);
+            }
+        } else if (label == "Server") {
+            size_t e = std::min(v.size(), v.find("  "));
+            cells(val, v.substr(0, e), body, false), cells(val, v.substr(e), dim);
+        } else {
+            cells(val, v, body);
+            linkify(val, T);
+            if (label == "Status")  // ✓ in green, or the warning color for what gives power: an operator
+                for (size_t k = 0; k + 2 < val.size(); k++)
+                    if (val[k].cp == U'✓') {
+                        std::string w;
+                        for (size_t j = k + 2; j < val.size() && val[j].cp != ' '; j++) utf8_put(w, val[j].cp);
+                        bool good = w == "Secure" || w == "Logged" || w == "Registered" || w == "Bot";
+                        val[k].st = col(good ? T.get("join").fg : T.el.count("status_warn") ? T.get("status_warn").fg : 0xe6a23c);
+                    }
+        }
+        size_t i = 0;
+        do {
+            Row lead;
+            cells(lead, i || lab.find_first_not_of(' ') == std::string::npos ? "" : narrow ? label + " " : label, dim, false);
+            while (width(lead) < (narrow ? 2 : lw)) lead.push_back({' ', body, 1});
+            size_t j = val.empty() ? 0 : fit(val, i, std::max(8, W - 2 - width(lead)));
+            r.clear();
+            cells(r, "│ ", dim, false);
+            r.insert(r.end(), lead.begin(), lead.end());
+            r.insert(r.end(), val.begin() + (long)i, val.begin() + (long)j);
+            out.push_back(r);
+            for (i = j; i < val.size() && val[i].cp == ' ';) i++;
+        } while (i < val.size());
+    }
+    return out;
+}
 
 // tsf: a time stamp format of its own (the log browser's has the seconds)
 static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int width_, bool full = false, const char* tsf = nullptr,
@@ -588,6 +691,9 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION)  // mirc: "*"; /me keeps its *
         marker = l.kind == LK::INFO && !b->srv ? "" : em, themed_marker = true;  // home tab's banner and welcome: bare
     if (l.badge_kind == 'n') marker.clear();  // /names' grid goes under its count
+    auto own = T.formats.find("whois");
+    bool whois = l.badge_kind == 'w', whois_fmt = whois && own != T.formats.end();
+    if (whois_fmt && nw <= 0) marker.clear();  // no nick column: the format writes the marker its client has, or none
     // the 🔒 (drawn, not in the text: a typed one can't pass for it) in a column of its own, opposite the time: at the
     // right edge, or with timestamp_align = right at the left, in front of the nick column (a long nick gives it 2 cells)
     Row lock;
@@ -641,6 +747,35 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
             ce.st.fg = st.fg, ce.st.attr = st.attr;
         }
     }
+    int hang = 0;  // how far the rows under the first are set in: a /list topic goes on under itself
+    if (l.badge_kind == 't') {  // the /list table's header: a line under it, the column it is sorted by in the text's color
+        Style hs = T.get("timestamp"), on = body;
+        hs.attr |= A_BOLD | A_UNDER, on.attr |= A_BOLD | A_UNDER;
+        while (width(body_cells) < avail) body_cells.push_back({' ', hs, 1});
+        for (size_t k = 0; k < body_cells.size(); k++) {
+            body_cells[k].st = hs;
+            if (body_cells[k].cp == U'\u25BC' || body_cells[k].cp == U'\u25B2')
+                for (size_t j = k + 1, sp = 0; j-- > 0 && (sp += body_cells[j].cp == ' ') < 2;) body_cells[j].st = on;  // "Users ▼"
+        }
+    } else if (l.badge_kind == 'l') {  // its rows: number, name, users, topic
+        size_t k = 0;
+        for (int f = 0; f < 3; f++) {
+            while (k < body_cells.size() && body_cells[k].cp == ' ') k++;
+            size_t z = k;
+            long users = 0;
+            for (; z < body_cells.size() && body_cells[z].cp != ' '; z++) users = users * 10 + (long)body_cells[z].cp - '0';
+            // busy channels stand out: 1000+, 100+, 10+, the rest dim
+            Style st = f == 1 ? T.get("default") : f == 0 || users < 10 ? T.get("timestamp") : users < 100 ? T.get("join") : users < 1000 ? sty(T, "status_warn", "action") : sty(T, "tab_hilight", "marker");
+            st.bg = T.get("default").bg, st.fg = readable(st.fg, st.bg);
+            if (f) st.attr |= A_BOLD;
+            for (; k < z; k++) body_cells[k].st = st;
+        }
+        for (size_t n = 0; n < 2 && k < body_cells.size() && body_cells[k].cp == ' '; n++) k++;  // no topic: just the two spaces
+        hang = width(Row(body_cells.begin(), body_cells.begin() + (long)k));
+        if (avail - hang < 20) hang = std::min(4, avail / 4);  // a narrow screen: the topic takes its width under the name
+        if (k + 1 < body_cells.size() && body_cells[k].cp == '[' && body_cells[k + 1].cp == '+')  // the server's "[+nt] " modes
+            for (; k < body_cells.size() && body_cells[k].cp != ' '; k++) body_cells[k].st = T.get("timestamp");
+    }
     if (l.fx_at && !full) {  // e2e_effect: noise over the text's one-column glyphs; spaces and widths stay, so the wrap holds still
         long long now = now_ms();
         size_t n = body_cells.size() - fx0;
@@ -654,10 +789,24 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
 
     std::vector<Row> rows;
     Row cur = pre;
+    if (whois) {  // a whois: rows of its own, the time and the marker on the first (on each in a theme's own wording), the line beside the nick column on all
+        std::string bar_s = T.lay("separator", "│");
+        size_t sep = table ? 0 : bar_s.empty() ? 1 : from_utf8(bar_s).size() + 2;
+        std::vector<bool> starts;
+        Row rest = pre;
+        for (size_t k = 0; k + sep < rest.size(); k++) rest[k] = Cell{' ', T.get("default"), 1};
+        for (auto& r : whois_fmt ? whois_own_rows(T, own->second, l.text, avail, starts) : whois_rows(c, l, b, avail)) {
+            cur = rows.empty() || (whois_fmt && starts[rows.size()]) ? pre : rest;
+            cur.insert(cur.end(), r.begin(), r.end());
+            if (info && rows.empty()) info->bw.push_back(width(cur) - indent);  // only it: the others are copied as lines of their own
+            rows.push_back(cur);
+        }
+        body_cells.clear();
+    }
     size_t i = 0;
     while (i < body_cells.size()) {
         // take as many cells as fit, break at the last space if there is one
-        int w = 0;
+        int w = rows.empty() ? 0 : hang;
         size_t j = i, last_space = std::string::npos;
         while (j < body_cells.size() && w + body_cells[j].w <= avail) {
             if (body_cells[j].cp == ' ') last_space = j;
@@ -666,16 +815,16 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         bool edge = l.badge_kind == 'n' && j < body_cells.size() && body_cells[j].cp == ' ';  // /names: a cell ending at the edge stays, or the columns break
         if (!edge && j < body_cells.size() && last_space != std::string::npos && last_space > i) j = last_space + 1;
         cur.insert(cur.end(), body_cells.begin() + (long)i, body_cells.begin() + (long)j);
-        if (info) info->bw.push_back(width(cur) - indent);
+        if (info) info->bw.push_back(width(cur) - indent - (rows.empty() ? 0 : hang));
         rows.push_back(cur);
-        cur.assign((size_t)indent, Cell{' ', T.get("default"), 1});
+        cur.assign((size_t)(indent + hang), Cell{' ', T.get("default"), 1});
         if (gutter) cur[0] = bar;
         i = j + edge;
     }
     if (rows.empty()) rows.push_back(cur);
     if (info) {
         if (info->bw.empty()) info->bw.push_back(0);
-        info->indent = indent, info->marker = table ? "" : marker;
+        info->indent = indent, info->hang = hang, info->marker = table ? "" : marker;
         if (!table) {
             info->ts = fmt_time(l.ts, tsfmt), info->ts_right = ts_right, info->tsx = ts_right ? width_ - width(tsr) : gutter;
             Row t;
@@ -838,7 +987,7 @@ void Tui::draw_chat(Buffer* b, int x, int y, int w, int h) {
         WrapInfo wi;
         auto r = wrap(c, ln, b, w, b->scroll > 0, nullptr, &wi);
         for (size_t k = r.size(); k-- > 0;) {
-            CopyRow cr{0, x, x + wi.indent, 0, id, k == 0, wi.ts, wi.marker, -1, -1};
+            CopyRow cr{0, x, x + wi.indent + (k ? wi.hang : 0), 0, id, k == 0, wi.ts, wi.marker, -1, -1};
             if (k < wi.bw.size()) cr.bend = cr.bx + wi.bw[k];
             else cr.bend = x + width(r[k]), cr.id = -1;  // a link preview's row: a line of its own
             if (k == 0 && wi.tsx >= 0) cr.tsx0 = x + wi.tsx, cr.tsx1 = cr.tsx0 + wi.tsw;
@@ -4406,6 +4555,7 @@ std::string Tui::word_at(int x, int y) const {
     for (int xx = a; xx <= z; xx++) utf8_put(w, ch(xx));
     while (!w.empty() && strchr(",.;:!?)]}'\"", w.back())) w.pop_back();
     while (!w.empty() && strchr("([{'\"", w.front())) w.erase(0, 1);
+    if (size_t m = w.find_first_not_of("~&@%+!"); m && m != std::string::npos && w[m] == '#') w.erase(0, m);  // "@#chan" in a whois: the channel
     return w;
 }
 

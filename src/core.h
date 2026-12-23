@@ -170,7 +170,7 @@ struct Line {
     // a badge before the text, in its own theme colors: "INFO" on iSekur's notices (kind 'i'), a plugin's name on what it
     // prints and "plugin" on /plugin's messages (kind 'p'); "" = none
     std::string badge = {};
-    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold
+    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold, 'w' a whois (one line of several rows, see whois_text), 't' 'l' the /list table's header and rows
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
     bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
@@ -180,6 +180,10 @@ struct Line {
     long long fx_at = 0;        // e2e_effect: when it started (de)crypting itself on screen (ms), 0 = shown at once
     bool idle = false;          // a join, part, quit or nick change of someone who hadn't spoken lately: /quiet smart hides it
 };
+constexpr size_t WHOIS_LABEL = 11;  // a whois row's label column (whois_text)
+std::string whois_text(const std::map<std::string, std::string>& w);
+// a theme's [formats] whois: that block in the theme's own rows, colored with mIRC codes. "\v" in one: where the rows it wraps onto start
+std::vector<std::string> whois_own(const std::string& format, const std::string& block);
 // e2e_effect: a line (de)crypts in E2E_FX_MS. Incoming: noise settles into the text, left to right with a little scatter;
 // your own: a band of noise sweeps over it. Text char i of n at now: the glyph to draw instead, or 0 to draw it as is.
 // The webchat's cryptFx does the same
@@ -448,7 +452,8 @@ struct Server {
     std::deque<KickBan> kb_wait;            // one per USERHOST sent, answered in order
     std::vector<TempBan> tempbans;          // lifted by Core::chan_timers
     BanList bl;                             // the list /bans fetched last
-    std::string whois;  // irc_lower(nick) between its 311 and 318: the lines get a frame
+    std::string whois;  // irc_lower(nick) between its 311 and 318
+    std::map<std::string, std::string> who;  // what that whois said so far, by label ("nick": the nick itself)
     struct ListEntry { std::string chan; int users; std::string topic; };
     std::vector<ListEntry> list;  // /list: the 322s, kept after the 323 so /list sort redraws them
     bool listing = false;
@@ -900,6 +905,7 @@ struct Core {
     int exec_depth = 0;  // inside a command: its errors answer whoever ran it, not the run log
     void run_log(const std::string& s);  // print with the INFO badge: things to act on, apart from the chatter
     // print with a plugin's badge (its name, or "plugin" for /plugin itself); kind 'i': in the INFO colors (note = true)
+    void whois_show(Server* s, Buffer* b);
     void plug_print(Buffer* b, LK k, const std::string& text, const std::string& badge = "plugin", char kind = 'p');
     void rawlog(Buffer* b, const std::string& arg);  // /rawlog [on|off]: the server's *raw tab
     void notify(Ev e, Buffer* b, const Line* l = nullptr);

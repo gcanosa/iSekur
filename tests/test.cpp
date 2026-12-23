@@ -2584,50 +2584,65 @@ int main() {
     feed(":srv 317 me Bob 3725 1700000000 :seconds idle, signon time");
     feed(":srv 318 me Bob :End of /WHOIS list.");
     feed(":srv 318 me Bob :End of /WHOIS list.");  // a stray end: no second frame
-    std::vector<std::string> wl;
-    for (size_t k = wb; k < chb->lines.size(); k++) wl.push_back(mirc_strip(chb->lines[k].text));
-    assert(wl.size() == 6 && wl[0].rfind("┌─ whois Bob", 0) == 0 && wl[1] == "│ Bob (~u@h.example): Bob Real" &&
-           wl[2] == "│ channels @#c #d" && wl[3].rfind("│ idle 1h2m5s, signed on ", 0) == 0 && wl[4] == "└─────────");
-    for (size_t k : {wb, wb + 2, wb + 4}) assert(chb->lines[k].badge_kind == 'm' && chb->lines[k].badge.empty());  // monospaced in the webchat
-    wb = chb->lines.size();  // a long channel list wraps into framed lines, none past 60 cols
-    feed(":srv 311 me Bob ~u h.example * :Bob Real");
-    feed(":srv 319 me Bob :#i2p #oftc #asahi #Qubes_OS #moocows #debian-next #freedesktop #kvm #linux #asahi-dev #bash");
-    feed(":srv 318 me Bob :End of /WHOIS list.");
-    assert(chb->lines.size() - wb == 5);
-    for (size_t k = wb + 1; k < wb + 4; k++) {
-        std::string t = mirc_strip(chb->lines[k].text);
-        assert(t.rfind("│ ", 0) == 0 && t.size() <= 64);
+    assert(chb->lines.size() == wb + 2 && chb->lines[wb].badge_kind == 'w' && chb->lines[wb].badge.empty() && ts->who.empty());  // one line, of several rows
+    {
+        std::vector<std::string> r = split(chb->lines[wb].text, '\n');
+        assert(r.size() == 7 && r[0].rfind("╭─ Bob ─", 0) == 0 && r[1] == "│ Name       Bob Real" && r[2] == "│ Address    ~u@h.example" &&
+               r[3] == "│ Channels   @#c  #d" && r[4] == "│ Idle       1h 2m 5s" && r[5].rfind("│ Signed on  2023-11-1", 0) == 0 && r[6].rfind("╰─", 0) == 0);
+        std::string lg = log_fmt(chb->lines[wb]);  // the log: a row each, read back one by one
+        assert(std::count(lg.begin(), lg.end(), '\n') == 6 && lg.find(" -!- │ Name       Bob Real\n") != std::string::npos);
+        Line back;
+        assert(parse_log_line(split(lg, '\n')[2], back) && back.text == r[2]);
+        size_t n = chb->lines.size();  // /grep shows the row that has it, not the block
+        core.exec(chb, "/grep h.example");
+        assert(chb->lines.size() == n + 2 && chb->lines.back().text.find("│ Address    ~u@h.example") != std::string::npos && chb->lines.back().text.find('\n') == std::string::npos);
     }
-    assert(mirc_strip(chb->lines[wb + 3].text).find("#bash") != std::string::npos);
-    wb = chb->lines.size();  // a long nick and host wrap inside the frame too
-    feed(":srv 311 me afofu1542904621975619051665290 ~AlpineFor ip-095-208-028-097.um33.pools.vodafone-ip.de * :The Lounge User");
-    feed(":srv 318 me afofu1542904621975619051665290 :End of /WHOIS list.");
-    assert(chb->lines.size() - wb == 5);
-    for (size_t k = wb + 1; k < wb + 4; k++) {
-        std::string t = mirc_strip(chb->lines[k].text);
-        assert(t.rfind("│ ", 0) == 0 && t.size() <= 66);
+    {  // what the servers say about someone, in whatever order: tags, fields, and their own words for the rest
+        wb = chb->lines.size();
+        feed(":srv 311 me Bob ~u h.example * :Bob Real");
+        feed(":srv 319 me Bob :@#a &local");
+        feed(":srv 319 me Bob :+#b");  // a second one goes on
+        feed(":srv 312 me Bob irc.example.org :Example Net");
+        feed(":srv 301 me Bob :lunch");
+        feed(":srv 313 me Bob :is a Network Administrator");
+        feed(":srv 671 me Bob :is using a secure connection [TLSv1.3, X25519]");
+        feed(":srv 275 me :Bob is connected via SSL (secure link)");  // said twice: one tag
+        feed(":srv 330 me Bob bobby :is logged in as");
+        feed(":srv 338 me Bob 10.0.0.1 :actually using host");
+        feed(":srv 379 me Bob :is using modes +iwx");
+        feed(":srv 276 me Bob :has client certificate fingerprint abc");
+        feed(":srv 320 me Bob :likes tea");
+        feed(":srv 311 me Al u h * :Al");  // another before its 318: the first is shown with what it has
+        assert(chb->lines.size() == wb + 1);
+        std::string t = chb->lines[wb].text;
+        auto has = [&](const char* row) { return t.find(std::string("\n│ ") + row + "\n") != std::string::npos; };
+        assert(has("Status     ✓ Network Administrator  ✓ Secure  ✓ Logged in as bobby") && has("Away       lunch") && has("Channels   @#a  &local  +#b") &&
+               has("Server     irc.example.org  Example Net") && has("Real host  10.0.0.1") && has("Modes      +iwx") && has("TLS        TLSv1.3, X25519") &&
+               has("Info       has client certificate fingerprint abc") && has("           likes tea"));
+        feed(":srv 330 me Al Al :is logged in as");
+        feed(":srv 378 me Al :is actually connecting from h.example [10.0.0.2]");  // SekurIRCd's words
+        feed(":srv 313 me Al :may use the force");  // no title in it: the words stay
+        feed(":srv 318 me Al :End of /WHOIS list.");
+        t = chb->lines.back().text;
+        assert(chb->lines.size() == wb + 2 && has("Status     ✓ Logged in  ✓ IRC operator") && has("Real host  h.example [10.0.0.2]") && has("Info       may use the force"));
     }
-    assert(mirc_strip(chb->lines[wb + 3].text) == "│   The Lounge User");
     wb = chb->lines.size();  // a 311 without the "*" (SekurIRCd) is framed too
     feed(":srv 311 me Erick erick c.example :Erick R");
     feed(":srv 318 me Erick :End of /WHOIS list.");
-    assert(mirc_strip(chb->lines[wb + 1].text) == "│ Erick (erick@c.example): Erick R" && mirc_strip(chb->lines.back().text) == "└─────────");
-    wb = chb->lines.size();  // 275 (SSL) and the rest are framed too, with or without a nick parameter; the key values are bold
+    assert(chb->lines.size() == wb + 1 && chb->lines[wb].text.find("\n│ Name       Erick R\n│ Address    erick@c.example\n╰─") != std::string::npos);
+    wb = chb->lines.size();  // 275 (SSL) and the rest are framed too, with or without a nick parameter
     feed(":srv 311 me Eth ~e h.example * :Eth");
     feed(":srv 275 me Eth :is using a secure connection");
     feed(":srv 275 me :Eth is connected via SSL (secure link)");
     feed(":srv 308 me Eth :is a Services Administrator");
     feed(":srv 312 me Eth kinetic.example :London");
     feed(":srv 318 me Eth :End of /WHOIS list.");
-    assert(chb->lines.size() - wb == 7);
-    assert(mirc_strip(chb->lines[wb + 2].text) == "│ is using a secure connection" && chb->lines[wb + 2].text.find("\x02is using") != std::string::npos);
-    assert(mirc_strip(chb->lines[wb + 3].text) == "│ is connected via SSL (secure link)");
-    assert(mirc_strip(chb->lines[wb + 4].text) == "│ is a Services Administrator");
-    assert(mirc_strip(chb->lines[wb + 5].text) == "│ server kinetic.example (London)" && chb->lines[wb + 5].text.find("\x02kinetic.example\x02") != std::string::npos);
+    assert(chb->lines.size() == wb + 1);
+    assert(chb->lines[wb].text.find("\n│ Status     ✓ Secure\n│ Address    ~e@h.example\n│ Server     kinetic.example  London\n│ Info       is a Services Administrator\n╰─") != std::string::npos);
     wb = chb->lines.size();  // a realname of raw bytes, not UTF-8 (anyone can set one): framed, no endless loop
     feed(":srv 311 me Raw r h * :" + std::string(200, '\xa1'));
     feed(":srv 318 me Raw :End of /WHOIS list.");
-    assert(chb->lines.size() - wb >= 4 && mirc_strip(chb->lines.back().text) == "└─────────");
+    assert(chb->lines.size() == wb + 1 && chb->lines[wb].text.find("\n╰─") != std::string::npos);
 
     // echo-message: a CTCP to our own nick arrives twice (echo + delivery): one reply, one line
     ts->caps.insert("echo-message"), ts->ctcp_at = 0, sent();
@@ -3377,6 +3392,7 @@ int main() {
     Buffer* lb = core.find(ts, "*channels");
     assert(lb && core.active == lb && lb->lines.size() == 5 && lb->lines[0].nolog);
     assert(mirc_strip(lb->lines[1].text).rfind("  #  Channel  Users \u25BC  Topic", 0) == 0);
+    assert(lb->lines[0].badge_kind == 0 && lb->lines[1].badge_kind == 't' && lb->lines[2].badge_kind == 'l' && lb->lines[4].badge_kind == 0);  // the screens color the columns
     assert(mirc_strip(lb->lines[2].text) == " 1.  #big         250  Big one" && mirc_strip(lb->lines[3].text) == " 2.  #small         3  [+nt] hi");
     core.exec(lb, "/list sort name");  // A-Z, then Z-A on a second time
     assert(mirc_strip(lb->lines[2].text).rfind(" 1.  #big", 0) == 0 && mirc_strip(lb->lines[1].text).find("Channel \u25BC") != std::string::npos);
@@ -6975,6 +6991,13 @@ end)
             assert(run("[$nick{ ($umodes)}]{ on $chan{ ($modes)}}") == "[<me>] on <#a> (<+nt>)");
             assert(run("{$chan{ $umodes}} $x } {$nick") == "<#a> $x } <me>");
             assert(run("{\\{$users\\}}{\\{$umodes\\}} a\\b") == "{<3>} a\\b");
+        }
+        {  // [formats] whois: a row per \n, one with an empty $word left out, one per status and server's word, colors only from the format
+            std::string block = whois_text({{"nick", "Al"}, {"Name", "A \x03" "04%K"}, {"Address", "a@h"}, {"Server", "irc.x  X net"}, {"Channels", "@#a  #b"}, {"Status", "✓ IRC operator  ✓ Secure  ✓ Logged in as al"},
+                                           {"TLS", "TLSv1.3"}, {"Idle", "3s"}, {"Info", "is one\nis two"}});
+            auto r = whois_own("%K-%n $nick : %|$name\\nin $channels\\naway $away\\n$server{ ($about)}{ $modes}\\nis $status\\n$info\\n$idle{, on $signon}\\nEnd", block);
+            assert((r == std::vector<std::string>{"\x03" "14-\x0f Al : \vA %K", "in @#a #b", "irc.x (X net)", "is an IRC operator", "is using a secure connection [TLSv1.3]", "is logged in as al", "is one", "is two", "3s", "End"}));
+            assert(theme_check("[colors]\ndefault = red\n[formats]\nwhois = $nick\n").empty());
         }
         for (const char* bad : {"", "[colors]\n", "[colors]\nerror = red\n", "[colors]\ndefault = #333333 #444444\n", "[colors]\ndefault = ochre\n",
                                 "[colors]\ndefault = #fff\n", "[colors]\ndefault = 256\n", "[colors]\ndefault = red blue green\n", "[colors]\ndefault = red\ncheese = red\n",

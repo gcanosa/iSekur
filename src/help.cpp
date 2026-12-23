@@ -634,6 +634,8 @@ static const std::vector<CmdInfo> CMDS = {
 
     // ---- Server (sent as typed)
     {"whois", "Server", "nick", "Who is this user",
+     "The whole answer comes as one block: a frame in the terminal, a card in the webchat; themes that copy a client (irssi, "
+     "weechat, bitchx, mirc...) word it as that client does. Double click a channel in it to join. "
      "Unknown commands are sent to the server as typed, so everything your server supports works.",
      {"/whois alice"}},
     {"names", "Server", "[#channel]", "Who is in the channel",

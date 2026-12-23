@@ -245,10 +245,35 @@ a.chan, .who { cursor: context-menu; } .who:hover { text-decoration: underline; 
 .l:is(.art, .motd, .names) .tx, #abanner { font-family: var(--grid); }
 html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a proportional font (lounge) a monospaced one of the same size looks much bigger */
 .l.art > :is(.ts, .nk, .tx) { padding-block: 0; line-height: 1; }  /* the banner's block letters (██╗): rows touch, as in the terminal */
+/* a whois: a card in the theme's colors, the terminal's block (whois_rows) with the same fields. --nc: the nick's color */
+.l.whois .nk { visibility: hidden; } .l.whois .tx { padding-block: .375rem; white-space: normal; }
+.wc { max-width: 40rem; overflow: hidden; border: 1px solid var(--t-win-line); border-radius: var(--rad2); background: var(--t-card); color: var(--t-card-fg, var(--fg)); font: .9375rem/1.5 var(--ui); }
+.wc .top { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--t-rail); }
+.wc .av::before { content: attr(data-c); }  /* not text: a copy leaves it out */
+.wc .av { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; font-size: 1.125rem; font-weight: 700; color: var(--nc); background: color-mix(in srgb, var(--nc) 16%, transparent); }
+.wc .id { flex: 1; min-width: 0; line-height: 1.375rem; overflow-wrap: anywhere; } .wc .id > * { display: block; } .wc .id b { font-size: 1.0625rem; color: var(--nc); }
+.wc .tags { flex: none; align-self: start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .375rem; max-width: 50%; }
+.wc .tags span { display: inline-flex; align-items: center; gap: .3125rem; padding: 0 .5625rem; border-radius: 99px; font-size: .8125rem; line-height: 1.5rem; color: var(--t-tag-fg, inherit); background: color-mix(in srgb, var(--tc) 16%, transparent); }
+.wc .tags svg { flex: none; width: .875rem; height: .875rem; color: var(--tc); }
+.wc dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .375rem 1.25rem; margin: 0; padding: .75rem 1rem; }
+.wc dt { color: var(--t-dim); } .wc dd { margin: 0; overflow-wrap: anywhere; } .wc dd > div { display: block; } .wc dd small { font-size: inherit; color: var(--t-dim); } .wc code { font: .875em/1.5 var(--grid); }
+.l .wc a:not(.chan) { color: inherit; }
+.wc .chs { display: flex; flex-wrap: wrap; gap: .25rem .375rem; } .wc .chs span { padding: 0 .5rem; border-radius: 5px; background: var(--soft); }
+.l .wc a.chan { color: var(--t-card-link); text-decoration: none; } @media (hover: hover) { .l .wc a.chan:hover { text-decoration: underline; } }
+.wc .chs i { margin-right: .125rem; font-weight: 700; color: var(--t-chop); } .wc .chs i.v { color: var(--t-chv); }
+:is(.win-95, .classic) .wc :is(.av, .tags span, .chs span), :is(.win-95, .classic) .wc { border-radius: 0; }
 .l .nc { display: inline-block; white-space: pre; } .l .nc .nb { color: var(--t-dim); } .l .nc .nn { color: var(--fg); }  /* /names */
 .l .nc .op { color: var(--nicklist_op-fg, #ff9e64); } .l .nc .voice { color: var(--nicklist_voice-fg, #9ece6a); }
 .l.table { display: block; } .l.table > :is(.ts, .nk) { display: none !important; } .l.table .tx { padding: 0; border: 0; }  /* the /list table and the guide: the whole width */
-.l.hdr .tx { cursor: pointer; } @media (hover: hover) { .l.chrow:hover { background: var(--soft); cursor: pointer; } }
+/* its columns: number, name, users, topic; the header stays in sight */
+.l:is(.hdr, .chrow) .tx { display: grid; grid-template-columns: 2.75rem calc(var(--cn, 20) * var(--cw, 1.02ch)) 5rem minmax(0, 1fr); column-gap: 1rem; padding-block: .3125rem; border-bottom: 1px solid var(--t-rail); white-space: normal; }
+html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are narrower than a 0 there */
+.l.hdr { position: sticky; top: 0; z-index: 1; background: var(--bg); } .l.hdr .tx { color: var(--t-dim); } .l.hdr .tx > * { font-weight: 600; }  /* not on .tx: a bold ch is wider, its columns would be too */
+.l.hdr button { padding: 0; border: 0; background: none; text-align: left; } .l.hdr button:nth-of-type(2), .l.chrow .u { text-align: right; } @media (hover: hover) { .l.hdr button:hover { color: var(--fg); } }
+.l :is(.n, .u) { font-variant-numeric: tabular-nums; } .l:is(.hdr, .chrow) .n { text-align: right; color: var(--t-dim); }
+.l.chrow .tx > a.chan { font-weight: 600; color: var(--fg); text-decoration: none; } .l.chrow .u { color: var(--t-dim); } .l.chrow :is(.u1, .u2, .u3) { font-weight: 600; } .l.chrow .u1 { color: var(--t-ev-join); } .l.chrow .u2 { color: var(--status_warn-fg, var(--t-ev-join)); } .l.chrow .u3 { color: var(--t-marker); }
+.l.chrow .md { font-size: .8125em; color: var(--t-dim); } .l.chrow .tp { min-width: 0; }
+@media (hover: hover) { .l.chrow:hover { background: var(--soft); cursor: pointer; } }
 .l.gbtns { position: sticky; bottom: 0; z-index: 1; background: var(--bg); }  /* *guide's Prev / Next */
 /* a mark is a row like the others: its words end in the nick column, its line is in the text's */
 .newmark, .daymark { display: grid; grid-template-columns: minmax(max-content, calc(var(--time) + var(--nick) - .75rem)) .75rem minmax(0, 1fr); justify-items: end; align-items: center; padding: 0 1rem; font-size: .8125rem; line-height: 2.25rem; white-space: nowrap; }
@@ -265,6 +290,11 @@ html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a 
 .inline .l { display: block; padding: .0625rem 1rem; }
 .inline .l > :is(.ts, .nk, .tx) { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 1rem; line-height: inherit; }
 .inline .l.art { padding-block: 0; line-height: 1; }
+/* a whois in a theme's own wording: a row each, a long one goes on --h characters in; --tw: its time's */
+.l.wown .tx { white-space: normal; } .wr { white-space: pre-wrap; overflow-wrap: anywhere; } div.wr { padding-left: calc((var(--h) + var(--tw)) * 1ch); text-indent: calc((var(--h) + var(--tw)) * -1ch); }
+.inline .wr .ts { margin: 0; padding: 0; font-size: 1rem; } .inline .l .wr span.ts::after { content: none; }
+/* the /list table keeps its columns there, close together as a terminal has them */
+.inline .l:is(.hdr, .chrow) > .tx { display: grid; --cw: 1ch; column-gap: 2ch; } .inline .l.hdr > .tx { border-bottom: 1px solid var(--t-dim); }
 .inline .l :is(.ts, .nk):not(:empty)::after { content: " "; }
 .inline.tsright .l { display: flow-root; }  /* an empty line keeps its floated time, not the next line's row */
 .inline.tsright .l .ts { float: right; margin-left: .75rem; } .inline.tsright .l .ts::after { content: none; }
@@ -728,10 +758,13 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   .l.hl { margin-top: var(--lgap); padding-block: .375rem; } .l.hl .nk { margin: 0 0 .125rem; } :where(.hlflat) .l.hl .nk { margin: 0; padding: 0; }
   /* "nick text" in one flow: a theme without a nick column, and web_compact, which keeps the time (at the right) */
   :is(.inline, .compact) .l { display: flow-root; margin: 0; padding-block: .125rem; } :is(.inline, .compact) .l.art { padding-block: 0; }
+  .l .wr { --tw: 0 !important; } .l .wr.far { --h: 2 !important; }  /* its time isn't shown; a long nick would leave a strip for the text */
   :is(.inline, .compact) .l > :is(.nk, .tx) { display: inline; padding: 0; font-size: 1rem; line-height: 1.45; } .compact .l .nk { padding-right: .5rem; } .compact .l .ts { display: block; float: right; margin-left: .75rem; } .inline .l .ts { display: none; }
   .compact .l.hl .nk { margin-right: .5rem; padding: 0 .375rem; }
   /* a MOTD (and /whois) is drawn in columns: text as small as its widest row needs (--cols: motdFit()), so none wraps. .62: a monospaced letter's width */
   :root .l.l.motd { display: block; margin: 0; padding: 0 max(.875rem, env(safe-area-inset-right)) 0 max(.875rem, env(safe-area-inset-left)); } :root .l.l.motd > :is(.nk, .ts) { display: none; }
+  .l:is(.hdr, .chrow) .tx { grid-template-columns: minmax(0, 1fr) auto; } .l:is(.hdr, .chrow) .n, .l.hdr .tx > :last-child { display: none; } .l.chrow .tp { grid-column: 1 / -1; }  /* /list: name and users, the topic under them */
+  .l.l.whois { display: block; } .l.whois .nk { display: none; } .wc .top { flex-wrap: wrap; } .wc .tags { flex-basis: 100%; justify-content: flex-start; max-width: none; }  /* a whois: the whole width, its tags under the name */
   :root .l.l.motd > .tx { display: block; line-height: 1.4; font-size: min(.8125rem, calc((100vw - max(.875rem, env(safe-area-inset-left)) - max(.875rem, env(safe-area-inset-right))) / (var(--cols, 80) * .62))); }
   :is(.newmark, .daymark) { display: flex; gap: .75rem; padding: 0 .875rem; }
   :is(.newmark, .daymark)::before, :is(.newmark, .daymark)::after { content: ""; flex: 1; height: 1px; align-self: center; border: 0; background: currentColor; opacity: .5; }
@@ -1188,7 +1221,7 @@ const MARK = {join: "→", part: "←", quit: "←", error: "!"}, MARK_TERM = {j
 // a line made only of block and box-drawing characters (the startup banner's letters): its rows must touch, so no line spacing
 const isArt = x => { const p = (x || "").replace(/\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?)?|[\x02\x0f\x16\x1d\x1f]/g, ""); return /^[\s\u2500-\u259f]+$/.test(p) && /[\u2550-\u256c\u2580-\u259f]{4}/.test(p); };
 // a server's MOTD, oper MOTD or rules: marked "m" by iSekur. One restored from the log or the last session has only its text: "- " starts it on most servers (not InspIRCd)
-const isMotd = l => l.bk === "m" || l.k === "info" && !l.bd && !l.bk && /^-( |$)/.test(l.x || "");
+const isMotd = l => l.bk === "m" || l.k === "info" && !l.bd && !l.bk && /^(-( |$)|[╭│╰][ ─])/.test(l.x || "");
 const topTab = b => b.name === "*channels" || b.name === "*guide";  // read from the top, in the whole width
 // /names: one box per "[@nick   ]" cell, so a line never breaks inside one; colors as tui.cpp's
 function namesGrid(tx, x) {
@@ -1199,6 +1232,110 @@ function namesGrid(tx, x) {
     tx.append(box);
   });
 }
+// /whois: iSekur's block (whois_text: "╭─ nick ───", "│ Label      value" rows, "╰───") as a card; the terminal draws the same fields in a frame
+const WHOIS_LABEL = 11, WHOIS_ICO = {Secure: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', Logged: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  Bot: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9V5M9 14h.01M15 14h.01"/>', oper: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>'};
+WHOIS_ICO.Registered = WHOIS_ICO.Logged;
+function whoisEl(b, x) {
+  const rows = x.split("\n"), nick = rows[0].replace(/^╭─ /, "").replace(/ ─+$/, ""), f = new Map(); let k = "";
+  for (const r of rows.slice(1, -1)) {
+    k = r.slice(2, 2 + WHOIS_LABEL).trim() || k;
+    f.set(k, [...(f.get(k) || []), r.slice(2 + WHOIS_LABEL)]);
+  }
+  const c = el("div", "wc"), top = el("div", "top"), id = el("div", "id"), who = el("b", "", nick), name = el("span"), dl = el("dl");
+  let col = rgb(ircLower(nick) === ircLower(b.me || "") ? theme.self || ((theme.el || {}).msg_self || {}).fg : nickColor(nick));
+  const card = rgb(getComputedStyle(document.documentElement).getPropertyValue("--t-card"));
+  for (let i = 0; col && card && i < 4; i++) col = readOn([col], mixc(card, col, .16));  // it reads on the card and on its own circle, a tint of it
+  c.style.setProperty("--nc", col ? hexc(col) : "var(--t-card-fg, var(--fg))");
+  if (b.type && b.type !== "status") who.className = "who", who.dataset.nick = nick;  // right click: the nick's menu
+  mirc(name, (f.get("Name") || [""]).join(" "));
+  id.append(who, "\n", name);
+  const av = el("span", "av"); av.dataset.c = ([...nick][0] || "").toUpperCase();
+  top.append(av, id);  // the "\n" and " " between the pieces aren't drawn: they are for a copy
+  const tags = (f.get("Status") || []).join("  ").split(/\s*✓ /).filter(Boolean);
+  if (tags.length) {
+    const t = el("div", "tags");
+    for (const s of tags) {
+      const kind = /^(Secure|Logged|Registered|Bot)\b/.exec(s)?.[1] || "oper", e = el("span");
+      e.style.setProperty("--tc", kind === "oper" ? "var(--status_warn-fg, #e6a23c)" : "var(--t-ok)");
+      e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WHOIS_ICO[kind]}</svg>`;  // ours, no text in it
+      e.append(s); t.append(" ", e);
+    }
+    top.append("\n", t);
+  }
+  for (const [key, vals] of f) {
+    if (key === "Name" || key === "Status") continue;
+    const d = el("dd");
+    if (key === "Channels") {
+      d.className = "chs";
+      for (const ch of vals.join(" ").split(/ +/).filter(Boolean)) {
+        const m = /^([~&@%+!]*)(?=[#&+!])(.*)$/.exec(ch) || ["", "", ch], s = el("span"), a = el("a", "chan", m[2]);  // "@#chan", "@&local", "&local": the marks before the name
+        if (m[1]) s.append(el("i", m[1] === "+" ? "v" : "", m[1]));
+        a.title = "Right click or double click: join " + m[2]; s.append(a); d.append(" ", s);
+      }
+    } else if (key === "Server") {
+      const [srv, ...about] = vals.join(" ").split("  "), s = el("small"); mirc(s, about.join("  ")); d.append(srv, " ", s);
+    } else for (const v of vals) { const r = el(/^(Address|Real host|TLS)$/.test(key) ? "code" : "div"); mirc(r, v); d.append(r); }
+    dl.append("\n", el("dt", "", key), " ", d);
+  }
+  c.append(top, dl); return c;
+}
+// a theme's [formats] whois (irssi, bitchx, mirc...): the block in that client's rows; whois_own in src/irc.cpp is the same and explains it
+const WHOIS_WORD = {Name: "name", Away: "away", Address: "address", "Real host": "real", Server: "server", Channels: "channels", Modes: "modes", Idle: "idle", "Signed on": "signon", TLS: "tls"};
+const WHOIS_COL = {k: "01", r: "05", g: "03", y: "07", b: "02", m: "06", p: "06", c: "10", w: "15", K: "14", R: "04", G: "09", Y: "08", B: "12", M: "13", P: "13", C: "11", W: "00"};
+function whoisOwn(fmt, x) {
+  const v = {nick: "", about: "", status: "", info: ""}, many = {status: [], info: []}, out = []; let k = "";
+  for (const w of Object.values(WHOIS_WORD)) v[w] = "";
+  for (const r of noMirc(x).split("\n")) {
+    if (r.startsWith("╭─ ")) { v.nick = r.slice(3).replace(/ ─+$/, ""); continue; }
+    if (!r.startsWith("│ ")) continue;
+    const t = r.slice(2 + WHOIS_LABEL); k = r.slice(2, 2 + WHOIS_LABEL).trim() || k;
+    if (k === "Info") many.info.push(t);
+    else if (k === "Status") many.status.push(...t.split(/ *✓ /).filter(Boolean).map(s => s === "Secure" ? "using a secure connection" : s.startsWith("Logged in") ? "l" + s.slice(1)
+      : s === "Registered" ? "a registered nick" : s === "Bot" ? "a bot" : (/^[AEIOU]/.test(s) ? "an " : "a ") + s));
+    else if (Object.hasOwn(WHOIS_WORD, k)) v[WHOIS_WORD[k]] = t;
+  }
+  const at = v.server.indexOf("  "); if (at >= 0) v.about = v.server.slice(at + 2), v.server = v.server.slice(0, at);
+  if (v.tls) many.status = many.status.map(s => s === "using a secure connection" ? s + " [" + v.tls + "]" : s);
+  v.channels = v.channels.replace(/  +/g, " ");
+  const paint = t => t.replace(/%([krgybmpcwKRGYBMPCWn_|])/g, (_, c) => c === "n" ? "\x0f" : c === "_" ? "\x02" : c === "|" ? "\v" : "\x03" + WHOIS_COL[c]);
+  for (const row of fmt.split("\\n")) {
+    const w = row.includes("$status") ? "status" : row.includes("$info") ? "info" : "";
+    for (const val of w ? many[w] : [""]) {
+      if (w) v[w] = val;
+      const o = barFormat("{" + row + "}", v).map(([t, isVal]) => isVal ? t : paint(t)).join("");
+      if (o) out.push(o);
+    }
+  }
+  return out;
+}
+// ... drawn: a block per row, the time in front of each where the line has no columns
+function whoisRows(tx, fmt, x, ts) {
+  const inline = (theme.lay || {}).nick_width === "0", t = inline && ts && theme.tsa !== "right" ? ts + " " : "";
+  whoisOwn(fmt, x).forEach((row, i) => {
+    const d = el(i ? "div" : "span", "wr"), h = row.indexOf("\v");
+    const n = h < 0 ? 0 : noMirc(row.slice(0, h)).length;
+    d.style.setProperty("--h", n); d.style.setProperty("--tw", t.length); d.classList.toggle("far", n > 20);
+    if (i && t) d.append(el("span", "ts", t));
+    const lead = row.slice(0, Math.max(h, 0));
+    mirc(d, (/^[^ ]+ [^ ]*$/.test(lead) ? lead.replace(" ", "\u00a0") : lead) + row.slice(h + 1));  // "*** ", "[nick] ": what follows stays beside it, however long
+    tx.append(i ? "\n" : "", d);
+  });
+}
+// a row of the /list table (list_table: "  1.  #chan     12  topic", or its header) in its columns. --cn: the name column, as wide as iSekur made it
+function listRow(tx, l) {
+  const from = (/^ *(#|\d+\.)  /.exec(l.x) || [""])[0].length, to = l.bk === "t" ? l.x.lastIndexOf("  Topic") : (/^ *\d+\. +\S+ +\d+/.exec(l.x) || [""])[0].length;
+  tx.style.setProperty("--cn", Math.min(30, Math.max(7, to - 9 - from)));  // 9: "  " and the users, 7 wide
+  if (l.bk === "t") {
+    const by = (w, k) => { const s = el("button", "", (l.x.match(new RegExp(w + "( [\u25B2\u25BC])?")) || [w])[0]); s.type = "button"; s.dataset.sort = k; s.title = "Sort by " + (k === "name" ? "name" : "users"); return s; };
+    tx.append(el("span", "n", "#"), " ", by("Channel", "name"), " ", by("Users", "users"), " ", el("span", "", "Topic"));
+  } else {
+    const [, n, c, u, t] = /^ *(\d+)\. +(\S+) +(\d+)(?:  )?(.*)$/.exec(l.x) || ["", "", "", "", l.x], a = el("a", "chan", c), tp = el("span", "tp"), m = /^(\[\+[^\]]*\]) ?(.*)$/.exec(t);
+    if (m) tp.append(el("span", "md", m[1]), " ");  // the server's modes
+    mirc(tp, m ? m[2] : t);
+    tx.append(el("span", "n", n), " ", a, " ", el("span", "u" + (u >= 1000 ? " u3" : u >= 100 ? " u2" : u >= 10 ? " u1" : ""), u), " ", tp);
+  }
+}
 function lineEl(b, l) {
   const d = document.createElement("div");
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
@@ -1208,6 +1345,7 @@ function lineEl(b, l) {
   d.de_ = l.de, d.dy_ = l.dy;
   const nk = document.createElement("span"); nk.className = "nk";
   const tx = document.createElement("span"); tx.className = "tx";
+  const own = (theme.fm || {}).whois;  // a theme that words a whois as the client it copies
   if (l.k === "msg") {
     const e = b.nickmap && b.nickmap.get(ircLower(l.n));
     nk.textContent = (e && e[0] ? e[0][0] : "") + l.n;
@@ -1221,20 +1359,20 @@ function lineEl(b, l) {
     mirc(tx, l.x); tx.src_ = l.x;
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
-  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "n" ? namesGrid(tx, l.x) : mirc(tx, l.x); }
+  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : mirc(tx, l.x); }
   if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
     const m = [...(l.k === "info" && b.home ? "" : theme.lay.event_marker)];
     nk.textContent = "";
     if (m.length) nk.append(el("span", "mk", m[0]), el("span", "mkm", m.slice(1, -1).join("")), el("span", "mk", m.length > 1 ? m[m.length - 1] : ""));
   }
   if (l.bk === "n") nk.textContent = "", d.classList.add("names");
+  if (l.bk === "w") d.classList.add(own === undefined ? "whois" : "wown");
+  if (l.bk === "w" && own !== undefined && (theme.lay || {}).nick_width === "0") nk.textContent = "";  // the format writes the marker its client has, or none
   nk.title = l.n;
-  if (b.name === "*channels") {  // the /list table: hints, and the header gets a hand on its column names
-    if (/^\s+#\s+Channel/.test(tx.textContent)) d.classList.add("hdr"), d.title = "Click Channel or Users to sort";
-    else if (/^\s+\d+\.\s+[#&]/.test(tx.textContent)) d.classList.add("chrow"), d.title = "Double click to join";
-  }
+  if (l.bk === "t") d.classList.add("hdr");
+  if (l.bk === "l") d.classList.add("chrow"), d.title = "Double click to join";
   if (l.n && !l.s && b.type !== "status" && (l.k === "msg" || l.k === "notice")) nk.classList.add("who"), nk.dataset.nick = l.n;
-  (tx.mark_ = () => markNicks(tx, b, l))();
+  (tx.mark_ = () => l.bk === "w" && own === undefined || markNicks(tx, b, l))();  // a whois has its nick marked already
   d.oncontextmenu = e => { const w = e.target.closest(".who"); if (w) askMenu(e, w.dataset.nick, b.id); };  // b.id: a /split pane's own tab
   if (l.bd) tx.prepend(el("span", "badge " + (l.bk || "p"), l.bd), " ");  // iSekur's notices (INFO), a plugin's lines (its name)
   if (topTab(b)) d.classList.add("table");  // the /list table and the guide: no time, no "--" column, the whole width
@@ -1867,7 +2005,7 @@ document.addEventListener("copy", e => {
     out.push([ts, nk && d.classList.contains("k-msg") && !br ? "<" + nk + ">" : nk, tx].filter(Boolean).join(" "));
   }
   if (!out.length) return;
-  e.clipboardData.setData("text/plain", out.join("\n")); e.preventDefault();
+  e.clipboardData.setData("text/plain", out.join("\n").replace(/\u00a0/g, " ")); e.preventDefault();
 });
 $("#msgs2").addEventListener("click", () => { if (split !== null && (getSelection() || "").toString() === "") select(split); });
 
@@ -2103,15 +2241,19 @@ function tokens() {
   // the empty line's hint is quiet and what you type is strong, or the one looks like the other
   const box = up(bg), hint = readOn([cr(dim, box) < cr(fg, box) * .7 ? dim : mixc(fg, box, .45)], box);
   let typed = fg; for (let i = 0; i < 20 && cr(typed, box) < 1.5 * cr(hint, box); i++) typed = mixc(typed, ink(box), .1);
+  const card = up(bg), ok = readOn([fgOf("join"), [63, 185, 80]], dlg);
   const t = {
     bg, fg, panel, "side-fg": sideFg, "side-dim": readOn([fgOf("tab_quiet") || dim], up(panel, sideFg)), chip, "on-chip": readOn([sideFg], chip), badge, "on-badge": ink(badge),
     upd: readOn([fgOf("input_prompt"), fgOf("tab_data"), fgOf("tab_msg"), fgOf("tabbar")], panel),
     bar, "bar-fg": barFg, "bar-dim": readOn([mixc(barFg, bar, .3)], bar), "bar-seam": cr(bar, bg) < 1.06 ? mixc(bg, line, .55) : bar,
+    // a whois' card, a channel's chip on it (chop, chv: its rank mark), and its tags' text on their tints
+    card, "card-fg": readOn([fg], card), "card-link": readOn([v("--link") || fg], up(card)), chop: readOn([fgOf("nicklist_op"), fg], up(card)), chv: readOn([fgOf("nicklist_voice"), fg], up(card)),
+    "tag-fg": readOn([readOn([fg], mixc(card, ok, .16))], mixc(card, fgOf("status_warn") || [230, 162, 60], .16)),
     dim, rail: mixc(bg, line, .6), marker: readOn([fgOf("marker") || accent], bg), "hl-row": row, "hl-text": readOn([fgOf("hilight_text"), fg], txt), "hl-dim": readOn([dim], row),
     "ev-join": calm(fgOf("join")), "ev-part": calm(fgOf("part")), "ev-quit": calm(fgOf("quit") || fgOf("part")), "ev-info": calm(fgOf("event") || fgOf("info")),
     typed, hint, "nick-dim": readOn([fgOf("nicklist_title") || dim], up(nicks)), more: readOn([bgOf("hilight"), fgOf("hilight"), fgOf("status_hi"), fg], sbar),
     "act-data": readOn([fgOf("tab_data") || fg], sbar), "act-msg": readOn([fgOf("tab_msg") || fg], sbar), "act-hl": readOn([fgOf("tab_hilight") || hl], own || sbar),
-    field, "win-fg": readOn([fg], field), "win-dim": readOn([v("--dlg-dim") || dim], field), "win-line": mixc(dlg, line, .55), "win-accent": readOn([accent || fg], dlg), "go-fg": ink(accent), ok: readOn([fgOf("join"), [63, 185, 80]], dlg),
+    field, "win-fg": readOn([fg], field), "win-dim": readOn([v("--dlg-dim") || dim], field), "win-line": mixc(dlg, line, .55), "win-accent": readOn([accent || fg], dlg), "go-fg": ink(accent), ok,
   };
   for (const [k, c] of Object.entries(t)) set("--t-" + k, c);
 }
@@ -5096,7 +5238,7 @@ function wordAt(e) {
   if (!n || n.nodeType !== 3) return "";
   const t = n.textContent, i = r.startOffset;
   const a = t.lastIndexOf(" ", i - 1) + 1, z = t.indexOf(" ", i);
-  return t.slice(a, z < 0 ? t.length : z).replace(/[,.;:!?)\]}'"]+$/, "").replace(/^[(\[{'"]+/, "");
+  return t.slice(a, z < 0 ? t.length : z).replace(/[,.;:!?)\]}'"]+$/, "").replace(/^[(\[{'"]+/, "").replace(/^[~&@%+!]+(?=#)/, "");  // "@#chan" in a whois: the channel
 }
 const isChan = w => /^[#&][^\s,]+$/.test(w);
 // a plain click on the chat keeps the keyboard in the input line, like in the terminal. Not when it ends with text selected (to copy),
@@ -5107,9 +5249,8 @@ $("#msgs").addEventListener("mouseup", e => {
 });
 // *channels: a click on the Channel or Users header sorts by it
 $("#msgs").addEventListener("click", e => {
-  const b = bufs.get(active), w = wordAt(e);
-  if (b && b.name === "*channels" && (w === "Channel" || w === "Users") && e.target.closest(".l.hdr"))
-    send({t: "input", buf: active, text: "/list sort " + (w === "Channel" ? "name" : "users")});
+  const k = e.target.closest(".l.hdr [data-sort]");
+  if (k) send({t: "input", buf: active, text: "/list sort " + k.dataset.sort});
 });
 // *guide: its Prev / Next / Done buttons and the "Don't show this at startup" box
 $("#msgs").addEventListener("click", e => {
@@ -5139,9 +5280,8 @@ document.addEventListener("contextmenu", e => {
 $("#msgs").addEventListener("dblclick", e => {
   const b = bufs.get(active);
   if (!b || !b.srv) return;
-  let w = wordAt(e);
-  const row = e.target.closest(".l");
-  if (!isChan(w) && b.name === "*channels" && row) w = (row.querySelector(".tx").textContent.match(/[#&][^\s,]+/) || [""])[0];
+  let w = e.target.closest("a.chan")?.textContent || wordAt(e);
+  if (!isChan(w)) w = e.target.closest(".l.chrow")?.querySelector("a.chan").textContent || "";
   if (isChan(w)) { window.getSelection().removeAllRanges(); askJoin(w); }
 });
 window.addEventListener("focus", seen);

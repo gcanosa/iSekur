@@ -1764,6 +1764,11 @@ void Core::log_close(Buffer* b) {
 
 // A Line as one log row (what parse_log_line reads back): "2026-10-27 19:09:42 <nick> text"
 std::string log_fmt(const Line& l) {
+    if (l.badge_kind == 'w') {  // a whois: a log row for each of its own, add_restored puts them together again
+        std::string o;
+        for (auto& r : split(l.text, '\n')) o += (o.empty() ? "" : "\n") + log_fmt(Line{l.ts, l.kind, "", r});
+        return o;
+    }
     std::string who;
     switch (l.kind) {
     case LK::MSG: who = "<" + l.nick + "> "; break;
@@ -1795,8 +1800,17 @@ bool parse_log_line(const std::string& s, Line& l) {
 
 // the screens say which day each is from (day_of)
 static void add_restored(Buffer* b, const std::vector<Line>& hist, size_t from = 0) {
+    auto info = [&](size_t i, const char* pre) { return i < hist.size() && hist[i].kind == LK::INFO && hist[i].text.rfind(pre, 0) == 0; };
     for (size_t i = from; i < hist.size(); i++) {
         Line l = hist[i];
+        if (info(i, "╭─ ")) {  // a whois, if all of it is there (log_fmt wrote it row by row)
+            size_t e = i + 1;
+            while (info(e, "│ ")) e++;
+            if (info(e, "╰─")) {
+                while (i < e) l.text += "\n" + hist[++i].text;
+                l.badge_kind = 'w';
+            }
+        }
         l.self = b->srv->lower(l.nick) == b->srv->lower(b->srv->nick);
         // "[only you] ..." in a channel: still private to /reply. A typed one only makes an answer private too
         if (size_t e = l.text.find("] "); b->type == BT::CHANNEL && l.text.rfind("[only ", 0) == 0 && e != std::string::npos) {
@@ -3164,12 +3178,14 @@ void Core::exec(Buffer* b, const std::string& input) {
         for (auto& bp : bufs) {
             if (!all && bp.get() != b) continue;
             for (auto& l : bp->lines) {
-                if (l.nolog || irc_lower(l.nick + " " + mirc_strip(l.text)).find(q) == std::string::npos) continue;
-                Line h{l.ts, LK::INFO, "", fmt_time(l.ts, "%Y-%m-%d %H:%M ") +
-                                              (all ? "[" + bp->name + "] " : "") +
-                                              (l.nick.empty() ? "" : "<" + l.nick + "> ") + mirc_strip(l.text)};
-                h.nolog = true;
-                hits.push_back(h);
+                for (auto& row : l.badge_kind == 'w' ? split(l.text, '\n') : std::vector<std::string>{l.text}) {  // a whois: the row that has it
+                    if (l.nolog || irc_lower(l.nick + " " + mirc_strip(row)).find(q) == std::string::npos) continue;
+                    Line h{l.ts, LK::INFO, "", fmt_time(l.ts, "%Y-%m-%d %H:%M ") +
+                                                  (all ? "[" + bp->name + "] " : "") +
+                                                  (l.nick.empty() ? "" : "<" + l.nick + "> ") + mirc_strip(row)};
+                    h.nolog = true;
+                    hits.push_back(h);
+                }
             }
         }
         size_t n = hits.size(), from = n > 50 ? n - 50 : 0;  // ponytail: last 50, in-memory scrollback only
