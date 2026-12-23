@@ -521,6 +521,10 @@ const std::vector<std::pair<const char*, const char*>>& emoji_table();
 std::vector<std::pair<std::string, std::string>> emoji_match(const std::string& word);
 const CmdInfo* find_command(const std::string& name);  // name or alias, no "/"
 bool nick_arg(std::string usage, size_t i, const std::string& first);  // a command's usage: word i takes a nick (first: the 1st word typed)
+// where in a command's usage you are: at: the fields the word being typed can be (from, to in usage; none: past the last), opts: the
+// fixed words that fit there ("on", "del", "-tls"), bad: it can be none of them. args: what is typed after "/cmd ", up to the cursor
+struct UsageAt { std::vector<std::pair<size_t, size_t>> at; std::vector<std::string> opts; bool bad = false; };
+UsageAt usage_at(const std::string& usage, const std::string& args);
 
 // ---- core ------------------------------------------------------------------
 // check_updates: the latest release's version, read on a thread; `done` publishes `ver`
@@ -818,8 +822,12 @@ struct Core {
 
     void load_config();
     void reload(Buffer* b);  // /reload
+    // the names iSekur knows for a command's next word (networks, backups, plugins...), with a note each; before: the words already
+    // typed after the command. Both screens list them under the input line
+    std::vector<std::pair<std::string, std::string>> arg_names(const Buffer* b, const std::string& cmd, const std::vector<std::string>& before) const;
     // /backup [name], /restore [name|path] (backup.cpp): <config dir>/backups/<name>.isebak
     std::string backups_dir() const;
+    std::vector<std::pair<std::string, std::string>> backup_list() const;  // the backups there, newest first: name, "12 KB  2026-12-23 13:27"
     std::vector<BackupFile> backup_files() const;  // the config, secret.key, bnc.crt/key, plugins/ and themes/ as they are on disk
     void backup_cmd(Buffer* b, const std::string& args);
     void restore_cmd(Buffer* b, const std::string& args);

@@ -940,6 +940,10 @@ void Web::ws_frames(Client& cl) {
             std::string o = "{\"t\":\"emoji\",\"list\":[";
             for (auto& [k, e] : emoji_table()) o += std::string(o.back() == '[' ? "" : ",") + "[" + json_str(k) + "," + json_str(e) + "]";
             cl.conn.out += ws_frame(o + "]}");
+        } else if (m["t"] == "args") {  // completion: the names for a command's next word (networks, backups...), asked once per word
+            std::string o = "{\"t\":\"args\",\"key\":" + json_str(m["key"]) + ",\"list\":[";
+            for (auto& [n, note] : c.arg_names(b, m["cmd"], split(m["before"], ' '))) o += std::string(o.back() == '[' ? "" : ",") + "[" + json_str(n) + "," + json_str(note) + "]";
+            cl.conn.out += ws_frame(o + "]}");
         } else if (m["t"] == "settings") {  // the settings dialog: [section, key, value, default, unsaved, secret, choices, category, header, shared, over, unit, hint]
             std::string o = "{\"t\":\"settings\",\"list\":[";
             for (auto& r : c.setting_rows()) {  // secrets: only whether they're set; choices: a switch or a list

@@ -287,7 +287,7 @@ void Core::lock_cmd(Buffer* b, const std::string& args) {
         bool now = args.empty();
         auto set_new = [this, b, title, now]() {
             ask_pass(b, "new password", [this, b, title, now](const std::string& p1) {
-                ask_pass(b, "again", [this, b, p1, now](const std::string& p2) {
+                ask_pass(b, "password again", [this, b, p1, now](const std::string& p2) {
                     if (p1 != p2) { print(b, LK::ERROR, std::string("The passwords don't match: ") + (now ? "/lock" : "/lock on") + " to try again"); return; }
                     if (!save_general(*this, {{"lock", "on"}, {"lock_password_hash", hash_password(p1)}}, b)) return;
                     did(b, "Locking on: iSekur asks for this password at startup, on every attach and after /lock");

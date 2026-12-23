@@ -1483,12 +1483,17 @@ void Tui::draw() {
 
     // live suggestions ("/set key", "/jo", "/help k"), Tab completes
     std::vector<Sugg> sk;
-    if (browsing() || suggest(sk) < 0 || sugg_sel >= (int)sk.size()) sugg_sel = -1, sk.clear();  // going through history: no list (Up/Down are history's)
+    sugg_n = 0;
+    if (int from = browsing() ? -1 : suggest(sk); from < 0 || sugg_sel >= (int)sk.size()) {  // going through history: no list (Up/Down are history's)
+        sugg_sel = -1;
+        if (from != -2) sk.clear();  // -2: a usage or a value to read, nothing to pick
+    }
     if (!sk.empty()) {
         int sz = (int)sk.size(), n = std::min(sz, std::max(1, ch / 2));
         // scrolled so the highlight stays above the "... more" row
         int off = sugg_sel >= n - 1 ? sugg_sel - n + 2 : 0;
         if (off + n >= sz) off = sz - n;
+        sugg_y = top + ch - n, sugg_n = off + n < sz ? n - 1 : n, sugg_off = off;
         // /set rows: key = value (the value in set_value); command rows: the name, its usage in the input's own color
         // (the separator's is for lines, it can't be read), its summary in info's
         Style ks = T.get("input"), kk = sty(T, "set_key", "info"), kv = sty(T, "set_value", "input"), ke = T.get("separator"),
@@ -1496,6 +1501,7 @@ void Tui::draw() {
         ku.attr &= ~A_BOLD, kd.attr &= ~A_BOLD;
         for (Style* st : {&kk, &kv, &ke, &ku, &kd})
             if (st->bg < 0) st->bg = ks.bg;
+        for (Style* st : {&kk, &kv, &ku, &kd}) st->fg = readable(st->fg, st->bg);  // light themes: their key and info colors are for the chat's background
         for (int i = 0; i < n; i++) {
             int yy = top + ch - n + i, idx = off + i;
             fill(yy, chat_x, chat_end, ks);
@@ -1513,7 +1519,26 @@ void Tui::draw() {
                 fill(yy, chat_x, chat_end, rs);
             }
             int x2 = text(chat_x + 1, yy, chat_end, g.word, rk, false);
-            x2 = text(x2, yy, chat_end, g.sep, re, false);
+            if (g.at.empty()) x2 = text(x2, yy, chat_end, g.sep, re, false);
+            else {  // a usage: the field being typed stands out; a long one (/server's) starts later, so that it is in sight
+                Style rm = g.bad ? T.get("error") : kk;
+                rm.attr |= A_BOLD | A_UNDER;
+                if (rm.bg < 0) rm.bg = ks.bg;
+                rm.fg = readable(rm.fg, rm.bg);
+                auto at = g.at;
+                std::sort(at.begin(), at.end());
+                size_t p = 0;
+                if (int room = chat_end - x2 - 1; (int)at[0].second > room) {
+                    p = std::min(at[0].first, g.sep.size() - std::min(g.sep.size(), (size_t)std::max(room - 3, 1)));
+                    while (p < at[0].first && g.sep[p - 1] != ' ') p++;  // from a word's start
+                    x2 = text(x2, yy, chat_end, " \u2026 ", re, false);
+                }
+                for (auto& [from, to] : at) {
+                    if (from > p) x2 = text(x2, yy, chat_end, g.sep.substr(p, from - p), re, false);
+                    x2 = text(x2, yy, chat_end, g.sep.substr(from, to - from), rm, false), p = to;
+                }
+                x2 = text(x2, yy, chat_end, g.sep.substr(p), re, false);
+            }
             text(x2, yy, chat_end, g.val, rv, false);
         }
     }
@@ -4306,7 +4331,7 @@ void Tui::key(int mod, int k, uint32_t ch) {
             else if (k == TB_KEY_ARROW_UP) sugg_sel = pick(sugg_sel < 0 ? n : sugg_sel, -1);  // above the first: none
             else if (sugg_sel < n) {
                 std::u32string w = from_utf8(sg[(size_t)sugg_sel].word + (sg[(size_t)sugg_sel].last ? "" : " "));
-                input.replace((size_t)from, cur - (size_t)from, w);
+                input.replace((size_t)from, taken_to((size_t)from, w) - (size_t)from, w);
                 cur = (size_t)from + w.size(), sugg_sel = -1, completing = false;
             }
             return;
@@ -4682,6 +4707,12 @@ void Tui::mouse(int mod, int k, int x, int y) {
         return;
     }
     if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && pal_on()) pal_put();  // a click outside it: the pick goes in, then the click does what it does
+    if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && !selecting && !in_selecting && y >= sugg_y && y < sugg_y + sugg_n && x >= chat_x && x < chat_end) {  // a suggestion: into the line, like Enter on it
+        std::vector<Sugg> sg;
+        if (int i = sugg_off + y - sugg_y; suggest(sg) >= 0 && i < (int)sg.size() && !sg[(size_t)i].info) sugg_sel = i, key(0, TB_KEY_ENTER, 0);
+        c.dirty = true;
+        return;
+    }
     if (k == TB_KEY_MOUSE_LEFT && !(mod & TB_MOD_MOTION) && !in_selecting) isel_keep = false;  // a click elsewhere drops the input line's selection
     if (in_selecting && (k == TB_KEY_MOUSE_LEFT || k == TB_KEY_MOUSE_RELEASE)) {  // a drag over the input line
         in_drag_x = x;
@@ -4986,15 +5017,26 @@ int Tui::suggest(std::vector<Sugg>& out) const {
     }
     if (s.empty() || s[0] != '/' || s.rfind("//", 0) == 0) return -1;
     size_t sp = s.find(' ');
-    auto cmds = [&](const std::string& pfx, bool slash) {
-        for (auto& k : commands())
-            if (std::string(k.name).rfind(irc_lower(pfx), 0) == 0)
-                out.push_back({(slash ? "/" : "") + std::string(k.name), (*k.usage ? " " + std::string(k.usage) : "") + "  ", k.summary});
-        for (auto& [k, u, pl] : c.plugin_commands())  // the plugins that are on
-            if (k.rfind(irc_lower(pfx), 0) == 0) out.push_back({(slash ? "/" : "") + k, (u.empty() ? "" : " " + u) + "  ", "plugin: " + pl});
-        if (c.cfg.count("aliases"))  // yours (/alias), after iSekur's
-            for (auto& [k, v] : c.cfg.at("aliases"))
-                if (!v.empty() && k.rfind(irc_lower(pfx), 0) == 0) out.push_back({(slash ? "/" : "") + k, "  ", "alias: " + perform_show(v)});
+    auto cmds = [&](const std::string& typed, bool slash) {  // cmdRows() in web/index.html is the same
+        std::string pfx = irc_lower(typed);
+        size_t from = out.size();
+        auto add = [&](const std::string& n, const std::string& u, const std::string& sum) { out.push_back({(slash ? "/" : "") + n, (u.empty() ? "" : " " + u) + "  ", sum}); };
+        for (bool in : {false, true}) {  // starting with it; none does: containing it ("/stats": tabstats, chanstats)
+            auto hit = [&](const std::string& n) { return in ? pfx.size() > 1 && n.find(pfx) != std::string::npos : n.rfind(pfx, 0) == 0; };
+            for (auto& k : commands()) {
+                if (hit(k.name)) { add(k.name, k.usage, k.summary); continue; }
+                for (auto& al : split(k.aliases, ' '))
+                    if (!pfx.empty() && hit(al)) { add(al, k.usage, "/" + std::string(k.name) + ": " + k.summary); break; }
+            }
+            for (auto& [k, u, pl] : c.plugin_commands())  // the plugins that are on
+                if (hit(k)) add(k, u, "plugin: " + pl);
+            if (c.cfg.count("aliases"))  // yours (/alias), after iSekur's
+                for (auto& [k, v] : c.cfg.at("aliases"))
+                    if (!v.empty() && hit(k)) add(k, "", "alias: " + perform_show(v));
+            if (out.size() > from) break;
+        }
+        // the one typed out first: Tab on "/lock" is /lock, not /lockdown
+        std::stable_partition(out.begin() + (long)from, out.end(), [&](const Sugg& g) { return g.word.substr(slash) == pfx; });
     };
     if (sp == std::string::npos) { cmds(s.substr(1), true); return 0; }  // "/jo"
     std::string cmd = irc_lower(s.substr(1, sp - 1)), arg = s.substr(sp + 1);
@@ -5010,6 +5052,14 @@ int Tui::suggest(std::vector<Sugg>& out) const {
     Buffer* b = c.active;
     size_t wi = (size_t)std::count(arg.begin(), arg.end(), ' ');  // the argument being typed, 0 the first
     std::string first = arg.substr(0, arg.find(' ')), name = nk ? nk->name : "";
+    // the usage over the rows that can be picked, the field being typed marked in it ("/kick #chan al": nick)
+    const UsageAt ua = usage_at(usage, arg);
+    auto hint = [&]() {
+        if (ua.at.empty() || usage.empty()) return;
+        Sugg h{"/" + cmd, " " + usage + "  ", nk ? nk->summary : "", false, true, ua.at, ua.bad};
+        for (auto& [x, y] : h.at) x++, y++;  // sep starts with a space
+        out.insert(out.begin(), h);
+    };
     // "/part ", "/mode #", "/msg #is": the network's channels, this tab's first. /join: those you're not in; /mode: those
     // where you can set modes (more than voice); /part and /cycle: any tab. web/index.html chanRows() is the same
     if (b && b->srv && !usage.empty()) {
@@ -5031,7 +5081,7 @@ int Tui::suggest(std::vector<Sugg>& out) const {
             for (auto& x : c.bufs)
                 if (x.get() != b) chan(x.get());
             if (out.size() == 1 && sv->lower(out[0].word) == sv->lower(word)) out.clear();  // typed out already: Up is history's
-            if (!out.empty()) return (int)from_utf8(s.substr(0, ws)).size();
+            if (!out.empty()) { hint(); return (int)from_utf8(s.substr(0, ws)).size(); }
         }
     }
     // "/mode +o al", "/mode #chan +b al": nicks after modes that take one
@@ -5068,7 +5118,7 @@ int Tui::suggest(std::vector<Sugg>& out) const {
         if (b->type != BT::CHANNEL)
             for (auto& x : c.bufs)
                 if (x->srv == b->srv && x.get() != b) scan(x.get());
-        if (!out.empty()) return (int)from_utf8(s.substr(0, ws)).size();  // Tab and the list count in characters
+        if (!out.empty()) { hint(); return (int)from_utf8(s.substr(0, ws)).size(); }  // Tab and the list count in characters
     }
     if (cmd == "set" && wi) {  // "/set cursor b": what it is now and what it is, for as long as the value is typed; under them the values it takes
         std::string key = first, sec = "general";
@@ -5097,7 +5147,7 @@ int Tui::suggest(std::vector<Sugg>& out) const {
         if (!now.empty()) out.push_back({"real name", " = ", now, false, true});
         return -2;
     }
-    if (arg.find(' ') == std::string::npos) {
+    if (!wi) {
         if (cmd == "set") {  // config keys containing what's typed
             for (auto& st : c.settings())
                 if (irc_lower(st.key).find(irc_lower(arg)) != std::string::npos) out.push_back({st.key, " = ", st.val});
@@ -5110,18 +5160,35 @@ int Tui::suggest(std::vector<Sugg>& out) const {
             return (int)sp + 1;
         }
         if (cmd == "help") { cmds(arg, false); return (int)sp + 1; }
-        if (const CmdInfo* k = find_command(cmd)) {  // "/kickban al": the arguments, until the 2nd word
-            out.push_back({"/" + std::string(k->name), (*k->usage ? " " + std::string(k->usage) : "") + "  ", k->summary});
-            return -2;
-        }
-        for (auto& [k, u, pl] : c.plugin_commands())  // "/radio ": its usage, until the 2nd word
-            if (k == cmd) { out.push_back({"/" + k, (u.empty() ? "" : " " + u) + "  ", "plugin: " + pl}); return -2; }
+        if (!nk && usage.empty() && c.cfg.count("aliases"))  // "/hi ": what your alias does
+            if (std::string body = ini_get(c.cfg, "aliases", cmd); !body.empty()) { out.push_back({"/" + cmd, "  ", "alias: " + perform_show(body), false, true}); return -2; }
     }
-    return -1;
+    // the fixed words that fit here ("on", "del", "-tls"), then the names iSekur knows (networks, backups, plugins...)
+    for (auto& o : ua.opts) out.push_back({o, "  ", ""});
+    if (nk) {
+        auto before = split(arg.substr(0, arg.size() - word.size()), ' ');
+        for (auto& [n, note] : c.arg_names(b, name, before))
+            if (irc_lower(n).rfind(irc_lower(word), 0) == 0) out.push_back({n, "  ", note});
+    }
+    if (out.size() == 1 && irc_lower(out[0].word) == irc_lower(word)) out.clear();  // typed out already: Up is history's
+    bool some = !out.empty();
+    if (nk && usage.empty() && !wi) out.push_back({"/" + cmd, "  ", nk->summary, false, true});  // takes nothing
+    else hint();
+    return some ? (int)from_utf8(s.substr(0, ws)).size() : out.empty() ? -1 : -2;
+}
+
+// where the text a completion replaces ends: the cursor, or further when what follows is the rest of the same word ("/jo|in"),
+// and the space after it when the completion brings its own
+size_t Tui::taken_to(size_t from, const std::u32string& w) const {
+    size_t e = cur;
+    while (e < input.size() && input[e] != U' ') e++;
+    if (irc_lower(to_utf8(w)).rfind(irc_lower(to_utf8(input.substr(from, e - from))), 0) != 0) e = cur;  // other text: it stays
+    return e < input.size() && input[e] == U' ' && !w.empty() && w.back() == U' ' ? e + 1 : e;
 }
 
 void Tui::complete() {
     Buffer* b = c.active;
+    const bool again = completing;  // Tab once more: the next one, over the last
     if (!completing) {
         size_t st = cur;
         while (st > 0 && input[st - 1] != U' ') st--;
@@ -5149,7 +5216,7 @@ void Tui::complete() {
         comp_i = (comp_i + 1) % comp.size();
     }
     std::u32string w = from_utf8(comp[comp_i]);
-    input.replace(comp_start, cur - comp_start, w);
+    input.replace(comp_start, (again ? cur : taken_to(comp_start, w)) - comp_start, w);
     cur = comp_start + w.size();
 }
 

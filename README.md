@@ -33,7 +33,7 @@ your browser or phone shows the same live session.
   server-time, chathistory, MONITOR, replies, reactions, typing, redaction, channel-context, netsplits in one line, read markers synced between your clients, and more.
 - **End-to-end encryption** for private chats and channels between iSekur users (AES-256-GCM).
 - **A TUI you can use with the mouse.** Click tabs and nicks, right-click menus, drag to move or
-  resize, `/set` settings window, tab completion with live suggestions, `/split` panes, tabs on top
+  resize, `/set` settings window, tab completion with live suggestions that mark the argument you are typing, `/split` panes, tabs on top
   or as a side tree.
 - **Your own keys.** Pick an action in `/keys` (F1), press the key you want and save it, in the terminal or the
   webchat. Two keys in a row work too, like tmux: Ctrl+B then D to detach.

@@ -1,6 +1,8 @@
 // Command reference: /help, /help <command>, and the list Tab completes from.
 #include "core.h"
+#include <algorithm>
 #include <cstring>
+#include <set>
 
 // mIRC colors, so the terminal and the webchat both show them
 #define BOLD "\x02"
@@ -215,7 +217,7 @@ static const std::vector<CmdInfo> CMDS = {
      "A #channel first works on that one from any tab. A double click "
      "on the topic bar opens it in a box to edit, in the terminal and the webchat, when you may change it.",
      {"/topic", "/topic Welcome! Rules: be nice | https://example.org", "/topic -delete", "/topic #isekur"}},
-    {"quiet", "Chat", "[off|smart|all]", "Hide joins, parts, quits, nick, host and real name changes and mode changes in this tab",
+    {"quiet", "Chat", "[off|smart|all|on]", "Hide joins, parts, quits, nick, host and real name changes and mode changes in this tab",
      "For the current tab only, until restart: set join_filter to have it in every channel. all (or on) hides every one of "
      "them; smart hides them unless the person spoke in the last 5 minutes, so lurkers' comings and goings vanish "
      "but a quit from the conversation you're in stays; off shows all. Without an argument it toggles between "
@@ -264,7 +266,7 @@ static const std::vector<CmdInfo> CMDS = {
      "/set cpu_levels 60 80 95. The theme sets the colors: status_info, status_ok, status_warn, "
      "status_high, status_crit and status_bat. What doesn't fit is left out from the end.",
      {"/statusbar", "/statusbar up mem", "/statusbar cpu on", "/statusbar bat off", "/statusbar off"}},
-    {"ctcp", "Chat", "target VERSION|TIME|PING", "Send a CTCP request",
+    {"ctcp", "Chat", "target VERSION|TIME|PING|...", "Send a CTCP request",
      "PING shows the round trip time when the reply arrives.",
      {"/ctcp alice VERSION", "/ctcp alice PING"}},
     {"raw", "Chat", "line", "Send a raw IRC line",
@@ -447,11 +449,11 @@ static const std::vector<CmdInfo> CMDS = {
      {"/checkconf"}},
     {"backup", "Settings", "[name]", "Save all your settings in one locked file",
      "Packs the config file (servers, aliases, on-connect commands), secret.key (what opens the saved passwords), your plugins "
-     "and their data, your themes and the BNC's certificate into one file, locked with a passphrase you type twice "
+     "and their data, your themes and the BNC's certificate and MOTD into one file, locked with a passphrase you type twice "
      "(8 characters or more; nobody can recover it for you). It is saved as <name>.isebak in the backups folder next to the config "
      "(~/.config/isekur/backups/), named isekur-date-time when you give none; an existing backup is never overwritten, and the "
-     "message says where it went. Its boxes and messages are in the CMD tab (it takes you there), whatever tab you typed it in. Logs, history and webchat sessions aren't in it, and neither are /set changes you haven't "
-     "saved: /save first. To move to another computer, install iSekur there, start it once, copy the file into "
+     "message says where it went. Its boxes and messages are in the CMD tab (it takes you there), whatever tab you typed it in. Logs, history, webchat sessions and Face ID keys aren't in it, and neither are certificates kept in other folders (it names those) "
+     "or /set changes you haven't saved: /save first. To move to another computer, install iSekur there, start it once, copy the file into "
      "~/.config/isekur/backups/ (make the folder if it isn't there) and type /restore name; a file anywhere else works with "
      "its whole path. Ask for the lock password first when one is set.",
      {"/backup", "/backup before-upgrade"}},
@@ -460,9 +462,9 @@ static const std::vector<CmdInfo> CMDS = {
      "backup's in its place, so iSekur is as it was when the backup was made. It asks the passphrase first, and the box says "
      "so. Before anything is replaced, what you have now is saved as before-restore-date-time.isebak in the backups folder "
      "with the same passphrase: /restore that file to undo it. Plugins and themes the backup doesn't have are removed; logs, "
-     "history and the plugin catalog's cache are left alone. A wrong passphrase or a damaged file changes nothing. "
-     "Then it reloads the config and the plugins; restart iSekur to apply everything (connections that are open keep their old "
-     "settings until then), and /checkconf lists folders or certificates the backup names that aren't on this computer. "
+     "history and the plugin catalog's cache are left alone. A wrong passphrase, a damaged file or a full disk changes nothing. "
+     "Then it reloads the config and the plugins; /restart applies everything (connections that are open keep their old "
+     "settings until then, and networks the backup doesn't have stay open), and /checkconf lists folders or certificates the backup names that aren't on this computer. "
      "Like /backup it talks in the CMD tab, wherever you typed it. With a name it reads that backup from ~/.config/isekur/backups/ (the folder next to your config); with a path, any "
      "file; with nothing, it lists the backups there and asks which one. With a lock password set, that password first.",
      {"/restore", "/restore before-upgrade", "/restore ~/Downloads/isekur-20261122-1953.isebak"}},
@@ -564,7 +566,7 @@ static const std::vector<CmdInfo> CMDS = {
      "(https://irc.example.org, not an IP). Face ID only unlocks: /lock off and a new password still take the password. "
      "/lock devices lists them, /lock devices del name removes one (a lost phone).",
      {"/lock", "/lock on", "/lock off", "/set lock_idle 15", "/lock devices", "/lock devices del iPhone"}},
-    {"plugin", "Session", "[list] | available | install|update|remove name | enable|disable name[@network[/#channel]] | set name[@network[/#channel]] key value | reload name",
+    {"plugin", "Session", "[list] | available|refresh | install|update|remove name | enable|disable name[@network[/#channel]] | set name[@network[/#channel]] key value | reload name",
      "Lua plugins: install, turn on and off, configure",
      "Plugins are Lua 5.4 files in the plugins folder next to the config (<name>.lua), sandboxed: no files, no programs, "
      "no network of their own. /plugin available lists the catalog (github.com/gcanosa/isekur-plugins), kept on disk and fetched again "
@@ -722,6 +724,157 @@ bool nick_arg(std::string u, size_t i, const std::string& first) {
     while (i > 0 && t[i] == "...") i--;
     const std::string& w = t[i];
     return w == "nick" || w == "target" || w.rfind("nick|", 0) == 0;
+}
+
+// ---- the field being typed: "/kick #chan al" is at nick in "[#channel] nick [reason]". web/index.html usageAt() is the same
+struct UsageWord {
+    size_t a, b;                    // where it is in the usage, brackets included
+    std::vector<std::string> opts;  // "nick|mask": either
+    std::vector<bool> lit;          // that one is typed as it is ("on"), it isn't a name for something ("nick")
+    bool opt, open, rep;            // in brackets; what follows is inside its bracket ("[#channel [key]]"); "..."
+    std::vector<UsageWord> args;    // of a "[-name name]"
+};
+struct UsageAlt { std::vector<UsageWord> pos, flags; };  // one of "add word | del word"
+
+static const char* const IGNORE_TYPES = "-pcntidjkx";  // /ignore's: any of the letters, together
+
+static std::vector<UsageAlt> usage_parse(const std::string& u) {
+    static const std::set<std::string> NAMES = {"nick", "mask", "number", "name", "path", "N", "M", "text", "minutes", "topic", "item", "host", "target", "page", "station"};
+    std::vector<UsageAlt> alts(1);
+    int depth = 0, flag_in = -1;  // flag_in: inside a "[-name ...", the depth it closes at
+    for (size_t i = 0; i < u.size();) {
+        if (u[i] == ' ') { i++; continue; }
+        if (u[i] == '|') { alts.emplace_back(), flag_in = -1, i++; continue; }
+        size_t e = i;
+        while (e < u.size() && u[e] != ' ' && !(u[e] == '|' && e > i && u[e - 1] == ']')) e++;  // "[play [station]|stop": another way there too
+        UsageWord w{i, e, {}, {}, false, false, false, {}};
+        std::string t = u.substr(i, e - i);
+        i = e;
+        int in = depth;
+        for (char ch : t) depth += ch == '[' ? 1 : ch == ']' ? -1 : 0;
+        w.opt = in > 0 || t[0] == '[', w.open = depth > in;
+        while (t[0] == '[') t.erase(0, 1), w.a++;  // the word itself, not its brackets
+        while (!t.empty() && t.back() == ']' && std::count(t.begin(), t.end(), ']') > std::count(t.begin(), t.end(), '[')) t.pop_back(), w.b--;
+        if (t.size() >= 3 && t.compare(t.size() - 3, 3, "...") == 0) w.rep = true, t.resize(t.size() - 3);
+        if (size_t br = t.find('['); br != std::string::npos) t.resize(br);  // "name[@network]"
+        UsageAlt& alt = alts.back();
+        if (t.empty()) {  // "nick ..."
+            if (w.rep && !alt.pos.empty()) alt.pos.back().rep = true;
+            continue;
+        }
+        if (w.rep && t.back() == '|') w.rep = false, t += '?';  // "VERSION|TIME|...": or anything else
+        w.opts = split(t, '|');
+        bool flag = t[0] == '-', arg = flag_in >= 0 && !flag;
+        for (auto& o : w.opts)
+            w.lit.push_back((isalpha((unsigned char)o[0]) || o[0] == '-') && std::all_of(o.begin(), o.end(), [](unsigned char ch) { return isalnum(ch) || ch == '-'; }) &&
+                            (flag || o == "del" || o == "here" || (w.opts.size() > 1 && (arg || !NAMES.count(o)))));
+        if (flag) {
+            if (w.open) flag_in = in;
+            alt.flags.push_back(w);
+        } else if (arg) alt.flags.back().args.push_back(w);
+        else alt.pos.push_back(w);
+        if (flag_in >= 0 && depth <= flag_in) flag_in = -1;
+    }
+    if (alts.size() > 1)  // a word that starts one of several ways says which: "del" in "add word | del word"
+        for (auto& a : alts)
+            if (!a.pos.empty() && a.pos[0].opts.size() == 1 && (a.flags.empty() || a.flags[0].a > a.pos[0].a))
+                if (const std::string& o = a.pos[0].opts[0]; !NAMES.count(o) && std::all_of(o.begin(), o.end(), [](unsigned char ch) { return islower(ch); })) a.pos[0].lit[0] = true;
+    return alts;
+}
+
+// o is what was typed, or (cur: still being typed) starts with it
+static bool usage_is(const std::string& o, const std::string& w, bool cur) {
+    std::string l = irc_lower(o), t = irc_lower(w);
+    return cur ? l.rfind(t, 0) == 0 : l == t;
+}
+static bool usage_fits(const UsageWord& u, const std::string& w, bool cur) {
+    if (w.empty()) return true;
+    bool chan = w[0] == '#' || w[0] == '&';
+    for (size_t i = 0; i < u.opts.size(); i++) {
+        const std::string& o = u.opts[i];
+        if (u.lit[i] ? usage_is(o, w, cur)
+            : o[0] == '#' ? chan
+            : o == "nick" ? !chan
+            : o == "target" && u.opt ? w[0] != '+' && w[0] != '-'  // "/mode +o bob"
+            : o == "N" || o == "M" || o == "number" || o == "minutes" || o == "port" ? std::all_of(w.begin(), w.end(), [](unsigned char ch) { return isdigit(ch); })
+            : isdigit((unsigned char)o[0]) ? isdigit((unsigned char)w[0]) != 0
+                                           : true)
+            return true;
+    }
+    return false;
+}
+
+UsageAt usage_at(const std::string& usage, const std::string& args) {
+    UsageAt out;
+    auto alts = usage_parse(usage);
+    auto W = split(args, ' ');
+    if (args.empty() || args.back() == ' ') W.push_back("");
+    const std::string& now = W.back();
+    auto mark = [&](const UsageWord& u) {
+        if (std::pair<size_t, size_t> r{u.a, u.b}; std::find(out.at.begin(), out.at.end(), r) == out.at.end()) out.at.push_back(r);
+        for (size_t i = 0; i < u.opts.size(); i++)
+            if (u.lit[i] && usage_is(u.opts[i], now, true) && u.opts[i] != IGNORE_TYPES && std::find(out.opts.begin(), out.opts.end(), u.opts[i]) == out.opts.end()) out.opts.push_back(u.opts[i]);
+    };
+    auto walk = [&](const UsageAlt& a) {
+        std::vector<UsageWord> pend;  // a -name's own words, still to come
+        std::set<size_t> used;
+        size_t at = 0;
+        bool again = false;  // the word at `at` repeats, and was there already
+        for (size_t k = 0; k < W.size(); k++) {
+            const std::string& w = W[k];
+            bool cur = k + 1 == W.size();
+            if (!pend.empty()) {
+                if (cur) mark(pend[0]);
+                pend.erase(pend.begin());
+                continue;
+            }
+            if (w[0] == '-') {
+                bool is = false;
+                for (auto& f : a.flags) {
+                    bool hit = f.opts[0] == IGNORE_TYPES && w.find_first_not_of(IGNORE_TYPES) == std::string::npos;
+                    for (auto& o : f.opts) hit = hit || usage_is(o, w, cur);
+                    if (!hit || (cur && used.count(f.a))) continue;
+                    is = true;
+                    if (cur) mark(f);
+                    else { used.insert(f.a), pend = f.args; break; }
+                }
+                if (is) continue;
+            }
+            size_t j = at + (again && !w.empty() && at + 1 < a.pos.size() && a.pos[at + 1].lit[0] && usage_fits(a.pos[at + 1], w, cur) ? 1 : 0);  // "item... [on|off]"
+            while (j < a.pos.size() && a.pos[j].opt && !usage_fits(a.pos[j], w, cur)) j++;
+            bool miss = j >= a.pos.size() || !usage_fits(a.pos[j], w, cur);
+            if (miss) j = at;
+            if (!cur) { again = j < a.pos.size() && a.pos[j].rep, at = again ? j : j + 1; continue; }
+            if (j >= a.pos.size()) return;  // past the last: the rest of a text
+            if (!w.empty()) {
+                mark(a.pos[j]);
+                out.bad = miss && std::all_of(a.pos[j].lit.begin(), a.pos[j].lit.end(), [](bool l) { return l; });
+            } else for (; j < a.pos.size(); j++) {  // nothing typed yet: what may be left out, up to the first that must be there
+                mark(a.pos[j]);
+                if ((!a.pos[j].opt && !again) || a.pos[j].open) break;
+                again = false;
+            }
+        }
+    };
+    size_t f = 0;  // the first word that is no -option says which way it is
+    while (f + 1 < W.size() && W[f][0] == '-') f++;
+    bool cur = f + 1 == W.size();
+    auto takes = [&](const UsageAlt& a, bool lit) {
+        if (W[f].empty() || W[f][0] == '-') return true;
+        for (auto& p : a.pos) {
+            for (size_t i = 0; i < p.opts.size(); i++)
+                if (lit ? p.lit[i] && usage_is(p.opts[i], W[f], cur) : usage_fits(p, W[f], cur)) return true;
+            if (!p.opt) break;
+        }
+        return false;
+    };
+    bool any = false;
+    for (bool lit : {true, false})
+        for (auto& a : alts)
+            if ((cur ? !lit : !any) && takes(a, lit)) any = true, walk(a);
+    if (!any && cur) for (auto& a : alts) walk(a);
+    if (out.opts.size() == 1 && usage_is(out.opts[0], now, false)) out.opts.clear();  // typed out already
+    return out;
 }
 
 const CmdInfo* find_command(const std::string& name) {

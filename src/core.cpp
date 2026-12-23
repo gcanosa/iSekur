@@ -260,7 +260,7 @@ int Core::typing_quiet(bool on) {
 // there. A server not saved yet (/server without /save) keeps it with its other unsaved keys.
 static void remember(Core& c, Server* s, const std::string& key, const std::string& v) {
     std::string sec = "server." + s->cfg.name;
-    if (ini_get(c.cfg, sec, key) == v) return;
+    if (!c.cfg.count(sec) || ini_get(c.cfg, sec, key) == v) return;  // not in the config (any more: /restore, a /reload): writing this would bring it back as a network with no host
     c.cfg[sec][key] = v;
     bool saved = !c.cfg_path.empty() && !(c.unsaved.count(sec) && c.unsaved[sec].count("host"));
     std::string err;
@@ -1616,7 +1616,8 @@ void Core::reload(Buffer* b) {
     std::string err;
     if (!load_theme(start_theme(), theme, err)) print(b, LK::ERROR, err);
     notify(Ev::THEME, nullptr);
-    for (auto& sv : servers) sv->cfg = server_cfg(sv->cfg.name), load_flood(sv.get());
+    for (auto& sv : servers)
+        if (cfg.count("server." + sv->cfg.name)) sv->cfg = server_cfg(sv->cfg.name), load_flood(sv.get());  // one that's gone from the file keeps its settings until it's closed
     std::vector<Server*> added;
     for (auto& [sec, kv] : cfg) {
         if (sec.rfind("server.", 0) != 0) continue;
@@ -3171,7 +3172,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             if (lock_gate(*this, b, in, "the BNC password")) return;
             ask_pass(b, "BNC password", [this, b](const std::string& p1) {
                 if (p1.empty()) { print(b, LK::ERROR, "No password: it stays as it was"); return; }
-                ask_pass(b, "again", [this, b, p1](const std::string& p2) {
+                ask_pass(b, "password again", [this, b, p1](const std::string& p2) {
                     if (p1 != p2) { print(b, LK::ERROR, "The passwords don't match: it stays as it was, /bnc password to try again"); return; }
                     cfg["bnc"]["password_hash"] = unsaved["bnc"]["password_hash"] = hash_password(p1);  // not /set: it says "/save writes it", saved just below
                     if (save_section(*this, "bnc", b)) did(b, "BNC password saved: other clients log in with it now");

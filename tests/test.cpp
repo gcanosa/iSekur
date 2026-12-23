@@ -183,6 +183,24 @@ struct TuiTest {
             sg.clear(), tui.input = U"/setname New Na", tui.cur = tui.input.size();
             assert(tui.suggest(sg) == -2 && sg.size() == 2 && sg[0].word == "/setname" && sg[1].val == "Old Name" && sg[1].info);
         }
+        {  // commands: the one typed out first, aliases, and names containing it when none starts with it
+            auto top = [&](const char32_t* in) { sg.clear(), tui.input = in, tui.cur = tui.input.size(), tui.suggest(sg); return sg.empty() ? std::string() : sg[0].word; };
+            assert(top(U"/lock") == "/lock" && sg.size() > 1 && top(U"/kick") == "/kick" && top(U"/set") == "/set" && top(U"/quot") == "/quote" && top(U"/sq") == "/sq");
+            assert(top(U"/stats") == "/tabstats" || top(U"/stats") == "/chanstats");
+            // the usage over what fits, the field marked; only what fits can be taken
+            assert(top(U"/web st") == "/web" && sg[0].info && sg[0].at.size() == 1 && sg[0].sep.substr(sg[0].at[0].first, 5) == "start" && sg.size() == 4 && sg[1].word == "start" && !sg[1].info);
+            tui.sugg_sel = -1, tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ENTER, 0);
+            assert(tui.input == U"/web stop ");
+            assert(top(U"/web stop") == "/web" && sg.size() == 1 && top(U"/web x") == "/web" && sg[0].bad);
+            assert(top(U"/clear ") == "/clear" && sg[0].info && top(U"/me two words").empty());
+            core.cfg["aliases"]["zhi"] = "/me waves";
+            assert(top(U"/zhi ") == "/zhi" && sg[0].info && top(U"/alias del z") == "/alias" && sg.size() == 2 && sg[1].word == "zhi");
+            core.cfg.erase("aliases");
+            // the cursor inside the line: the rest of the same word goes, other text stays, no second space
+            auto tab = [&](const char32_t* in, size_t at) { tui.input = in, tui.cur = at, tui.completing = false, tui.key(0, TB_KEY_TAB, 0), tui.completing = false; return tui.input; };
+            assert(tab(U"/checkc", 7) == U"/checkconf " && tab(U"/checkconf", 6) == U"/checkconf " && tab(U"/checkc x", 7) == U"/checkconf x" && tui.cur == 11);
+            assert(tab(U"/checkczz", 7) == U"/checkconf zz");
+        }
         {  // ":smi": emoji shortcodes, in a message and in /me's text
             sg.clear(), tui.input = U"hi :thumbsu", tui.cur = tui.input.size();
             assert(tui.suggest(sg) == 3 && sg.size() == 1 && sg[0].word == "\xf0\x9f\x91\x8d" && sg[0].val == ":thumbsup:");
@@ -691,6 +709,28 @@ int main() {
         assert(!na("join", 0, "#a") && !na("set", 0, "nick") && !na("nick", 0, "x") && !na("tempban", 1, "30"));
         // a plugin's usage: /seen nick, /pmguard allow nick
         assert(nick_arg("nick", 0, "x") && nick_arg("[allow|deny|show|drop nick | allowed]", 1, "allow") && !nick_arg("send|retry", 0, "s") && !nick_arg("", 0, "x"));
+        // the field being typed: marked in the usage, with the fixed words that fit
+        auto ua = [](const char* cmd, const char* args) {
+            std::string u = find_command(cmd)->usage, o;
+            UsageAt a = usage_at(u, args);
+            for (auto& [x, y] : a.at) o += (o.empty() ? "" : ",") + u.substr(x, y - x);
+            if (a.bad) o += "!";
+            for (auto& w : a.opts) o += " " + w;
+            return o;
+        };
+        assert(ua("kick", "") == "#channel,nick" && ua("kick", "#a") == "#channel" && ua("kick", "bo") == "nick" && ua("kick", "#a bo") == "nick" && ua("kick", "bob be") == "reason");
+        assert(ua("msg", "bob hi") == "text" && ua("msg", "bob hi all") == "");  // more words of a text: the line is out of the way
+        assert(ua("web", "") == "start|stop|restart|status start stop restart status" && ua("web", "st") == "start|stop|restart|status start stop status" && ua("web", "start") == "start|stop|restart|status");
+        assert(ua("web", "foo") == "start|stop|restart|status!" && ua("ctcp", "bob FINGER") == "VERSION|TIME|PING|...");
+        assert(ua("dcc", "s") == "send send" && ua("dcc", "send bob f") == "file" && ua("server", "del x") == "name" && ua("server", "x.org 66") == "port");
+        assert(ua("server", "x.org -no") == "-noverify,-cap|-nocap,-noproxy,-noconnect -noverify -nocap -noproxy -noconnect" && ua("server", "x.org -name a") == "name" && ua("server", "x.org -wsproto t") == "auto|text|binary text");
+        assert(ua("mode", "+o bob") == "args" && ua("notify", "bo") == "nick" && ua("notify", "add a b") == "nick..." && ua("ignore", "-") == "-pcntidjkx,-w,-r,-u -w -r -u" && ua("ignore", "-pc") == "-pcntidjkx");
+        assert(ua("statusbar", "cpu o") == "on|off on off" && ua("autojoin", "#x") == "#channel" && ua("lock", "devices ") == "del del" && ua("op", "a b c") == "nick" && ua("clear", "x") == "");
+        for (auto& k : commands())  // every usage, whatever is typed: the marks are inside it, and what is offered can be picked
+            for (const char* a : {"", "x", "#x", "-", "- -", "on ", "a b c d ", "del ", "+o", "] [", "|"}) {
+                UsageAt u = usage_at(k.usage, a);
+                for (auto& [x, y] : u.at) assert(x < y && y <= strlen(k.usage));
+            }
     }
     {  // nick completion's order: named by you (newest first), then who highlighted you, then who spoke; the rest go by name
         Buffer nb{};
@@ -5163,6 +5203,7 @@ int main() {
         auto last = [&](Buffer* b) { return b->lines.empty() ? std::string() : b->lines.back().text; };
         sc.exec(ph, "/plugin enable sorter");
         assert(sc.plugins.size() == 1);
+        sc.cfg["server.zn"], sc.cfg["server.an"];  // in the config, like every network: what isn't there is not written back
         Server* zn = sc.add_server(sc.server_cfg("zn"));
         Server* an = sc.add_server(sc.server_cfg("an"));
         sc.open(zn, BT::QUERY, "bob");     // open() puts each tab at the end of its network: the order is out of sort
@@ -6716,6 +6757,66 @@ print("loaded")
         wr(dir + "backups/evil.isebak", backup_pack({{"isekur.conf", "[general]\nnick = evil\n"}, {"../escape", "x"}}, "correct horse"));
         bk.exec(bh, "/restore evil"), bk.exec(bh, "correct horse");
         assert(rd(dir + "isekur.conf") == conf && access((std::string(d) + "/escape").c_str(), F_OK) != 0);
+        std::filesystem::remove_all(d);
+    }
+
+    {  // /backup and /restore around a running iSekur: plugins' data in memory, networks added since, a config that is a symlink
+        auto rd = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+        auto wr = [](const std::string& p, const std::string& s) { std::ofstream(p, std::ios::binary) << s; };
+        char d[] = "/tmp/isekur-bak2-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = std::string(d) + "/", conf = "[general]\ntheme = default\n[server.keep]\nhost = a.example\nautoconnect = off\ncert = /elsewhere/me.pem\n[plugin.t]\nenabled = on\n";
+        mkdir_p(dir + "plugins"), mkdir_p(dir + "dotfiles");
+        wr(dir + "dotfiles/isekur.conf", conf), wr(dir + "bnc.motd", "hello\n"), wr(dir + "plugins/t.data", "k\tdisk\n");
+        wr(dir + "plugins/t.lua", "isekur.command('tset', 'value', function(a) isekur.store_set('k', a) end)\n");
+        assert(symlink((dir + "dotfiles/isekur.conf").c_str(), (dir + "isekur.conf").c_str()) == 0);
+        Core rc;
+        rc.cfg_path = dir + "isekur.conf";
+        assert(ini_load(rc.cfg_path, rc.cfg));
+        Buffer* rh = rc.open(nullptr, BT::STATUS, "isekur");
+        rc.plugins_sync(), rc.add_server(rc.server_cfg("keep"));
+        auto says = [&](const char* t) { return std::any_of(rh->lines.begin(), rh->lines.end(), [&](auto& l) { return l.text.find(t) != std::string::npos; }); };
+        rc.exec(rh, "/tset memory");
+        rc.exec(rh, "/backup one"), rc.exec(rh, "correct horse"), rc.exec(rh, "correct horse");
+        std::vector<BackupFile> out;
+        std::string err, one = rd(dir + "backups/one.isebak");
+        auto has = [&](const std::string& path, const std::string& data) { return std::any_of(out.begin(), out.end(), [&](auto& f) { return f.path == path && f.data == data; }); };
+        assert(backup_unpack(one, "correct horse", out, err) && has("plugins/t.data", "k\tmemory\n") && has("bnc.motd", "hello\n"));  // what the plugin had only in memory is in it
+        assert(says("/elsewhere/me.pem (server.keep.cert)"));  // a login's certificate that isn't in it
+        // one made while the passphrase was being typed isn't overwritten
+        rc.exec(rh, "/backup two"), rc.exec(rh, "correct horse"), wr(dir + "backups/two.isebak", "mine"), rc.exec(rh, "correct horse");
+        assert(rd(dir + "backups/two.isebak") == "mine" && rh->lines.back().kind == LK::ERROR);
+        assert(rc.backup_list().size() == 2 && rc.arg_names(rh, "restore", {}).size() == 2);
+
+        // later: one more network with a tab, other plugin data, an unsaved change
+        wr(dir + "dotfiles/isekur.conf", conf + "[server.later]\nhost = later.example\nautoconnect = off\n");
+        rc.reload(rh);
+        Server* later = nullptr;
+        for (auto& sv : rc.servers) if (sv->cfg.name == "later") later = sv.get();
+        assert(later);
+        rc.open(later, BT::CHANNEL, "#x");
+        rc.exec(rh, "/tset newer");
+        rc.unsaved["general"]["nick_width"] = "9";
+        std::string before = rd(dir + "isekur.conf");
+        // a file that can't be written: found out before anything is replaced, and nothing is left behind
+        assert(mkdir((dir + "bnc.motd.tmp").c_str(), 0700) == 0);
+        rc.exec(rh, "/restore one");
+        assert(says("unsaved /set changes go too"));
+        rc.exec(rh, "correct horse");
+        assert(rh->lines.back().kind == LK::ERROR && rh->lines.back().text.find("Nothing changed") == 0 && rd(dir + "isekur.conf") == before);
+        assert(access((dir + "plugins/t.lua.tmp").c_str(), F_OK) != 0 && access((dir + "dotfiles/isekur.conf.tmp").c_str(), F_OK) != 0 && !rc.unsaved.empty());
+        rmdir((dir + "bnc.motd.tmp").c_str());
+        rc.exec(rh, "/restore one"), rc.exec(rh, "correct horse");
+        struct stat sb;
+        assert(lstat((dir + "isekur.conf").c_str(), &sb) == 0 && S_ISLNK(sb.st_mode) && rd(dir + "dotfiles/isekur.conf") == conf);  // the link stays, its file is the backup's
+        assert(later->cfg.host == "later.example");  // still open: it keeps its settings
+        rc.save_history();  // every 5 minutes and at exit: open tabs are noted in the config, not for a network that isn't in it
+        assert(rd(dir + "isekur.conf").find("server.later") == std::string::npos);
+        assert(rc.plugins.size() == 1);
+        rc.exec(rh, "/tset last"), rc.plugins.clear();  // running again, from the restored files
+        assert(rd(dir + "plugins/t.data") == "k\tlast\n");
+        rc.exec(rh, "/restore one"), rc.exec(rh, "correct horse"), rc.plugins.clear();
+        assert(rd(dir + "plugins/t.data") == "k\tmemory\n");  // the data from before didn't land on it
         std::filesystem::remove_all(d);
     }
 
