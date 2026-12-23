@@ -1089,14 +1089,24 @@ std::string Web::buf_json(Buffer* b, bool full) {
     Server* s = b->srv;
     std::string srv = !s ? "cmd" : s->network.empty() ? s->cfg.name : s->network;  // same label as the console tabs
     // ponytail: whole nicklist per update (coalesced in flush()); diff it if huge channels lag
+    auto avatar = [&](const std::string& key, const std::string& host) {  // key: lower(nick). Nobody ignored has one
+        auto a = s ? s->avatars.find(key) : std::map<std::string, std::string>::iterator();
+        return !s || a == s->avatars.end() || c.ignored(s, key + "!" + host) ? "" : a->second;
+    };
     std::string nicks = "[";
     for (auto& kv : b->nicks) {
         if (nicks.size() > 1) nicks += ",";
-        const NickEntry& e = kv.second;  // [prefix, nick, away, bot, account, real name]: the last two only when known
+        const NickEntry& e = kv.second;  // [prefix, nick, away, bot, account, real name, avatar]: the last three only when known
+        std::string av = avatar(kv.first, e.host);
         nicks += "[" + json_str(e.prefix) + "," + json_str(e.nick) + "," + (e.away ? "1" : "0") + "," + (e.bot ? "1" : "0") +
-                 (e.account.empty() && e.realname.empty() ? "" : "," + json_str(e.account) + "," + json_str(e.realname)) + "]";
+                 (e.account.empty() && e.realname.empty() && av.empty() ? "" : "," + json_str(e.account) + "," + json_str(e.realname)) + (av.empty() ? "" : "," + json_str(av)) + "]";
     }
     nicks += "]";
+    std::string av;  // a query has no nick list: [theirs, ours]
+    if (s && b->type == BT::QUERY) {
+        std::string them = avatar(s->lower(b->name), ""), me = avatar(s->lower(s->nick), "");
+        if (!them.empty() || !me.empty()) av = ",\"av\":[" + json_str(them) + "," + json_str(me) + "]";
+    }
     std::string typing;  // +typing: who's typing here
     for (auto& kv : b->typing) {
         auto it = b->nicks.find(kv.first);
@@ -1121,7 +1131,7 @@ std::string Web::buf_json(Buffer* b, bool full) {
            (c.pass_buf == b && c.pass_web ? ",\"ask\":{\"title\":" + json_str(c.pass_title) + ",\"label\":" + json_str(c.pass_label) +
                                                 ",\"hidden\":" + (c.pass_hidden ? "true" : "false") + ",\"info\":" + json_strs(c.pass_info) + "}" : "") +
            ",\"state\":\"" + (s ? STATE[(int)s->state] : "connected") + "\"" +
-           ",\"typing\":[" + typing + "]" + (c.nicklist_colored(b) ? ",\"nc\":1" : "") +
+           ",\"typing\":[" + typing + "]" + av + (c.nicklist_colored(b) ? ",\"nc\":1" : "") +
            (fc.on ? ",\"ef\":" + std::to_string(fold_flags(fc)) : "") +
            ",\"prefixes\":" + json_str(s ? s->prefix_chars : "") + (nicks.empty() ? "" : ",\"nicks\":" + nicks) + "}";
 }

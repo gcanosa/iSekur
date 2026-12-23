@@ -4924,6 +4924,68 @@ int main() {
         assert(vb->nicks["carol"].account == "cacct" && vb->nicks["carol"].realname == "Carol C");
         vf(":bob{x}!z@h JOIN #v3");  // ascii: someone else than Bob[x]
         assert(vb->nicks.count("bob{x}") && vb->nicks.count("bob[x]"));
+        {   // avatars (metadata): asked for once the capability is there, ours kept when the server takes it, a nick's picture never someone else's
+            auto vl = [&]() { std::string o = vs(), r; for (auto& x : split(o, '\n')) r += (x.rfind("@label=", 0) == 0 ? x.substr(x.find(' ') + 1) : x) + (x.empty() ? "" : "\n"); return r; };
+            ServerCfg cfg0 = v->cfg;
+            core.cfg["server.v3"] = {{"host", vc.host}, {"nick", vc.nick}};
+            vf(":srv CAP me NEW :draft/metadata-2=max-subs=5");
+            assert(vs() == "CAP REQ :draft/metadata-2\r\n");
+            vf(":srv CAP me ACK :draft/metadata-2");
+            assert(vs() == "METADATA * SUB avatar\r\n");
+            size_t n1 = v->status->lines.size() + vb->lines.size();
+            vf(":srv 770 me avatar");
+            vf(":srv METADATA carol avatar * :https://x.test/{size}.png");
+            vf(":srv 761 me Bob[x] avatar * :https://x.test/bob.png");  // Ergo's way
+            vf(":srv METADATA bot1 avatar * :http://x.test/plain.png");  // https only
+            assert(v->avatars.size() == 2 && v->avatars["bob[x]"] == "https://x.test/bob.png" && v->status->lines.size() + vb->lines.size() == n1);
+            vf(":carol!c@h NICK carol2");
+            assert(!v->avatars.count("carol") && v->avatars.count("carol2"));
+            vf(":carol2!c@h NICK carol");
+            vf(":dave!d@h JOIN #v3");
+            vf(":srv METADATA dave avatar * :https://x.test/dave.png");
+            vf(":dave!d@h PART #v3");
+            assert(!v->avatars.count("dave"));
+            vf(":srv METADATA Bob[x] avatar * :");
+            assert(!v->avatars.count("bob[x]"));
+            core.exec(vb, "/avatar http://x.test/me.png");
+            assert(vl().empty());
+            core.exec(vb, "/avatar https://x.test/me.png");
+            assert(vl() == "METADATA * SET avatar :https://x.test/me.png\r\n" && core.opt(v, "avatar_url", "").empty());
+            vf(":srv 761 me me avatar * :https://x.test/me.png");
+            assert(core.opt(v, "avatar_url", "") == "https://x.test/me.png" && v->avatars.count("me"));
+            core.exec(vb, "/avatar https://x.test/me.png");  // the same one: asked again, for an answer
+            assert(vl() == "METADATA * SET avatar :https://x.test/me.png\r\n");
+            v->avatars.erase("me"), core.exec(vb, "/avatar off");  // the answer still to come: taken back all the same
+            assert(vl() == "METADATA * CLEAR\r\n");
+            vf(":srv 766 me me avatar :key not set");
+            core.exec(vb, "/avatar off"), assert(vl().empty());
+            core.exec(vb, "/avatar https://x.test/me.png"), vl();
+            vf(":srv 761 me me avatar * :https://x.test/me.png");
+            core.exec(vb, "/avatar stranger");
+            assert(vl() == "METADATA stranger GET avatar\r\n");
+            vf(":srv 761 me stranger avatar * :https://x.test/s.png");
+            assert(!v->avatars.count("stranger"));
+            vf(":srv 774 me #v3 5");
+            v->av_sync["#v3"] = 1, v->ping_at = time(nullptr) + 30, v->last_rx = time(nullptr);
+            core.tick(time(nullptr)), core.tick(time(nullptr));
+            assert(vl() == "METADATA #v3 SYNC\r\n");
+            vf(":srv METADATA me avatar * :");  // an oper took it away: not sent again at the next connect
+            assert(core.opt(v, "avatar_url", "") == "off" && !v->avatars.count("me"));
+            core.exec(vb, "/set server.v3.avatars off");
+            assert(vl() == "CAP REQ :-draft/metadata-2\r\n" && v->avatars.empty());
+            vf(":srv METADATA carol avatar * :https://x.test/late.png");
+            assert(v->avatars.empty());
+            core.exec(vb, "/set server.v3.avatars on"), assert(vl().empty());  // the server hasn't answered yet...
+            vf(":srv CAP me ACK :-draft/metadata-2");
+            assert(vs() == "CAP REQ :draft/metadata-2\r\n");  // ...now it has
+            core.exec(vb, "/set server.v3.avatars off"), vs();
+            vf(":srv CAP me ACK :draft/metadata-2");
+            assert(vs().find("CAP REQ :-draft/metadata-2\r\n") != std::string::npos);
+            vf(":srv CAP me ACK :-draft/metadata-2");
+            vf(":srv CAP me NEW :draft/metadata-2");
+            assert(vl().empty());  // off: not asked for
+            core.cfg.erase("server.v3"), core.unsaved.erase("server.v3"), v->cfg = cfg0, v->flood_ms = 0;  // /set read the flood limits again
+        }
         // +typing in, ended by their message
         vf("@+typing=active :carol!c@h TAGMSG #v3");
         assert(vb->typing.count("carol"));

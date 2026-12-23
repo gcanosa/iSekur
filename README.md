@@ -30,7 +30,7 @@ your browser or phone shows the same live session.
   with a live picker, a 256-color fallback, and theme files that work as templates for your own. `/theme` also installs
   (and uninstalls) the community's themes from [isekur-themes](https://github.com/gcanosa/isekur-themes).
 - **Modern IRC.** TLS, WebSocket, SASL (PLAIN, SCRAM-SHA-256, EXTERNAL), and most of IRCv3:
-  server-time, chathistory, MONITOR, replies, reactions, typing, redaction, channel-context, netsplits in one line, read markers synced between your clients, and more.
+  server-time, chathistory, MONITOR, replies, reactions, typing, redaction, avatars, channel-context, netsplits in one line, read markers synced between your clients, and more.
 - **End-to-end encryption** for private chats and channels between iSekur users (AES-256-GCM).
 - **A TUI you can use with the mouse.** Click tabs and nicks, right-click menus, drag to move or
   resize, `/set` settings window, tab completion with live suggestions that mark the argument you are typing, `/split` panes, tabs on top

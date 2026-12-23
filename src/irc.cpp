@@ -16,6 +16,7 @@ static const char* WANT_CAPS[] = {
     "invite-notify", "setname", "cap-notify", "account-tag", "sasl", "draft/chathistory",
     "draft/event-playback", "labeled-response", "draft/multiline", "extended-monitor", "draft/read-marker", "draft/message-redaction",
     "draft/channel-rename", "draft/account-registration", "standard-replies", "draft/pre-away",
+    "draft/metadata-2",  // pictures: only with avatars on
     "no-implicit-names", "draft/no-implicit-names",  // only with the network's no_implicit_names on: the nick list needs NAMES
     // not asked for: sts (never requested, only read)
     // ZNC: other clients' messages (self-message), backlog on request (playback, see 001),
@@ -345,6 +346,7 @@ void Core::connect(Server* s) {
     s->typed_at = 0;  // what was typed on the last connection (a /disconnect) gets none of this one's replies (221)
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
     s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->splits.clear(), s->who_auto.clear(), s->names_asked.clear(), s->names_got.clear();
+    s->avatars.clear(), s->av_sent.clear(), s->av_ask.clear(), s->av_sync.clear();
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
     s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->bulkq.clear(), s->kb_wait.clear();
     s->tokens = s->flood_burst, s->tokens_at = now_ms();
@@ -567,6 +569,8 @@ void Core::tick(time_t now) {
                 for (Buffer* b : {active, split_buf})
                     if (b && b->srv == s && b->type == BT::CHANNEL && b->joined && !b->names_got) b->names_got = true, s->send("NAMES " + b->name);  // ahead of the joins' MODEs: you are looking at it
             mark_read(s, now);
+            for (auto& [ch, at] : s->av_sync)
+                if (at && now >= at) at = 0, s->send("METADATA " + ch + " SYNC", true);
             if (s->keep_at && now >= s->keep_at) {  // the last try for our nick was refused, and nobody has it
                 auto o = s->online.find(s->lower(s->keep));
                 s->keep_at = 0;
@@ -1061,7 +1065,7 @@ void Core::handle(Server* s, const Msg& m) {
             std::string req;
             for (const char* w : WANT_CAPS)
                 if (s->caps_ls.count(w) && !s->caps.count(w) &&
-                    (strcmp(w, "sasl") || sasl_wanted(s)) && (s->cfg.no_names || !strstr(w, "no-implicit-names")))
+                    (strcmp(w, "sasl") || sasl_wanted(s)) && (strcmp(w, "draft/metadata-2") || opt_on(s, "avatars", true)) && (s->cfg.no_names || !strstr(w, "no-implicit-names")))
                     req += (req.empty() ? "" : " ") + std::string(w);
             // soju: a network of the bouncer binds to it; a login without one asks for the list
             bool list = s->discovers();
@@ -1079,8 +1083,13 @@ void Core::handle(Server* s, const Msg& m) {
             bool sasl = false;
             for (auto& c : split(m.p(2), ' ')) {
                 if (c.empty()) continue;
-                if (c[0] == '-') { s->caps.erase(c.substr(1)); continue; }
+                if (c[0] == '-') {
+                    s->caps.erase(c.substr(1));
+                    if (c == "-draft/metadata-2") avatar_switch(s);  // on again before this came
+                    continue;
+                }
                 s->caps.insert(c);
+                if (c == "draft/metadata-2" && s->state == SS::CONNECTED) avatar_start(s), avatar_switch(s);  // or off again
                 if (c == "sasl") sasl = true;
                 // draft/pre-away: connecting with nobody at the keyboard (a detached daemon): away from the start, not
                 // present for the second until autoaway or a plugin notices; cleared when someone attaches
@@ -1098,7 +1107,10 @@ void Core::handle(Server* s, const Msg& m) {
         } else if (sub == "NAK") {
             if (s->state != SS::CONNECTED) cap_end(s);
         } else if (sub == "DEL") {
-            for (auto& c : split(m.p(2), ' ')) s->caps.erase(c), s->caps_ls.erase(c);
+            for (auto& c : split(m.p(2), ' ')) {
+                s->caps.erase(c), s->caps_ls.erase(c);
+                if (c == "draft/metadata-2") avatars_drop(s);
+            }
         }
         return;
     }
@@ -1145,6 +1157,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (s->caps_ls.empty()) s->cap_done = true;  // CAP ignored (psyBNC): a CAP END now would go upstream
         else cap_end(s);
         print(s->status, LK::INFO, m.p(1));
+        avatar_start(s);
         // ponytail: IDENTIFY goes out right before the JOINs, so a +r channel can still beat
         // NickServ; SASL has no such race. Wait for the 900/NOTICE if that bites.
         if (s->cfg.auto_identify && !s->cfg.nickserv_pass.empty() && !s->sasl_ok) s->send("PRIVMSG NickServ :IDENTIFY " + s->cfg.nickserv_pass), s->ident_at = time(nullptr);
@@ -1357,6 +1370,7 @@ void Core::handle(Server* s, const Msg& m) {
             catch_up(s, b, ch);
             quiet_add = true, line(b, LK::JOIN, m.nick, "You have joined " + ch, true), quiet_add = false;
             b->join_line = b->added - 1;
+            s->av_sync.erase(s->lower(ch));
             if (!s->twitch()) s->send("MODE " + ch, true);  // Twitch: 421 unknown command
             b->names_got = false;
             if (s->names_off()) add_nick(b, m.nick, "", host_of(m));  // no NAMES comes: us, and who joins from now on, until tick() or /names asks
@@ -1367,6 +1381,7 @@ void Core::handle(Server* s, const Msg& m) {
         }
         Buffer* b = find(s, ch);
         if (!b) return;
+        avatar_forget(s, m.nick);  // a nick that was someone else's; its own comes after this
         add_nick(b, m.nick, "", host_of(m));
         if (s->caps.count("extended-join")) {  // JOIN #chan account :real name
             NickEntry& e = b->nicks[s->lower(m.nick)];
@@ -1389,6 +1404,8 @@ void Core::handle(Server* s, const Msg& m) {
         std::string who = kick ? m.p(1) : m.nick, why = m.p(kick ? 2 : 1);
         b->nicks.erase(s->lower(who)), b->typing.erase(s->lower(who));
         if (is_me(who)) b->joined = false, b->nicks.clear();
+        if (!is_me(who)) avatar_forget(s, who);
+        else for (auto it = s->avatars.begin(); it != s->avatars.end();) avatar_forget(s, (it++)->first);
         line(b, LK::PART, who, event_text(m, b->name, false), is_me(who));
         notify(Ev::BUFFER, b);
         plugin_emit("part", s, b->name, {{"nick", who}, {"reason", why}, {"self", is_me(who)}, {"kick", kick}, {"by", kick ? m.nick : ""}});
@@ -1402,6 +1419,7 @@ void Core::handle(Server* s, const Msg& m) {
         return;
     }
     if (cmd == "QUIT") {
+        s->avatars.erase(s->lower(m.nick));
         for (auto& bp : bufs) {
             Buffer* b = bp.get();
             if (b->srv != s) continue;
@@ -1436,6 +1454,7 @@ void Core::handle(Server* s, const Msg& m) {
             s->e2e.erase(e);
             s->e2e[irc_lower(nn)] = moved;
         }
+        if (auto a = s->avatars.extract(s->lower(m.nick)); s->avatars.erase(s->lower(nn)), a) a.key() = s->lower(nn), s->avatars.insert(std::move(a));
         bool shown = false;  // your own change also lands in the tab you're on (a query, *raw...)
         for (auto& bp : bufs) {
             Buffer* b = bp.get();
@@ -1618,6 +1637,31 @@ void Core::handle(Server* s, const Msg& m) {
         if (is_me(m.nick)) print(reply_buf(), LK::INFO, "Your real name is now: " + m.p(0));
         return;
     }
+    // METADATA nick avatar * :url, or the same after a 761 and our nick (a GET, a SET; Ergo's news). No url, 766: they have none
+    if ((cmd == "METADATA" && m.p(1) == "avatar") || ((cmd == "761" || cmd == "766") && m.p(2) == "avatar")) {
+        size_t i = cmd != "METADATA";
+        std::string who = m.p(i) == "*" ? s->nick : m.p(i), k = s->lower(who), url = cmd == "766" ? "" : m.p(i + 3);
+        if (s->is_chan(who) || !opt_on(s, "avatars", true)) return;
+        if (!url.empty() && !bad_value("general", "avatar_url", url).empty()) url.clear();  // not an https:// address: no picture
+        bool asked = s->av_ask.erase(k), had = s->avatars.count(k), changed = (had ? s->avatars[k] : "") != url;
+        if (url.empty()) s->avatars.erase(k);
+        else s->avatars[k] = url;
+        if (asked) {
+            print(reply_buf(), LK::INFO, (is_me(who) ? "Your picture on " + s->cfg.name : who + "'s picture") + ": " + (url.empty() ? "none" : url));
+            if (is_me(who) && !url.empty()) avatar_keep(s, url);
+            if (!is_me(who)) avatar_forget(s, who);  // asked about a stranger
+        } else if (!i && is_me(who) && url.empty() && (had || !s->av_sent.empty())) {  // not our doing: an oper, or another client on this session
+            print(s->status, LK::INFO, "Your picture was taken away on " + s->cfg.name + ": /avatar sets another");
+            s->av_sent.clear(), avatar_keep(s, "off");
+        }
+        if (changed) avatar_changed(s, k);
+        return;
+    }
+    if (cmd == "770") return;  // subscribed
+    if (cmd == "774") {  // too big a channel to send its avatars with the join: ask in p(2) seconds, once per join
+        s->av_sync.insert({s->lower(m.p(1)), time(nullptr) + std::min(std::max(atoi(m.p(2).c_str()), 1), 3600)});
+        return;
+    }
     if (cmd == "RENAME") {  // draft/channel-rename: RENAME #old #new :reason, the tab, its key and autojoin follow
         Buffer* b = find(s, m.p(0));
         if (!b || m.p(1).empty()) return;
@@ -1691,6 +1735,7 @@ void Core::handle(Server* s, const Msg& m) {
               (cmd == "WARN" ? "Warning: " : "") + (m.p(0) == "*" || m.p(0).empty() ? "" : m.p(0) + ": ") +
                   (m.params.size() > 2 ? m.params.back() : m.p(1)) + " (" + m.p(1) + ctx + ")");
         if (cmd == "FAIL" && m.p(0) == "REGISTER") s->reg_pass.clear();
+        if (cmd == "FAIL" && m.p(0) == "METADATA") s->av_ask.clear(), s->av_sent.clear();
         return;
     }
     if (cmd == "730" || cmd == "731") {  // MONITOR: :nick!u@h,... online / :nick,... offline

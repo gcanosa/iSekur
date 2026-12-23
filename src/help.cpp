@@ -129,6 +129,12 @@ static const std::vector<CmdInfo> CMDS = {
      "Sends SETNAME on servers with IRCv3 setname; others see it in WHOIS and the webchat nick list's tooltip. "
      "It lasts until you disconnect: /set realname keeps one for the next connect.",
      {"/setname Gerardo from SekurNet"}},
+    {"avatar", "Connection", "[https://address|off|nick]", "Your picture, for the people whose client shows them",
+     "Sets the picture others see next to your name, on servers that have avatars (IRCv3 metadata). It is an https:// address, kept for "
+     "this network (avatar_url; /set avatar_url gives every network one). off takes it away, a nick shows theirs, alone it shows yours. "
+     "The webchat draws the pictures; your browser loads each from the site its owner chose, which sees your address. "
+     "/set avatars off turns all of it off, /set server.x.avatars off on one network.",
+     {"/avatar https://example.org/me.png", "/avatar off", "/avatar ethernet"}},
     {"auth", "Connection", "", "Log in with SASL now",
      "Starts the SASL login of this network (/login sasl, or a certificate) while you are connected. You rarely need it: if you connected "
      "while services were down, or SASL failed, iSekur logs in by itself when the server announces SASL again (IRCv3 cap-notify, "

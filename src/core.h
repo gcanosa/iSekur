@@ -406,6 +406,11 @@ struct Server {
     SS state = SS::DISCONNECTED;
     std::string nick, umodes, network;
     std::string last_nick;  // set by a /nick of ours, used on reconnect and restart ([server.x] last_nick) over cfg.nick
+    // avatars (IRCv3 metadata, the "avatar" key): lower(nick) -> its picture's https:// address; ours too
+    std::map<std::string, std::string> avatars;
+    std::string av_sent;                   // ours as last sent, maybe still in the queue; "" = none
+    std::set<std::string> av_ask;          // lower(nick)s a /avatar asks about: their 761 / 766 is shown
+    std::map<std::string, time_t> av_sync; // lower(chan) -> when to ask for its avatars again (774); 0: asked
     std::string account;    // logged in to services as (900), "" = not, or the network doesn't say
     std::string keep;       // keep_nick: the nick that was in use when we connected, wanted back; "" = we have ours
     time_t keep_try = 0, keep_at = 0;  // our NICK for it, unanswered; when to try again
@@ -895,6 +900,14 @@ struct Core {
     void say_multi(Buffer* b, const std::vector<std::string>& lines);  // draft/multiline: a paste as one message
     int drain();            // flush send queues; ms until the next one is due
     std::string ignore_types(const Server* s, const std::string& prefix) const;  // [server.X] and -w's [general] ignore: the types that match
+    void avatar_start(Server* s);   // connected and the capability is on: subscribe, and send ours
+    void avatar_send(Server* s);    // avatar_url to the server: set, or taken away
+    void avatar_put(Server* s, const std::string& url);  // "": none
+    void avatar_switch(Server* s);  // avatars on / off while connected
+    void avatar_forget(Server* s, const std::string& nick);  // unless we still see them: a channel, a query, /notify
+    void avatars_drop(Server* s);   // all of them
+    void avatar_changed(Server* s, const std::string& key);  // key: lower(nick); the webchat's tabs with them go out again
+    void avatar_keep(Server* s, const std::string& url);     // this network's avatar_url, saved
     bool ignored(const Server* s, const std::string& prefix) const { return ignore_types(s, prefix).find_first_of("pcntidj") != std::string::npos; }
 
     Buffer* find(Server* s, const std::string& name);

@@ -697,6 +697,7 @@ void Bnc::from_server(Server* s, const std::string& line) {
     static const std::set<std::string> drop = {"PING", "PONG", "CAP", "AUTHENTICATE", "BATCH", "MARKREAD", "CHATHISTORY",
                                                "REDACT", "BOUNCER", "002", "003", "004", "005"};
     if (drop.count(cmd)) return;
+    if (!to && (cmd == "METADATA" || cmd == "761" || cmd == "766" || cmd == "770" || cmd == "774")) return;  // avatars: ours, not offered to clients
     // lines only clients that asked for them get
     static const std::map<std::string, std::string> need = {{"AWAY", "away-notify"}, {"ACCOUNT", "account-notify"},
                                                             {"CHGHOST", "chghost"}, {"SETNAME", "setname"}};

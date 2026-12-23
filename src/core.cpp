@@ -301,6 +301,50 @@ time_t Core::query_closed(Server* s, const std::string& name) {
         if (size_t q = e.rfind('='); q != std::string::npos && e.substr(0, q) == n) return (time_t)atoll(e.c_str() + q + 1);
     return 0;
 }
+// ---- avatars: IRCv3 metadata's "avatar" key, a picture's address. The webchat draws them (web/index.html)
+void Core::avatar_keep(Server* s, const std::string& url) { remember(*this, s, "avatar_url", url); }
+void Core::avatar_changed(Server* s, const std::string& k) {
+    for (auto& b : bufs)
+        if (b->srv == s && (b->nicks.count(k) || (b->type == BT::QUERY && (k == s->lower(s->nick) || s->lower(b->name) == k)))) notify(Ev::BUFFER, b.get());
+}
+void Core::avatar_start(Server* s) {
+    if (!s->caps.count("draft/metadata-2")) return;
+    s->send("METADATA * SUB avatar", true);  // all of these low priority, in one queue: behind the joins
+    avatar_send(s);
+}
+void Core::avatar_send(Server* s) {
+    if (s->state != SS::CONNECTED || !s->caps.count("draft/metadata-2")) return;
+    std::string url = opt(s, "avatar_url", "");
+    avatar_put(s, url.rfind("https://", 0) == 0 ? url : "");
+}
+void Core::avatar_put(Server* s, const std::string& url) {
+    auto have = s->avatars.find(s->lower(s->nick));
+    bool got = have != s->avatars.end();
+    if (url.empty() ? !got && s->av_sent.empty() : got && have->second == url && s->av_sent == url) return;
+    s->av_sent = url;
+    if (!url.empty()) { s->send("METADATA * SET avatar :" + url, true); return; }
+    s->send("METADATA * CLEAR", true);
+    if (got) avatar_changed(s, s->avatars.extract(have).key());
+}
+void Core::avatar_switch(Server* s) {
+    bool on = opt_on(s, "avatars", true), have = s->caps.count("draft/metadata-2");
+    if (s->state != SS::CONNECTED || on == have || !s->caps_ls.count("draft/metadata-2")) return;
+    if (!on) avatar_put(s, "");  // off: nobody sees ours either
+    s->send(std::string("CAP REQ :") + (on ? "" : "-") + "draft/metadata-2", true);
+    if (!on) avatars_drop(s);
+}
+void Core::avatar_forget(Server* s, const std::string& nick) {
+    std::string k = s->lower(nick);
+    if (!s->avatars.count(k) || k == s->lower(s->nick) || on_notify(s, k)) return;
+    for (auto& b : bufs)
+        if (b->srv == s && (b->nicks.count(k) || (b->type == BT::QUERY && s->lower(b->name) == k))) return;
+    s->avatars.erase(k);
+}
+void Core::avatars_drop(Server* s) {
+    s->avatars.clear(), s->av_sent.clear(), s->av_ask.clear(), s->av_sync.clear();
+    for (auto& b : bufs)
+        if (b->srv == s) notify(Ev::BUFFER, b.get());
+}
 void Core::remember_nick(Server* s, const std::string& nick) {
     s->last_nick = nick;
     remember(*this, s, "last_nick", nick);
@@ -541,7 +585,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"keep_nick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
-    {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
+    {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"avatars", "Look", 'b'}, {"avatar_url", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
     {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"input_prompt", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
     {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"web_compact", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
     {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'},
@@ -732,6 +776,9 @@ std::string bad_value(const std::string& sec, const std::string& key, const std:
     bool srv = sec.rfind("server.", 0) == 0;
     if (sec == "web" && key == "tls") return v == "auto" || v == "true" ? "" : key + " = " + v + ": takes auto (HTTPS unless bound to localhost) or true (HTTPS on localhost too)";
     if (sec == "general" || srv) {
+        if (key == "avatar_url")
+            return v.empty() || v == "off" || (v.rfind("https://", 0) == 0 && v.size() > 8 && v.size() <= 1024 && std::none_of(v.begin(), v.end(), [](unsigned char c) { return c <= ' ' || c == 127; }))
+                       ? "" : key + " = " + v + ": takes an https:// address, or off";
         if (auto c = CHOICES.find(key); c != CHOICES.end()) {
             if (std::find(c->second.begin(), c->second.end(), v) != c->second.end()) return "";
             std::string l;
@@ -2217,6 +2264,7 @@ void Core::keep_stop(Server* s) {
 void Core::notify_seen(Server* s, const std::string& nick, bool on, const std::string& host) {
     std::string k = s->lower(nick);
     if (k == s->lower(s->keep)) on ? keep_offer(s) : keep_grab(s);
+    if (!on && s->avatars.erase(k)) avatar_changed(s, k);  // whoever comes with that nick next brings their own
     auto it = s->online.find(k);
     bool known = it != s->online.end();
     if (known && it->second == on) return;
@@ -2669,6 +2717,10 @@ void Core::exec(Buffer* b, const std::string& input) {
                 remember_nick(sv.get(), "");  // /set nick wins over the last /nick
             load_flood(sv.get());
             if (key == "autojoin_sync" && (sec == "general" || sec == "server." + sv->cfg.name)) autojoin_open(sv.get());
+            if (sec == "general" || sec == "server." + sv->cfg.name) {
+                if (key == "avatars") avatar_switch(sv.get());
+                if (key == "avatar_url") avatar_send(sv.get());
+            }
             if (key == "keep_nick" && !sv->keep.empty() && opt_on(sv.get(), key, true)) query_watch(sv.get(), sv->keep, true);
         }
         if (sec == "general" && key == "theme_dir") {  // the current theme from there, if it has it
@@ -3411,6 +3463,20 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (args.empty()) { print(b, LK::ERROR, "Usage: /setname new real name"); return; }
         if (!s->caps.count("setname")) { print(b, LK::ERROR, s->cfg.name + " can't change your real name while connected (no setname): /set realname and reconnect"); return; }
         s->send("SETNAME :" + args);
+        return;
+    }
+    if (cmd == "avatar") {
+        if (!opt_on(s, "avatars", true)) { print(b, LK::ERROR, "Avatars are off here: /set avatars on"); return; }
+        if (!s->caps.count("draft/metadata-2")) { print(b, LK::ERROR, s->cfg.name + " has no avatars"); return; }
+        std::string a = argv.empty() ? s->nick : argv[0], low = irc_lower(a);
+        if (low == "off") {
+            bool had = s->avatars.count(s->lower(s->nick)) || !s->av_sent.empty();
+            avatar_keep(s, "off"), avatar_send(s);
+            did(b, had ? "Your picture on " + s->cfg.name + " is gone" : "You have no picture on " + s->cfg.name);
+        } else if (a.find("://") != std::string::npos) {  // kept once the server takes it (761)
+            if (std::string e = bad_value("general", "avatar_url", a); !e.empty()) { print(b, LK::ERROR, "A picture is an https:// address"); return; }
+            s->av_sent.clear(), s->av_ask.insert(s->lower(s->nick)), avatar_put(s, a);  // cleared: sent even if it's the same, for the answer
+        } else s->av_ask.insert(s->lower(a)), s->send("METADATA " + a + " GET avatar");
         return;
     }
     if (cmd == "register" || cmd == "verify") {  // draft/account-registration
