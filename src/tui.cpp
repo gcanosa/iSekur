@@ -636,6 +636,57 @@ static std::vector<Row> whois_rows(const Core& c, const Line& l, const Buffer* b
     return out;
 }
 
+// /help's block (Core::help): commands in the theme's link color, what they take dim, headings bold; a row's rest goes on under its
+// text, a second column under itself. The webchat's helpEl draws the same
+static std::vector<Row> help_rows(const Theme& T, const std::string& block, int avail) {
+    const Style body = T.get("default"), dim = T.get("timestamp");
+    Style cmd = body;
+    cmd.fg = readable(link_style(T).fg, body.bg);
+    auto put = [&](Row& r, const std::string& t) {
+        cells(r, t, body);
+        for (auto& c : r) {
+            if (c.st.attr & A_UNDER) c.st.attr = body.attr | A_BOLD;
+            else if (c.st.attr & A_ITALIC) c.st = dim;
+            else if (c.st.attr & A_BOLD) c.st = cmd;
+        }
+        if (t.find("://") != std::string::npos) linkify(r, T);
+    };
+    auto rows = split(block, '\n');
+    int col = 0;
+    for (auto& t : rows)
+        if (size_t k = t.find('\t'); k != std::string::npos) { Row r; put(r, t.substr(0, k)), col = std::max(col, width(r) + 2); }
+    col = std::min(col, avail / 2);
+    std::vector<Row> out;
+    for (auto& t : rows) {
+        Row lead, v;
+        size_t k = t.find('\t');
+        put(v, k == std::string::npos ? t : t.substr(k + 1));
+        int hang = col;
+        if (k == std::string::npos) {
+            hang = 0;
+            while (hang < (int)v.size() && v[(size_t)hang].cp == ' ') hang++;
+            hang += v.empty() || t.rfind("•", 0) == 0 || hang || t.rfind("\x02/", 0) == 0 ? 2 : 0;
+        } else put(lead, t.substr(0, k)), clip(lead, col - 1, dim);
+        for (size_t i = 0; !i || i < v.size();) {
+            while ((i || k != std::string::npos) && width(lead) < hang) lead.push_back({' ', body, 1});
+            size_t j = v.empty() ? 0 : fit(v, i, std::max(8, avail - width(lead)), i || k != std::string::npos ? 0 : (size_t)hang);  // a bullet or an indent doesn't stay alone
+            lead.insert(lead.end(), v.begin() + (long)i, v.begin() + (long)j);
+            out.push_back(lead), lead.clear();
+            for (i = std::max<size_t>(j, 1); i < v.size() && v[i].cp == ' ';) i++;
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> help_text(const Theme& T, const std::string& block, int avail) {
+    std::vector<std::string> out;
+    for (auto& r : help_rows(T, block, avail)) {
+        out.emplace_back();
+        for (auto& c : r) utf8_put(out.back(), c.cp);
+    }
+    return out;
+}
+
 // tsf: a time stamp format of its own (the log browser's has the seconds)
 static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int width_, bool full = false, const char* tsf = nullptr,
                              WrapInfo* info = nullptr) {
@@ -690,9 +741,9 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     bool themed_marker = false;
     if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION)  // mirc: "*"; /me keeps its *
         marker = l.kind == LK::INFO && !b->srv ? "" : em, themed_marker = true;  // home tab's banner and welcome: bare
-    if (l.badge_kind == 'n') marker.clear();  // /names' grid goes under its count
+    if (strchr("nh", l.badge_kind) && l.badge_kind) marker.clear();  // /names' grid goes under its count
     auto own = T.formats.find("whois");
-    bool whois = l.badge_kind == 'w', whois_fmt = whois && own != T.formats.end();
+    bool hlp = l.badge_kind == 'h', whois = l.badge_kind == 'w', whois_fmt = whois && own != T.formats.end();
     if (whois_fmt && nw <= 0) marker.clear();  // no nick column: the format writes the marker its client has, or none
     // the 🔒 (drawn, not in the text: a typed one can't pass for it) in a column of its own, opposite the time: at the
     // right edge, or with timestamp_align = right at the left, in front of the nick column (a long nick gives it 2 cells)
@@ -789,13 +840,13 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
 
     std::vector<Row> rows;
     Row cur = pre;
-    if (whois) {  // a whois: rows of its own, the time and the marker on the first (on each in a theme's own wording), the line beside the nick column on all
+    if (whois || hlp) {  // a whois or /help: rows of its own, the time and the marker on the first (on each in a theme's own wording), the line beside the nick column on all
         std::string bar_s = T.lay("separator", "│");
         size_t sep = table ? 0 : bar_s.empty() ? 1 : from_utf8(bar_s).size() + 2;
         std::vector<bool> starts;
         Row rest = pre;
         for (size_t k = 0; k + sep < rest.size(); k++) rest[k] = Cell{' ', T.get("default"), 1};
-        for (auto& r : whois_fmt ? whois_own_rows(T, own->second, l.text, avail, starts) : whois_rows(c, l, b, avail)) {
+        for (auto& r : whois_fmt ? whois_own_rows(T, own->second, l.text, avail, starts) : hlp ? help_rows(T, l.text, avail) : whois_rows(c, l, b, avail)) {
             cur = rows.empty() || (whois_fmt && starts[rows.size()]) ? pre : rest;
             cur.insert(cur.end(), r.begin(), r.end());
             if (info && rows.empty()) info->bw.push_back(width(cur) - indent);  // only it: the others are copied as lines of their own

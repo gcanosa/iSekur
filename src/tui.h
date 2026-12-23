@@ -9,6 +9,8 @@
 
 struct Core;
 struct Buffer;
+struct Theme;
+std::vector<std::string> help_text(const Theme& T, const std::string& block, int avail);  // /help's rows as text (the tests)
 struct Tui {
     Core& c;
     explicit Tui(Core& core) : c(core) {}

@@ -4,10 +4,6 @@
 // mIRC colors, so the terminal and the webchat both show them
 #define BOLD "\x02"
 #define RESET "\x0f"
-#define C_GROUP "\x02\x03" "08"  // bold yellow
-#define C_CMD "\x03" "11"        // light cyan
-#define C_ARGS "\x03" "15"       // light grey
-#define C_EX "\x03" "09"         // light green
 #define C_DIM "\x03" "14"        // grey
 
 static const std::vector<CmdInfo> CMDS = {
@@ -430,6 +426,8 @@ static const std::vector<CmdInfo> CMDS = {
      "back, s or Ctrl+S saves, b starts /backup and R /restore (the window gives way to their boxes), q or Esc closes; the mouse works too. The webchat's ⚙ is the same, with "
      "switches, a theme list and Backup and Restore buttons. With a key it shows it; with a value it changes it right away, if the key can "
      "take it: a wrong one (tab_bar_position middle, scrollback lots, tab_bar_width 200) is refused and says what the key takes. "
+     "What it changed is said in the console tab and, for a moment, on the status bar, not in the chat you typed it in "
+     "(so do /theme, /alias, /ignore, /save...); an error or a value you asked for stays in your tab. "
      "Only keys iSekur reads are taken, in the section that reads them ([plugin.*] takes any); "
      "one already in the config can still be shown or cleared. "
      "The section defaults to [general]. While typing the key, matching keys are listed and Tab completes them; "
@@ -734,69 +732,82 @@ const CmdInfo* find_command(const std::string& name) {
     return nullptr;
 }
 
-static std::string usage(const CmdInfo& c) {
-    return C_CMD BOLD "/" + std::string(c.name) + RESET + (*c.usage ? " " C_ARGS + std::string(c.usage) + RESET : "");
+// /help is one line of several rows (badge_kind 'h'): the screens give its marks the theme's colors, see help_rows (tui.cpp) and
+// helpEl (index.html). BOLD: a command; ARGS: what it takes, or an aside; HEAD: a heading; a tab: what follows it is a second column
+#define ARGS "\x1d"
+#define HEAD "\x1f"
+
+static std::string usage(const std::string& name, const std::string& takes) {
+    return BOLD "/" + name + BOLD + (takes.empty() ? "" : " " ARGS + takes + ARGS);
+}
+
+// the /commands in a text, marked
+static std::string marked(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        size_t e = i + 1;
+        if (s[i] == '/' && (!i || strchr(" (\"", s[i - 1]))) while (e < s.size() && isalnum((unsigned char)s[e])) e++;
+        std::string w = s.substr(i, e - i);
+        out += e > i + 1 && find_command(w.substr(1)) ? BOLD + w + BOLD : w;
+        i = e;
+    }
+    return out;
+}
+
+// a command's details, a point for each sentence ("e.g. this" isn't an end, nor is one inside parentheses)
+static std::vector<std::string> sentences(const std::string& s) {
+    std::vector<std::string> out;
+    size_t from = 0;
+    int in = 0;
+    for (size_t i = 0; i + 2 < s.size(); i++) {
+        in += (s[i] == '(') - (s[i] == ')' && in);
+        if (in || s[i] != '.' || s[i + 1] != ' ' || !(isupper((unsigned char)s[i + 2]) || strchr("/-[+\"", s[i + 2]))) continue;
+        out.push_back(s.substr(from, i + 1 - from)), from = i + 2;
+    }
+    out.push_back(s.substr(from));
+    return out;
 }
 
 void Core::help(Buffer* b, const std::string& topic) {
-    auto out = [&](const std::string& t) {
-        Line l{time(nullptr), LK::INFO, "", t};
-        l.nolog = true;
-        add(b, l);
-    };
-    std::string q = topic;
+    std::string q = topic, text;
     if (!q.empty() && q[0] == '/') q.erase(0, 1);
+    auto row = [&](const std::string& t) { text += (text.empty() ? "" : "\n") + t; };
+    auto pc = plugin_commands();
     if (q.empty()) {
-        out(BOLD "iSekur commands" RESET C_DIM "  -  /help <command> for details and examples, Tab completes" RESET);
-        out("\x03" "01,09" BOLD " NEW HERE? " RESET " " C_CMD BOLD "/guide" RESET " walks you through the first steps, page by page");
+        row(HEAD "iSekur commands" HEAD);
+        row(BOLD "/help" BOLD " " ARGS "command" ARGS " says what one takes, with examples. New here? " BOLD "/guide" BOLD " walks you through the first steps");
         const char* group = "";
         for (auto& c : CMDS) {
-            if (std::string(group) != c.group) {
-                group = c.group;
-                out(C_GROUP + std::string(group) + (std::string(group) == "Server" ? RESET C_DIM " (sent to the server as typed)" : "") + RESET);
-            }
-            std::string plain = "/" + std::string(c.name) + (*c.usage ? " " + std::string(c.usage) : "");
-            std::string pad(plain.size() < 34 ? 34 - plain.size() : 2, ' ');
-            out("  " + usage(c) + pad + c.summary);
+            if (std::string(group) != c.group) row(""), row(HEAD + std::string(group = c.group) + HEAD);
+            row("  " + usage(c.name, "") + "\t" + c.summary);
         }
-        if (auto pc = plugin_commands(); !pc.empty()) {
-            out(C_GROUP "Plugins" RESET C_DIM " (the ones that are on, /plugin manages them)" RESET);
-            for (auto& [k, u, pl] : pc) {
-                std::string plain = "/" + k + (u.empty() ? "" : " " + u);
-                out("  " C_CMD BOLD "/" + k + RESET + (u.empty() ? "" : " " C_ARGS + u + RESET) + std::string(plain.size() < 34 ? 34 - plain.size() : 2, ' ') + "plugin: " + pl);
-            }
-        }
-        out(C_DIM "Anything else starting with / goes to the server unchanged. Type // to send a line that starts with /." RESET);
-        return;
-    }
-    const CmdInfo* c = find_command(q);
-    auto pc = plugin_commands();
-    if (!c)
-        for (auto& [k, u, pl] : pc)
-            if (k == irc_lower(q)) {  // a plugin's: its usage, and where to read more
-                out(C_CMD BOLD "/" + k + RESET + (u.empty() ? "" : " " C_ARGS + u + RESET) + C_DIM "  -  " RESET "a command of the " + pl + " plugin");
-                out("  " C_DIM "/plugin shows what it does and its settings (/plugin list, /plugin set " + pl + " key value)." RESET);
-                return;
-            }
-    if (!c) {
+        if (!pc.empty()) row(""), row(HEAD "Plugins" HEAD " " ARGS "/plugin manages them" ARGS);
+        for (auto& [k, u, pl] : pc) row("  " + usage(k, "") + "\tfrom the " + pl + " plugin");
+        row("");
+        row(ARGS "Anything else starting with / goes to the server as typed. // sends a line that starts with /" ARGS);
+    } else if (const CmdInfo* c = find_command(q)) {
+        row(usage(c->name, c->usage)), row(c->summary);
+        std::string al;
+        for (auto& a : split(c->aliases, ' ')) if (!a.empty()) al += (al.empty() ? "" : ", ") + usage(a, "");
+        if (!al.empty()) row(ARGS "Also " ARGS + al);
+        row("");
+        auto v = sentences(c->details);
+        for (auto& t : v) row((v.size() > 1 ? "• " : "") + marked(t));
+        row(""), row(HEAD + std::string(c->examples.size() > 1 ? "Examples" : "Example") + HEAD);
+        for (auto& e : c->examples) row("  " BOLD + std::string(e) + BOLD);
+    } else {
         std::string near;
+        for (auto& [k, u, pl] : pc) {
+            if (k == irc_lower(q)) row(usage(k, u)), row("A command of the " + pl + " plugin"), row(""), row(marked("/plugin shows what it does and its settings (/plugin list, /plugin set " + pl + " key value)"));
+            else if (k.find(irc_lower(q)) != std::string::npos) near += " /" + k;
+        }
         for (auto& k : CMDS)
             if (std::string(k.name).find(irc_lower(q)) != std::string::npos) near += " /" + std::string(k.name);
-        for (auto& [k, u, pl] : pc)
-            if (k.find(irc_lower(q)) != std::string::npos) near += " /" + k;
-        out("\x03" "04No such command: /" + q + RESET +
-            (near.empty() ? " - /help lists them all. Unknown commands go to the server as typed." : ". Did you mean:" C_CMD + near + RESET "?"));
-        return;
+        if (text.empty()) { print(b, LK::ERROR, "No such command: /" + q + (near.empty() ? " - /help lists them all. Unknown commands go to the server as typed" : ". Did you mean:" + near + "?")); return; }
     }
-    out(usage(*c) + C_DIM "  -  " RESET + c->summary);
-    if (*c->aliases) {
-        std::string al;
-        for (auto& a : split(c->aliases, ' ')) al += (al.empty() ? "/" : ", /") + a;
-        out("  " C_DIM "Also: " RESET C_CMD + al + RESET);
-    }
-    out("  " + std::string(c->details));
-    out("  " C_GROUP "Examples" RESET);
-    for (auto& e : c->examples) out("    " C_EX + std::string(e) + RESET);
+    Line l{time(nullptr), LK::INFO, "", text};
+    l.nolog = true, l.badge_kind = 'h';
+    add(b, l);
 }
 
 // ---- /guide: the first steps, one page at a time in the *guide tab ---------

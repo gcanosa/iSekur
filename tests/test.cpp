@@ -707,9 +707,29 @@ int main() {
         assert(!rk.count("dave"));
     }
     size_t before = home->lines.size();
-    core.exec(home, "/help /join");  // usage, aliases, details, "Examples", 3 examples
-    assert(home->lines.size() == before + 7 && home->lines.back().nolog);
-    assert(mirc_strip(home->lines[before].text).rfind("/join #channel [key]", 0) == 0);
+    core.exec(home, "/help /join");  // one line of several rows: usage, summary, aliases, a point per sentence, the examples
+    assert(home->lines.size() == before + 1 && home->lines.back().nolog && home->lines.back().badge_kind == 'h');
+    {
+        auto rows = split(home->lines.back().text, '\n');
+        std::string all = home->lines.back().text;
+        assert(mirc_strip(rows[0]).rfind("/join #channel [key]", 0) == 0 && mirc_strip(rows[2]) == "Also /j");
+        assert(all.find("\n• ") != std::string::npos && all.find("\n\x1f" "Examples\x1f\n  \x02/join ") != std::string::npos);
+        core.exec(home, "/help");  // the list: a command, a tab, what it does
+        assert(home->lines.back().text.find("\n  \x02/whois\x02\tWho is this user\n") != std::string::npos);
+        auto words = [](const std::string& t) { std::multiset<std::string> w; std::istringstream in(t); for (std::string x; in >> x;) w.insert(x); return w; };
+        auto len = [](const std::string& t) { return std::count_if(t.begin(), t.end(), [](char ch) { return (ch & 0xc0) != 0x80; }); };
+        std::vector<std::string> blocks{home->lines.back().text};
+        for (auto& c : commands()) core.exec(home, std::string("/help ") + c.name), blocks.push_back(home->lines.back().text);
+        for (auto& bl : blocks)
+            for (int w : {34, 44, 60, 100}) {  // no word cut (but one longer than the row), no row too wide
+                std::string got;
+                for (auto& r : help_text(core.theme, bl, w)) assert(len(r) <= w), got += r + "\n";
+                std::string flat = bl;
+                for (char& ch : flat) if (ch == '\n' || ch == '\t') ch = ' ';
+                auto g = words(got);
+                for (auto& x : words(mirc_strip(flat))) assert(g.count(x) || len(x) + 4 > w / 2);
+            }
+    }
     core.exec(home, "/help bogus");
     assert(mirc_strip(home->lines.back().text).find("No such command: /bogus") == 0);
     {  // a pasted "/close" with lines after it: the rest has no tab to run in (it used to run in the freed one)
@@ -3122,10 +3142,18 @@ int main() {
         assert(chb->lines.back().kind == LK::ERROR);
     }
     assert(!ini_get(core.cfg, "general", "gera").size() && !core.unsaved["general"].count("gera"));
-    core.exec(chb, "/set keys.find_tab C-g"), assert(chb->lines.back().kind != LK::ERROR);
-    core.exec(chb, "/set web.port 8443"), assert(chb->lines.back().kind != LK::ERROR);
+    // "it's done" goes to the console and the status bar, not to the chat it was typed in, and marks no tab; an answer stays there
+    auto done = [&](const char* cmd, const char* says) {
+        Buffer* con = core.bufs.front().get();
+        long long n = chb->added, m = con->added;
+        core.select(chb), con->activity = 0, core.flash.clear();
+        core.exec(chb, cmd);
+        return chb->added == n && con->added == m + 1 && con->lines.back().text.find(says) != std::string::npos && core.flash == con->lines.back().text && !con->activity;
+    };
+    assert(done("/set keys.find_tab C-g", "keys.find_tab = C-g") && done("/set web.port 8443", "web.port = 8443"));
+    { long long n = chb->added; core.exec(chb, "/set web.port"); assert(chb->added > n); }
     TuiTest::run(core, chb);
-    core.exec(chb, "/set plugin.x.foo 1"), assert(chb->lines.back().kind != LK::ERROR);
+    assert(done("/set plugin.x.foo 1", "plugin.x.foo = 1"));
 
     // our /nick is remembered per server (in the file when the server is saved); /set nick drops it
     {
@@ -5635,7 +5663,7 @@ isekur.on("window", function(e) print("win", e.action, e.index, e.button, e.valu
             auto pc = rc.plugin_commands();
             assert(std::find(pc.begin(), pc.end(), std::array<std::string, 3>{"w", "", "rw"}) != pc.end());
             rc.exec(rh, "/help w");  // its usage and the plugin it comes from, not "No such command"
-            assert(rh->lines[rh->lines.size() - 2].text.find("a command of the rw plugin") != std::string::npos);
+            assert(rh->lines.back().text.find("\nA command of the rw plugin") != std::string::npos);
             rc.exec(rh, "/plugin disable rw");
             pc = rc.plugin_commands();
             assert(std::find(pc.begin(), pc.end(), std::array<std::string, 3>{"w", "", "rw"}) == pc.end());

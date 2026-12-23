@@ -834,7 +834,7 @@ void Core::keys_cmd(Buffer* b, const std::vector<std::string>& argv) {
     for (auto& [k, val] : part["keys"]) unsaved["keys"].erase(k), set_was["keys"].erase(k);
     if (unsaved["keys"].empty()) unsaved.erase("keys");
     if (set_was["keys"].empty()) set_was.erase("keys");
-    print(b, LK::INFO, "keys." + act + " = " + (v.empty() ? "(default)" : v) + "  (saved)");
+    did(b, "keys." + act + " = " + (v.empty() ? "(default)" : v) + "  (saved)");
 }
 
 // from the size the webchat shows now (yours, else the theme's, else 16); 8-40 is what the page takes
@@ -962,7 +962,7 @@ void Core::login_ask(Buffer* b, const std::string& net, const std::string& metho
         for (auto& sv : servers)
             if (sv->cfg.name == net) sv->cfg = server_cfg(net);
         if (save && !save_section(*this, sec, b)) { if (done) done(false); return; }
-        print(b, LK::INFO, want ? net + ": " + want->title + (save ? " saved" : " set") + (want->steps[0].hidden ? "" : ", " + vals[0])
+        did(b, want ? net + ": " + want->title + (save ? " saved" : " set") + (want->steps[0].hidden ? "" : ", " + vals[0])
                                 : "No login for " + net + (had ? ": the " + std::string(had->title) + " is gone" : ""));
         for (auto& sv : servers)
             if (save && sv->cfg.name == net && sv->state != SS::DISCONNECTED) info_note(b, "Connected already: /reconnect logs in with it");
@@ -1167,7 +1167,7 @@ bool Core::rename_server(Buffer* b, const std::string& from, const std::string& 
     }
     save_history();
     dirty = true;
-    print(b, LK::INFO, "Renamed " + from + " to " + to + note);
+    did(b, "Renamed " + from + " to " + to + note);
     return true;
 }
 
@@ -1441,12 +1441,12 @@ void Core::split_cmd(Buffer* b, const std::string& args) {
     static const char* how[] = {"", " side by side", " one over the other"};
     if (mode >= 0) split_mode = mode, dirty = true;
     if (mode >= 0 && a.empty() && split_buf) {  // just the layout
-        print(b, LK::INFO, std::string("Split") + (mode ? how[mode] : " by the window's width") + " now");
+        did(b, std::string("Split") + (mode ? how[mode] : " by the window's width") + " now");
         notify(Ev::SPLIT, nullptr);
         return;
     }
     if (a == "off") {
-        print(b, LK::INFO, split_buf ? "Split closed" : "Not split");
+        split_buf ? did(b, "Split closed") : print(b, LK::INFO, "Not split");
         split_buf = nullptr, dirty = true;
         notify(Ev::SPLIT, nullptr);
         return;
@@ -1468,7 +1468,7 @@ void Core::split_cmd(Buffer* b, const std::string& args) {
     split_buf = t, split_first = false, t->activity = 0, dirty = true;
     notify(Ev::BUFFER, t);
     notify(Ev::SPLIT, nullptr);
-    print(b, LK::INFO, "Split" + std::string(how[split_mode]) + " with " + label(t) + ": F6 or Alt+O switches panes (or click one), /unsplit closes it");
+    did(b, "Split" + std::string(how[split_mode]) + " with " + label(t) + ": F6 or Alt+O switches panes (or click one), /unsplit closes it");
 }
 
 void Core::mark_all_read() {
@@ -1625,7 +1625,7 @@ void Core::reload(Buffer* b) {
         for (auto& sv : servers) known = known || sv->cfg.name == name;
         if (known) continue;
         Server* s = add_server(server_cfg(name));
-        print(b, LK::INFO, "New server " + name + (s->cfg.autoconnect ? ": connecting" : " (autoconnect off: /connect " + name + ")"));
+        did(b, "New server " + name + (s->cfg.autoconnect ? ": connecting" : " (autoconnect off: /connect " + name + ")"));
         if (s->cfg.autoconnect) added.push_back(s);
     }
     cfg_changed = dirty = true;
@@ -1633,7 +1633,7 @@ void Core::reload(Buffer* b) {
     for (auto* s : added) connect(s);
     size_t n = 0;
     for (auto& [sec, kv] : unsaved) n += kv.size();
-    print(b, LK::INFO, "Reloaded " + cfg_path + (n ? " (" + std::to_string(n) + " unsaved /set changes kept on top)" : "") +
+    did(b, "Reloaded " + cfg_path + (n ? " (" + std::to_string(n) + " unsaved /set changes kept on top)" : "") +
                            ". Server settings apply on the next /connect, [web] after /web restart");
     if (auto p = conf_check(cfg_path); !p.empty())
         info_note(b, std::to_string(p.size()) + (p.size() == 1 ? " problem" : " problems") + " in the config: /checkconf lists them");
@@ -1881,6 +1881,17 @@ void Core::print(Buffer* b, LK k, const std::string& text) {
 
 void Core::run_log(const std::string& s) {
     if (run_log_on && !s.empty()) fprintf(stderr, "%s %s\n", fmt_time(time(nullptr), "%Y-%m-%d %H:%M:%S").c_str(), mirc_strip(s).c_str());
+}
+
+// "it's done" (a setting changed, a theme installed): a line in the console and a word on the status bar, not in the chat you typed
+// it in. Errors and answers stay there (print). The focus view has no status bar: in the tab, as print
+void Core::did(Buffer* b, const std::string& text) {
+    if (view_on(from_web)) { print(b, LK::INFO, text); return; }
+    bool was = quiet_add;  // no activity on the console's tab: you just saw it
+    quiet_add = true, print(nullptr, LK::INFO, text), quiet_add = was;
+    Line l;
+    l.text = flash = mirc_strip(text), flash_until = now_ms() + 4000, dirty = true;
+    notify(Ev::FLASH, nullptr, &l);
 }
 
 void Core::info_note(Buffer* b, const std::string& text) {
@@ -2267,7 +2278,7 @@ void Core::notify_cmd(Buffer* b, const std::string& args) {
         else if (add) s->ison_at = time(nullptr);
     }
     if (save_section(*this, sec, b))
-        print(b, LK::INFO, (add ? "Watching " : "No longer watching ") + c + " on " + s->cfg.name + " (saved)");
+        did(b, (add ? "Watching " : "No longer watching ") + c + " on " + s->cfg.name + " (saved)");
 }
 
 // the text after the first n words
@@ -2476,7 +2487,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             if (d.empty() || ini_get(cfg, "aliases", d).empty()) { print(b, LK::ERROR, d.empty() ? "Usage: /alias del name" : "No alias /" + d); return; }
             al.erase(d);
             if (unsaved.count("aliases")) unsaved["aliases"].erase(d);
-            if (cfg_path.empty() || ini_drop_key_file(cfg_path, "aliases", d, err)) print(b, LK::INFO, "Removed the alias /" + d + " (saved)");
+            if (cfg_path.empty() || ini_drop_key_file(cfg_path, "aliases", d, err)) did(b, "Removed the alias /" + d + " (saved)");
             else print(b, LK::ERROR, err);
             return;
         }
@@ -2491,7 +2502,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         std::string body_n = perform_join(perform_lines(body));  // each command with its /
         bool had = !ini_get(cfg, "aliases", name).empty();
         al[name] = unsaved["aliases"][name] = body_n;
-        if (save_section(*this, "aliases", b)) print(b, LK::INFO, (had ? "Changed /" : "Made /") + name + " = " + perform_show(body_n) + " (saved)");
+        if (save_section(*this, "aliases", b)) did(b, (had ? "Changed /" : "Made /") + name + " = " + perform_show(body_n) + " (saved)");
         return;
     }
     if (cmd == "help") { help(b, args); return; }
@@ -2514,8 +2525,8 @@ void Core::exec(Buffer* b, const std::string& input) {
         bool on = args.empty() ? !opt_on(nullptr, "typing_effect", false) : args == "on";
         cfg["general"]["typing_effect"] = unsaved["general"]["typing_effect"] = on ? "on" : "off";
         int n = typing_quiet(on);
-        print(b, LK::INFO, std::string("Typing effect ") + (on ? "on: messages type themselves out" : "off") + " (/save to keep it)");
-        print(b, LK::INFO, on ? "Quiet mode is on as well" + std::string(n ? " in " + std::to_string(n) + " channel" + (n > 1 ? "s" : "") : "") +
+        did(b, std::string("Typing effect ") + (on ? "on: messages type themselves out" : "off") + " (/save to keep it)");
+        did(b, on ? "Quiet mode is on as well" + std::string(n ? " in " + std::to_string(n) + " channel" + (n > 1 ? "s" : "") : "") +
                                     ": joins, parts, quits, nick changes and mode changes are hidden while typing is on"
                               : n ? "Quiet mode is off again in " + std::to_string(n) + " channel" + (n > 1 ? "s" : "") +
                                         " (the ones you made quiet yourself stay quiet)"
@@ -2686,8 +2697,8 @@ void Core::exec(Buffer* b, const std::string& input) {
         std::string shown = val.empty() ? "(default)" : secret(key) ? "********" : key == "perform" || sec == "aliases" ? perform_show(val) : val;  // "": back to the default
         // the two tab list widths look alike: say which one this was
         std::string twin = key == "tab_bar_width" ? "  (the terminal's; the webchat's is web_tree_width)" : key == "web_tree_width" ? "  (the webchat's; the terminal's is tab_bar_width)" : "";
-        if (saved_now) { print(b, LK::INFO, argv[0] + " = " + shown + twin + "  (saved)"); return; }
-        print(b, LK::INFO, argv[0] + " = " + shown +
+        if (saved_now) { did(b, argv[0] + " = " + shown + twin + "  (saved)"); return; }
+        did(b, argv[0] + " = " + shown +
                                (sec.rfind("server.", 0) == 0 ? "  (used on the next /connect)"
                                 : svc_now                   ? ""
                                 : sec == "web"              ? "  (applies after /web restart)"
@@ -2765,7 +2776,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         for (auto& m : masks) joined += (joined.empty() ? "" : " ") + m;
         cfg[sec]["ignore"] = unsaved[sec]["ignore"] = joined;
         std::string what = types.empty() || rm ? "" : types == "x" ? " (an exception: never ignored)" : " (" + types + ")";
-        print(b, LK::INFO, (rm ? "No longer ignoring " : types == "x" ? "Never ignoring " : "Ignoring ") + mask + what + " on " + where +
+        did(b, (rm ? "No longer ignoring " : types == "x" ? "Never ignoring " : "Ignoring ") + mask + what + " on " + where +
                                (span && !rm ? " for " + fmt_dur((long)span) : "") + " (/save to keep)");
         return;
     }
@@ -2788,7 +2799,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         std::string joined;
         for (auto& x : words) joined += (joined.empty() ? "" : " ") + x;
         cfg[sec]["hilight_words"] = unsaved[sec]["hilight_words"] = joined;
-        print(b, LK::INFO, (argv[0] == "add" ? "Highlighting " : "No longer highlighting ") + w + " on " + s->cfg.name + " (/save to keep)");
+        did(b, (argv[0] == "add" ? "Highlighting " : "No longer highlighting ") + w + " on " + s->cfg.name + " (/save to keep)");
         return;
     }
     if (cmd == "save") {
@@ -2802,7 +2813,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (part.empty()) { print(b, LK::INFO, "Nothing to save" + note); return; }
         if (!ini_save(cfg_path, part, err)) { print(b, LK::ERROR, err); return; }
         for (auto& [sec, kv] : part) unsaved.erase(sec), set_was.erase(sec);
-        print(b, LK::INFO, "Saved " + cfg_path + note);
+        did(b, "Saved " + cfg_path + note);
         return;
     }
     if (cmd == "quit") {  // this tab's server only (mIRC's way); /exit closes iSekur
@@ -3098,7 +3109,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         notify(Ev::BUFFER, b);
         // written now, like /autojoin: the tab menu's choice must hold at the next start without a /save
         if (save_section(*this, sec, b))
-            print(b, LK::INFO, b->name + (on ? " muted: no hilights or alerts from it (saved)" : " unmuted: hilights and alerts are back (saved)"));
+            did(b, b->name + (on ? " muted: no hilights or alerts from it (saved)" : " unmuted: hilights and alerts are back (saved)"));
         return;
     }
     if (cmd == "statusbar") {  // /statusbar [on|off] | item... [on|off]: what status_info shows on the status bar
@@ -3130,7 +3141,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         // "none", not empty: an empty key reads as unset, which brought the default (up) back
         cfg["general"]["status_info"] = unsaved["general"]["status_info"] = joined.empty() ? "none" : joined;
         dirty = true;
-        print(b, LK::INFO, "Status bar: " + (joined.empty() ? std::string("nothing") : joined) + " (/save to keep)");
+        did(b, "Status bar: " + (joined.empty() ? std::string("nothing") : joined) + " (/save to keep)");
         return;
     }
     if (cmd == "detach") {
@@ -3163,7 +3174,7 @@ void Core::exec(Buffer* b, const std::string& input) {
                 ask_pass(b, "again", [this, b, p1](const std::string& p2) {
                     if (p1 != p2) { print(b, LK::ERROR, "The passwords don't match: it stays as it was, /bnc password to try again"); return; }
                     cfg["bnc"]["password_hash"] = unsaved["bnc"]["password_hash"] = hash_password(p1);  // not /set: it says "/save writes it", saved just below
-                    if (save_section(*this, "bnc", b)) print(b, LK::INFO, "BNC password saved: other clients log in with it now");
+                    if (save_section(*this, "bnc", b)) did(b, "BNC password saved: other clients log in with it now");
                 }, true, "BNC password", {"Type it again"});
             }, true, "BNC password", {"The password your other IRC clients log in with"});
         } else print(b, LK::ERROR, "Usage: /bnc [start|stop|restart|status|password]");
@@ -3309,7 +3320,7 @@ void Core::exec(Buffer* b, const std::string& input) {
             print(b, LK::ERROR, err);
             return;
         }
-        print(b, LK::INFO, "Autojoin saved (" + done + ")");
+        did(b, "Autojoin saved (" + done + ")");
         return;
     }
     if (cmd == "autoconnect" && s) {  // /autoconnect [on|off]: connect this server when iSekur starts; written now
@@ -3318,7 +3329,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (argv[0] != "on" && argv[0] != "off") { print(b, LK::ERROR, "Usage: /autoconnect [on|off]"); return; }
         s->cfg.autoconnect = argv[0] == "on";
         cfg[sec]["autoconnect"] = unsaved[sec]["autoconnect"] = s->cfg.autoconnect ? "true" : "false";
-        if (save_section(*this, sec, b)) print(b, LK::INFO, s->cfg.name + (s->cfg.autoconnect ? " connects" : " no longer connects") + " when iSekur starts (saved)");
+        if (save_section(*this, sec, b)) did(b, s->cfg.name + (s->cfg.autoconnect ? " connects" : " no longer connects") + " when iSekur starts (saved)");
         return;
     }
     if (cmd == "notify") { notify_cmd(b, args); return; }
@@ -3442,7 +3453,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         auto keep = [&](const std::string& said) {  // written now, like /autojoin
             cfg[sec]["perform"] = unsaved[sec]["perform"] = perform_join(pl);
             s->cfg.perform = pl;
-            if (save_section(*this, sec, b)) print(b, LK::INFO, said + " (saved)");
+            if (save_section(*this, sec, b)) did(b, said + " (saved)");
         };
         if (sub.empty()) {
             if (pl.empty()) print(b, LK::INFO, "Nothing runs when " + net + " connects: /perform add /msg Bot ident pass, or /perform preset undernet|quakenet|eggdrop|idlerpg");
@@ -3490,7 +3501,7 @@ void Core::exec(Buffer* b, const std::string& input) {
                 u += u.empty() ? "+x" : sg != std::string::npos && u[sg] == '-' ? "+x" : "x";
                 std::string sc = "server." + net;
                 cfg[sc]["umodes"] = unsaved[sc]["umodes"] = sv->cfg.umodes = u;
-                if (save_section(*this, sc, b)) print(b, LK::INFO, net + "'s user modes on connect: " + u + " (saved)");
+                if (save_section(*this, sc, b)) did(b, net + "'s user modes on connect: " + u + " (saved)");
             };
             auto ask_pw = [this, b, p, info, finish](const std::string& bot, const std::string& user) {
                 ask_pass(b, "password", [finish, bot, user](const std::string& pw) { finish(bot, user, pw); }, true, p->title, info);
@@ -3516,8 +3527,8 @@ void Core::exec(Buffer* b, const std::string& input) {
                 if (!save_section(*this, sec, b)) return;
                 autojoin_open(s);
             }
-            print(b, LK::INFO, std::string("Autojoin auto is ") + (opt_on(s, "autojoin_sync", false) ? "on" : "off") + " on " + s->cfg.name +
-                               (argv.size() > 1 ? " (saved)" : " (/autojoin auto on|off)"));
+            std::string is = std::string("Autojoin auto is ") + (opt_on(s, "autojoin_sync", false) ? "on" : "off") + " on " + s->cfg.name;
+            argv.size() > 1 ? did(b, is + " (saved)") : print(b, LK::INFO, is + " (/autojoin auto on|off)");
             return;
         }
         if (argv.empty()) {
@@ -3545,7 +3556,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         e2e_keep(s, false);
         // written now, like snap: the tab menu's "Remove from autojoin" must hold at the next start without a /save
         if (save_section(*this, sec, b))
-            print(b, LK::INFO, (argv[0] == "add" ? "Added " + ch + " to" : "Removed " + ch + " from") + " autojoin on " + s->cfg.name + " (saved)");
+            did(b, (argv[0] == "add" ? "Added " + ch + " to" : "Removed " + ch + " from") + " autojoin on " + s->cfg.name + " (saved)");
         return;
     }
     if (cmd == "part") {

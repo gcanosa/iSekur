@@ -290,6 +290,11 @@ html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are 
 .inline .l { display: block; padding: .0625rem 1rem; }
 .inline .l > :is(.ts, .nk, .tx) { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 1rem; line-height: inherit; }
 .inline .l.art { padding-block: 0; line-height: 1; }
+/* /help: one block, the list in two columns; a row's rest goes on under its text */
+.l.lhelp > .tx { white-space: normal; } .inline .l.lhelp { display: flex; gap: 1ch; } .inline .l.lhelp > .tx { flex: 1; min-width: 0; } .inline .l.lhelp > .nk { display: none; } .inline.tsright .l.lhelp > .ts { order: 1; }
+.help { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 2ch; max-width: 80ch; color: var(--fg); overflow-wrap: anywhere; } .help > div { grid-column: 1 / -1; } .help > span:nth-of-type(odd) { padding-left: 1ch; }
+.help .nb { white-space: nowrap; } .help .gap { height: .75em; } .help .pt { display: grid; grid-template-columns: 2ch minmax(0, 1fr); } .help .in { padding-left: 3ch; text-indent: -2ch; }
+.help .c { font-weight: 600; color: var(--link, var(--accent2)); } .help .a { color: var(--t-dim); } .help .in .c { font-weight: 400; } .help .h { font-weight: 700; } .help a.chan { color: inherit; text-decoration: none; }
 /* a whois in a theme's own wording: a row each, a long one goes on --h characters in; --tw: its time's */
 .l.wown .tx { white-space: normal; } .wr { white-space: pre-wrap; overflow-wrap: anywhere; } div.wr { padding-left: calc((var(--h) + var(--tw)) * 1ch); text-indent: calc((var(--h) + var(--tw)) * -1ch); }
 .inline .wr .ts { margin: 0; padding: 0; font-size: 1rem; } .inline .l .wr span.ts::after { content: none; }
@@ -1236,6 +1241,17 @@ function namesGrid(tx, x) {
 const WHOIS_LABEL = 11, WHOIS_ICO = {Secure: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', Logged: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   Bot: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9V5M9 14h.01M15 14h.01"/>', oper: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>'};
 WHOIS_ICO.Registered = WHOIS_ICO.Logged;
+// /help's block (Core::help): bold is a command, italic what it takes, underlined a heading; a tab starts the second column
+function helpEl(tx, x) {
+  const box = tx.appendChild(el("div", "help"));
+  const put = (e, s) => { mirc(e, s); for (const t of e.children) { const y = t.style; t.className = y.textDecoration ? "h" : y.fontStyle ? "a" : y.fontWeight ? "c" : ""; t.removeAttribute("style"); if (!t.children.length) t.replaceChildren(...t.textContent.split(/(\s+)/).map(w => /^-./.test(w) ? el("span", "nb", w) : w)); } return e; };  // "-name" isn't broken after its dash
+  for (const r of x.split("\n")) {
+    const [a, v] = r.split("\t");
+    if (v !== undefined) box.append(put(el("span"), a.trim()), " ", put(el("span"), v), "\n");
+    else if (r[0] === "•") { const d = el("div", "pt"); d.append(el("span", "", "• "), put(el("span"), r.slice(2))); box.append(d, "\n"); }
+    else box.append(put(el("div", !r ? "gap" : r[0] === " " ? "in" : ""), r.trim()), "\n");
+  }
+}
 function whoisEl(b, x) {
   const rows = x.split("\n"), nick = rows[0].replace(/^╭─ /, "").replace(/ ─+$/, ""), f = new Map(); let k = "";
   for (const r of rows.slice(1, -1)) {
@@ -1359,20 +1375,21 @@ function lineEl(b, l) {
     mirc(tx, l.x); tx.src_ = l.x;
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
-  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : mirc(tx, l.x); }
+  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "h" ? helpEl(tx, l.x) : l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : mirc(tx, l.x); }
   if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
     const m = [...(l.k === "info" && b.home ? "" : theme.lay.event_marker)];
     nk.textContent = "";
     if (m.length) nk.append(el("span", "mk", m[0]), el("span", "mkm", m.slice(1, -1).join("")), el("span", "mk", m.length > 1 ? m[m.length - 1] : ""));
   }
   if (l.bk === "n") nk.textContent = "", d.classList.add("names");
+  if (l.bk === "h") nk.textContent = "", d.classList.add("lhelp");
   if (l.bk === "w") d.classList.add(own === undefined ? "whois" : "wown");
   if (l.bk === "w" && own !== undefined && (theme.lay || {}).nick_width === "0") nk.textContent = "";  // the format writes the marker its client has, or none
   nk.title = l.n;
   if (l.bk === "t") d.classList.add("hdr");
   if (l.bk === "l") d.classList.add("chrow"), d.title = "Double click to join";
   if (l.n && !l.s && b.type !== "status" && (l.k === "msg" || l.k === "notice")) nk.classList.add("who"), nk.dataset.nick = l.n;
-  (tx.mark_ = () => l.bk === "w" && own === undefined || markNicks(tx, b, l))();  // a whois has its nick marked already
+  (tx.mark_ = () => l.bk === "h" || l.bk === "w" && own === undefined || markNicks(tx, b, l))();  // a whois has its nick marked already
   d.oncontextmenu = e => { const w = e.target.closest(".who"); if (w) askMenu(e, w.dataset.nick, b.id); };  // b.id: a /split pane's own tab
   if (l.bd) tx.prepend(el("span", "badge " + (l.bk || "p"), l.bd), " ");  // iSekur's notices (INFO), a plugin's lines (its name)
   if (topTab(b)) d.classList.add("table");  // the /list table and the guide: no time, no "--" column, the whole width
@@ -2281,6 +2298,7 @@ function onMsg(ev) {
     if (Date.now() - fontAsked < 2000) flashMsg("Text size " + (parseInt(m.fsize) || 16) + "px", 1500);
   }
   else if (m.t === "themecat") themeCat(m);
+  else if (m.t === "flash") flashMsg(m.x, 4000);  // a command's "it's done": its line is in the console
   else if (m.t === "themesay") m.err ? askBox({title: m.title, text: m.x}) : flashMsg(m.x, 3000);  // why a theme wasn't installed; what uninstalling did
   else if (m.t === "hist") {  // on connect: what was typed in each tab, here or elsewhere (iSekur keeps it until it restarts)
     hists.clear();

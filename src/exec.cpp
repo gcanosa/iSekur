@@ -290,7 +290,7 @@ void Core::lock_cmd(Buffer* b, const std::string& args) {
                 ask_pass(b, "again", [this, b, p1, now](const std::string& p2) {
                     if (p1 != p2) { print(b, LK::ERROR, std::string("The passwords don't match: ") + (now ? "/lock" : "/lock on") + " to try again"); return; }
                     if (!save_general(*this, {{"lock", "on"}, {"lock_password_hash", hash_password(p1)}}, b)) return;
-                    print(b, LK::INFO, "Locking on: iSekur asks for this password at startup, on every attach and after /lock");
+                    did(b, "Locking on: iSekur asks for this password at startup, on every attach and after /lock");
                     if (now) set_lock(true);
                 }, true, title, {"Type it again"});
             }, true, title, {now ? "Locks the terminal and the webchat now, and at startup and on attach" : "Asked at startup, on attach and after /lock"});
@@ -304,7 +304,7 @@ void Core::lock_cmd(Buffer* b, const std::string& args) {
         if (!lock_on()) { print(b, LK::INFO, "Locking is already off"); return; }
         ask_pass(b, "password", [this, b](const std::string& p) {
             if (auto e = lock_try(p, "locking stays on"); !e.empty()) { print(b, LK::ERROR, e); return; }
-            if (save_general(*this, {{"lock", "off"}, {"lock_password_hash", ""}}, b)) print(b, LK::INFO, "Locking off");
+            if (save_general(*this, {{"lock", "off"}, {"lock_password_hash", ""}}, b)) did(b, "Locking off");
         }, true, title, {"The current one, to turn locking off"});
     } else if (args == "devices" || args.rfind("devices ", 0) == 0) {  // the webchat's Face ID devices: list, or del one
         auto& ks = passkeys();
@@ -328,7 +328,7 @@ void Core::lock_cmd(Buffer* b, const std::string& args) {
             if (it == v.end()) return;
             std::string was = it->name;
             v.erase(it);
-            if (passkeys_save(b)) print(b, LK::INFO, "Removed " + was + ": it can't unlock any more (its passkey may stay in the phone's settings)");
+            if (passkeys_save(b)) did(b, "Removed " + was + ": it can't unlock any more (its passkey may stay in the phone's settings)");
         }, true, title, {"Removing a Face ID device: the lock password first"});
     } else print(b, LK::ERROR, "Usage: /lock [on|off|devices]");
 }

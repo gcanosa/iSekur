@@ -170,7 +170,7 @@ struct Line {
     // a badge before the text, in its own theme colors: "INFO" on iSekur's notices (kind 'i'), a plugin's name on what it
     // prints and "plugin" on /plugin's messages (kind 'p'); "" = none
     std::string badge = {};
-    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold, 'w' a whois (one line of several rows, see whois_text), 't' 'l' the /list table's header and rows
+    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold, 'w' a whois (one line of several rows, see whois_text), 'h' /help (the same, see help.cpp), 't' 'l' the /list table's header and rows
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
     bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
@@ -528,7 +528,7 @@ struct UpdateCheck {
     std::string ver;
     std::atomic<bool> done{false};
 };
-enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT, POPUP };  // TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
+enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT, POPUP, FLASH };  // FLASH: a word for the status bar (b is null, l->text); TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
 
 struct Core {
     Ini cfg, unsaved;  // unsaved: /set changes not yet written by /save
@@ -898,6 +898,7 @@ struct Core {
     void add(Buffer* b, Line l);
     void hilight_out(Buffer* b, const std::string& target, bool priv);  // the highlight just added to b: to the plugins, else a copy in the first window
     void print(Buffer* b, LK k, const std::string& text);
+    void did(Buffer* b, const std::string& text);  // a command's "it's done": the console and the status bar, not the chat
     void info_note(Buffer* b, const std::string& text);
     // the run log (<config>.log, or stdout/stderr with --foreground): one timestamped line, colors stripped. Off with the
     // terminal driven here, where stderr is the screen. Gets start/stop, connects, attaches and the console's errors

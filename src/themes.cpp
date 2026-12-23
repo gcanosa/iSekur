@@ -299,7 +299,7 @@ static void finish_install(Core& c, const std::string& name) {
     Buffer* b = c.bufs.front().get();
     for (auto& x : c.bufs)
         if (x->id == w.buf) b = x.get();
-    c.print(b, LK::INFO, "Theme " + name + " installed");
+    c.did(b, "Theme " + name + " installed");
     keep(c, b, name);
     c.notify(Ev::THEMES, nullptr);
 }
@@ -323,7 +323,7 @@ static void finish_update(Core& c, const std::string& name) {
     Buffer* b = c.bufs.front().get();
     for (auto& x : c.bufs)
         if (x->id == w.buf) b = x.get();
-    c.print(b, LK::INFO, "Theme " + name + " updated");
+    c.did(b, "Theme " + name + " updated");
     std::string err;
     if (c.theme.name == name && c.use_theme(name, err)) c.plugins_reshow();
     c.notify(Ev::THEMES, nullptr);
@@ -415,13 +415,7 @@ void Core::theme_remove(Buffer* b, const std::string& name, bool web) {
         said += ": switched to default";
         keep(*this, b, "default");
     } else if (theme.name == name) use_theme(kept(*this), err);  // it was only being previewed
-    print(b, LK::INFO, said);
-    flash = said, flash_until = now_ms() + 3000;
-    if (web) {
-        Line l;
-        l.kind = LK::INFO, l.text = said;
-        notify(Ev::THEMES, nullptr, &l);
-    }
+    did(b, said);
     notify(Ev::THEMES, nullptr);
     dirty = true;
 }
