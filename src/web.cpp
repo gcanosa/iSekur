@@ -63,16 +63,27 @@ static std::string sha256_hex(const std::string& s) {
 }
 
 // Sessions survive restarts. Only token hashes are stored, so the file can't
-// be replayed as a cookie.
+// be replayed as a cookie. The line that expires at 0 is the user and password they logged in with: with another one
+// (/set, a /restore, the file edited while iSekur was off) everybody has to log in again. A file from 0.6.2 has no such
+// line and is taken as it is; 0.6.2 skips the line as an expired session.
 void Web::load_sessions() {
+    sessions.clear();
+    std::string login = sha256_hex(user + "\n" + pass_hash), was;
     FILE* f = fopen(sessions_path.c_str(), "r");
     if (!f) return;
     char hash[80];
     long long exp;
     time_t now = time(nullptr);
     while (fscanf(f, "%64s %lld", hash, &exp) == 2)
-        if (exp > now && strlen(hash) == 64) sessions[hash] = (time_t)exp;
+        if (!exp) was = hash;
+        else if (exp > now && strlen(hash) == 64) sessions[hash] = (time_t)exp;
     fclose(f);
+    if (was == login) return;
+    if (!was.empty() && !sessions.empty()) {
+        sessions.clear();
+        c.info_note(c.bufs.front().get(), "The webchat's user or password changed: every browser has to log in again");
+    }
+    save_sessions();
 }
 
 void Web::save_sessions() {
@@ -82,6 +93,7 @@ void Web::save_sessions() {
     FILE* f = fopen(tmp.c_str(), "w");
     umask(old);
     if (!f) return;
+    fprintf(f, "%s 0\n", sha256_hex(user + "\n" + pass_hash).c_str());
     for (auto it = sessions.begin(); it != sessions.end();) {
         if (it->second <= now) { it = sessions.erase(it); continue; }
         fprintf(f, "%s %lld\n", it->first.c_str(), (long long)it->second);
@@ -269,7 +281,7 @@ bool gen_selfsigned(const std::string& crt, const std::string& key, std::string&
 // ---- server ----------------------------------------------------------------
 Web::~Web() { stop(); }
 
-// Drops every browser and the listener; logins stay valid (web.sessions).
+// Drops every browser and the listener; logins stay valid (web.sessions) while the password is the same.
 void Web::stop() {
     clients.clear();
     if (ctx) SSL_CTX_free(ctx), ctx = nullptr;

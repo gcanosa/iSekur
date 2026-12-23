@@ -4642,6 +4642,30 @@ int main() {
             w2.stop();
             core.cfg["general"].erase("lock"), core.cfg["general"].erase("lock_password_hash");
         }
+        {  // web.sessions is for the user and password it was made with: another one, and every browser logs in again
+            std::string file = "build/test-web.web.sessions", pw = core.cfg["web"]["password_hash"];
+            auto in = [&](Web& w) {  // how many logins are left once it has started: the file's lines, less the one that says whose they are
+                w.stop();
+                assert(w.start(werr));
+                w.stop();
+                std::ifstream f(file);
+                return std::count(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>(), '\n') - 1;
+            };
+            Web w3(core);
+            auto had = in(w3);
+            assert(had > 0 && in(w3) == had);                          // the same login: they stay
+            { std::ofstream(file) << std::string(64, 'a') << " " << time(nullptr) + 999 << "\n"; }
+            assert(in(w3) == 1);                                      // 0.6.2's file, with no login in it: taken, and marked
+            core.cfg["web"]["password_hash"] = hash_password("new");
+            assert(in(w3) == 0);
+            core.cfg["web"]["password_hash"] = pw;
+            { Web w4(core); assert(in(w4) == 0); }                     // the old password back doesn't bring them back
+            { std::ofstream(file, std::ios::app) << std::string(64, 'b') << " " << time(nullptr) + 999 << "\n"; }
+            assert(in(w3) == 1);
+            core.cfg["web"]["user"] = "u2";
+            { Web w4(core); assert(in(w4) == 0); }                     // changed while iSekur was off
+            core.cfg["web"]["user"] = "u";
+        }
         unlink("build/test-web.web.sessions");
         std::swap(core.cfg_path, path);
         core.max_lines = 150;  // /set scrollback: tabs keep that many

@@ -587,7 +587,8 @@ static const std::vector<CmdInfo> CMDS = {
       "/plugin", "/plugin reload seen"}, "plugins"},
     {"web", "Session", "[start|stop|restart|status]", "Control the built-in webchat",
      "The webchat mirrors this session in a browser. It needs [web] user and password_hash "
-     "(isekur --hash-password prints one). /web restart picks up changed [web] settings.",
+     "(isekur --hash-password prints one, and /set web.password_hash takes the password itself). /web restart picks up changed "
+     "[web] settings; after a new user or password, every browser has to log in again.",
      {"/web", "/web start", "/web stop", "/web restart"}},
     {"bnc", "Session", "[start|stop|restart|status|password]", "Control the built-in BNC (bouncer)",
      "The BNC lets your other IRC clients (irssi, weechat, hexchat, mIRC, a phone app) connect to this iSekur and "
