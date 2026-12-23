@@ -2589,7 +2589,8 @@ static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& ke
     out.push_back({"Typing", "", ""});
     for (auto& r : std::vector<KeyRow>{
              {"", "Enter", "send the line"}, {"", "Tab", "complete nick or command"}, {"", "Up Down", "earlier lines you typed"},
-             {"", "Home End", "start / end of the line"}, {"", "C-Left C-Right", "start / end of the word"}, {"", "C-u C-k", "delete to start / end"}, {"", "M-BS", "delete the previous word"},
+             {"", "Home End", "start / end of the line"}, {"", "C-u C-k", "delete to start / end"}, {"", "M-BS", "delete the previous word"},
+             {"", "C-Left C-Right", "start / end of the word"},
              {"", by["copy_input"], "copy the line (or drag over it)", "copy_input"},
              {"", by["color_palette"].empty() ? "C-c" : "C-c " + by["color_palette"], "colors, bold, underline (palette)", "color_palette"},
              {"", "C-b C-o", "bold, reset"}, {"", "C-v C-] C-_", "reverse, italic, underline"}})
