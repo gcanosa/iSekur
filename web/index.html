@@ -281,14 +281,17 @@ html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are 
 .l.chrow .md { font-size: .8125em; color: var(--t-dim); } .l.chrow .tp { min-width: 0; }
 @media (hover: hover) { .l.chrow:hover { background: var(--soft); cursor: pointer; } }
 .l.gbtns { position: sticky; bottom: 0; z-index: 1; background: var(--bg); }  /* *guide's Prev / Next */
-/* a mark is a row like the others: its words end in the nick column, its line is in the text's */
+/* a mark is a row like the others: "new" ends in the nick column, its line is in the text's. A day's words can be wider than the nick column,
+   so they come after the rail (::before, up to its right edge), then the line: the rail stays in its place whatever they say */
 .newmark, .daymark { display: grid; grid-template-columns: minmax(max-content, calc(var(--time) + var(--nick) - .75rem)) .75rem minmax(0, 1fr); justify-items: end; align-items: center; padding: 0 1rem; font-size: .8125rem; line-height: 2.25rem; white-space: nowrap; }
 .newmark { font-weight: 600; color: var(--t-marker); } .daymark { color: var(--day-fg, var(--t-dim)); }
 :is(.newmark, .daymark)::after { content: ""; grid-column: 3; justify-self: stretch; align-self: stretch; border-left: 1px solid var(--t-rail); background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
-.daymark::after { background-image: linear-gradient(color-mix(in srgb, currentColor 50%, transparent) 0 0); }  /* half its color, as in the inline layout */
+.daymark { --rail: calc(var(--time) + var(--nick) + 1px); grid-template-columns: var(--rail) max-content minmax(0, 1fr); column-gap: .75rem; } .tsright .daymark { --rail: calc(var(--nick) + 1px); }
+.daymark::before { content: ""; justify-self: stretch; align-self: stretch; border-right: 1px solid var(--t-rail); }
+.daymark::after { border: 0; background-image: linear-gradient(color-mix(in srgb, currentColor 50%, transparent) 0 0); }  /* half its color, as in the inline layout */
 /* timestamp_align = right: the time in its own column at the right edge */
 .tsright .l { grid-template: "nk tx ts" / var(--nick) minmax(0, 1fr) var(--time); } .tsright .l .ts { text-align: right; }
-.tsright :is(.newmark, .daymark) { grid-template-columns: minmax(max-content, calc(var(--nick) - .75rem)) .75rem minmax(0, 1fr); }
+.tsright .newmark { grid-template-columns: minmax(max-content, calc(var(--nick) - .75rem)) .75rem minmax(0, 1fr); }
 /* /set timestamp_hover on: the time hidden (its column kept), in quick under the mouse, out slowly */
 .tshover .l .ts { opacity: 0; transition: opacity 1.5s ease-out; }
 .tshover .l:is(:hover, :active) .ts { opacity: 1; transition: opacity .15s ease-in; }  /* :active: a finger held on the line */
