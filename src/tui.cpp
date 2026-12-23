@@ -300,6 +300,19 @@ static std::string to_utf8(const std::u32string& s) {
     return o;
 }
 
+// Ctrl+Left / Ctrl+Right in a text field, as in a shell: the start of the word at or before the cursor, or the end of the one at or
+// after it. Words are letters and digits (anything not ASCII counts as one)
+static size_t word_edge(const std::u32string& s, size_t at, bool right) {
+    auto in_word = [&](size_t i) { char32_t ch = s[i]; return ch >= 128 || (ch >= U'0' && ch <= U'9') || (ch >= U'A' && ch <= U'Z') || (ch >= U'a' && ch <= U'z'); };
+    if (right) {
+        while (at < s.size() && !in_word(at)) at++;
+        while (at < s.size() && in_word(at)) at++;
+    } else {
+        while (at > 0 && !in_word(at - 1)) at--;
+        while (at > 0 && in_word(at - 1)) at--;
+    }
+    return at;
+}
 static std::u32string from_utf8(const std::string& s) {
     std::u32string o;
     for (size_t i = 0; i < s.size();) o += (char32_t)utf8_next(s, i);
@@ -1904,7 +1917,8 @@ void Tui::choice_key(int mod, int k, uint32_t ch) {
     else if (k == TB_KEY_ENTER) c.choice_act(cu.sel, to_utf8(cu.text));
     else if (!field) {
         if (ch >= '1' && ch <= '9' && (int)(ch - '1') < n) c.choice_act((int)(ch - '0'));
-    } else if (k == TB_KEY_ARROW_LEFT) cu.cur -= cu.cur > 0;
+    } else if ((mod & TB_MOD_CTRL) && (k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT)) cu.cur = word_edge(cu.text, cu.cur, k == TB_KEY_ARROW_RIGHT);
+    else if (k == TB_KEY_ARROW_LEFT) cu.cur -= cu.cur > 0;
     else if (k == TB_KEY_ARROW_RIGHT) cu.cur += cu.cur < cu.text.size();
     else if (k == TB_KEY_HOME || k == TB_KEY_CTRL_A) cu.cur = 0;
     else if (k == TB_KEY_END || k == TB_KEY_CTRL_E) cu.cur = cu.text.size();
@@ -2265,6 +2279,8 @@ void Tui::settings_key(int mod, int k, uint32_t ch) {
         if (ch || k == TB_KEY_SPACE) sw.ed.insert(sw.ecur++, 1, ch ? (char32_t)ch : U' ');
         else if (bs && sw.ecur) sw.ed.erase(--sw.ecur, 1);
         else if (k == TB_KEY_DELETE && sw.ecur < sw.ed.size()) sw.ed.erase(sw.ecur, 1);
+        else if ((mod & TB_MOD_CTRL) && (k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT))  // a secret is one word: its own don't show
+            sw.ecur = word_edge(r && r->secret ? std::u32string(sw.ed.size(), U'x') : sw.ed, sw.ecur, k == TB_KEY_ARROW_RIGHT);
         else if (k == TB_KEY_ARROW_LEFT && sw.ecur) sw.ecur--;
         else if (k == TB_KEY_ARROW_RIGHT && sw.ecur < sw.ed.size()) sw.ecur++;
         else if (k == TB_KEY_HOME) sw.ecur = 0;
@@ -2573,7 +2589,7 @@ static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& ke
     out.push_back({"Typing", "", ""});
     for (auto& r : std::vector<KeyRow>{
              {"", "Enter", "send the line"}, {"", "Tab", "complete nick or command"}, {"", "Up Down", "earlier lines you typed"},
-             {"", "Home End", "start / end of the line"}, {"", "C-u C-k", "delete to start / end"}, {"", "M-BS", "delete the previous word"},
+             {"", "Home End", "start / end of the line"}, {"", "C-Left C-Right", "start / end of the word"}, {"", "C-u C-k", "delete to start / end"}, {"", "M-BS", "delete the previous word"},
              {"", by["copy_input"], "copy the line (or drag over it)", "copy_input"},
              {"", by["color_palette"].empty() ? "C-c" : "C-c " + by["color_palette"], "colors, bold, underline (palette)", "color_palette"},
              {"", "C-b C-o", "bold, reset"}, {"", "C-v C-] C-_", "reverse, italic, underline"}})
@@ -4359,6 +4375,10 @@ void Tui::key(int mod, int k, uint32_t ch) {
     if (input.empty() && guide_tab() && ((ch == 'q' || ch == 'Q') || (k == TB_KEY_ESC && !ch))) { c.guide(c.active, "close"); return; }  // q or Esc closes the guide
     if (input.empty() && k == TB_KEY_ESC && !ch && c.active->srv && c.active->name == "*channels") { c.list_filter(c.active, ""); return; }  // Esc clears the /list filter
     if (input.empty() && k == TB_KEY_ESC && !ch && zen) { c.view_end(); return; }  // Esc leaves the focus view (the zen plugin's)
+    if ((mod & TB_MOD_CTRL) && (k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT) && !input.empty()) {
+        if (!(c.asking(c.active) && c.pass_hidden)) cur = word_edge(shown_input(), cur, k == TB_KEY_ARROW_RIGHT);  // as drawn: a password's words don't show
+        return;
+    }
     if (ch) option_note(ch);
     if (ch || k == TB_KEY_SPACE) { input.insert(cur++, 1, ch ? (char32_t)ch : U' '); return; }
     switch (k) {
