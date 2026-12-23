@@ -2572,7 +2572,7 @@ static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& ke
     out.push_back({"", "Drag", "copy the text"});
     out.push_back({"Typing", "", ""});
     for (auto& r : std::vector<KeyRow>{
-             {"", "Enter", "send the line"}, {"", "Tab", "complete nick or command"}, {"", "Up Down", "earlier lines you typed"},
+             {"", "Enter", "send the line"}, {"", "Tab", "complete nick, channel or command"}, {"", "Up Down", "earlier lines you typed"},
              {"", "Home End", "start / end of the line"}, {"", "C-u C-k", "delete to start / end"}, {"", "M-BS", "delete the previous word"},
              {"", by["copy_input"], "copy the line (or drag over it)", "copy_input"},
              {"", by["color_palette"].empty() ? "C-c" : "C-c " + by["color_palette"], "colors, bold, underline (palette)", "color_palette"},
@@ -5209,6 +5209,12 @@ void Tui::complete() {
             auto key = [&](const std::string& n) { std::string l = b->srv ? b->srv->lower(n) : irc_lower(n); auto i = rk.find(l); return std::make_pair(i == rk.end() ? LLONG_MAX : i->second, l); };
             std::sort(comp.begin(), comp.end(), [&](auto& x, auto& y) { return key(x) < key(y); });
             for (auto& n : comp) n += st == 0 ? c.complete_suffix() + " " : " ";  // "bob: " at the line's start
+            if (Server* sv = b->srv; sv && sv->is_chan(pfx)) {  // "see #li": the network's channels, this tab's first; no suffix, it isn't someone you talk to
+                auto chan = [&](Buffer* x) { if (x->srv == sv && x->type == BT::CHANNEL && sv->lower(x->name).rfind(sv->lower(pfx), 0) == 0) comp.push_back(x->name + " "); };
+                chan(b);
+                for (auto& x : c.bufs)
+                    if (x.get() != b) chan(x.get());
+            }
         }
         if (comp.empty()) return;
         completing = true, comp_i = 0, comp_start = st;

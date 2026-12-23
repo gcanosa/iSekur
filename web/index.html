@@ -3446,7 +3446,7 @@ const KEY_GROUPS = [
   ["View", [["scroll_up", "scroll up half a page"], ["scroll_down", "scroll down half a page"], ["toggle_nicklist", "show or hide the nick list"],
             ["toggle_topic", "show or hide the topic bar"], ["toggle_tabs", "show or hide the tab list"], ["font_smaller", "smaller text"], ["font_bigger", "bigger text"], ["copy_input", "copy the line"], ["color_palette", "colors, bold, underline (also C-c)"], ["keys", "this list"]]],
   ["Session", [["lock", "lock the screen now (/lock)"], ["quit", "exit iSekur (asks first)"]]],
-  ["Typing", [["Enter", "send the line"], ["Tab", "complete nick or command"], ["Up Down", "earlier lines you typed"],
+  ["Typing", [["Enter", "send the line"], ["Tab", "complete nick, channel or command"], ["Up Down", "earlier lines you typed"],
               ["C-c", "colors, bold, underline (palette)"], ["C-b C-o", "bold, reset"], ["C-r C-i C-u", "reverse, italic, underline"], ["Esc", "cancel a password prompt"]], true]];
 const MAC = /Mac|iP(hone|ad)/.test(navigator.platform), escH = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 // [keys]: one key ("M-Right") or two in a row ("C-b>d"); a '>' that is the key itself comes after a '-', or ends it
@@ -5033,6 +5033,8 @@ line.addEventListener("keydown", e => {
         if (!pfx) return;
         list = b.nicks.map(n => n[1]).concat(b.type === "query" ? [b.name] : []).filter(n => ircLower(n).startsWith(pfx))
           .sort((x, y) => ((rankOf(rk, x) - rankOf(rk, y)) || 0) || ircLower(x).localeCompare(ircLower(y))).map(n => n + (start === 0 ? csuffix() + " " : " "));
+        if (/^[#&]/.test(pfx))  // "see #li": the network's channels, this tab's first (like the terminal)
+          list.push(...[b, ...order.map(id => bufs.get(id)).filter(x => x !== b)].filter(x => x && x.net === b.net && x.type === "channel" && ircLower(x.name).startsWith(pfx)).map(x => x.name + " "));
       }
       if (!list.length) return;
       comp = {list, i: -1, start, ends: list.map(w => takenTo(start, w)), v};

@@ -1077,7 +1077,7 @@ static const std::vector<GuidePage> GUIDE = {
         G_HEAD("Talking"),
         "  Type and press " G_KEY("Enter") ". " G_CMD("/me waves") " is an action.",
         "  " G_CMD("/msg ") G_VAL("nick text") " a private message, " G_CMD("/query ") G_VAL("nick") " a private tab.",
-        "  " G_KEY("Tab") " completes nicks, commands and settings; " G_VAL(":smi") " and Tab gives an emoji.",
+        "  " G_KEY("Tab") " completes nicks, channels, commands and settings; " G_VAL(":smi") " + Tab an emoji.",
         "",
         G_HEAD("Answering"),
         "  " G_CMD("/reply ") G_VAL("nick text") "    answers their last message",
