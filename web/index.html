@@ -1634,11 +1634,12 @@ function dragDrop(e) {
   order = rest;
   send({t: "input", buf: f.id, text: "/move " + at});
 }
-// the messages (and notices to you or in a private tab; not joins, parts or your own lines) below a tab's "new" marker: the badge's count
+// the messages (and notices to you or in a private tab, and any line of a * tab: *snotices, *raw; not joins, parts or your own lines) below a tab's "new" marker: the badge's count
+const isNews = (b, l) => !l.s && (l.k === "msg" || l.k === "action" || l.pm || (b.type === "query" && (l.k === "notice" || b.name[0] === "*")));
 function unreadMsgs(b) {
   if (!b.unread || !b.lines) return 0;
   let n = 0;
-  for (let i = Math.max(0, b.lines.length - b.unread); i < b.lines.length; i++) { const l = b.lines[i]; if (!l.s && (l.k === "msg" || l.k === "action" || l.pm || (l.k === "notice" && b.type === "query" && b.name[0] !== "*"))) n++; }
+  for (let i = Math.max(0, b.lines.length - b.unread); i < b.lines.length; i++) if (isNews(b, b.lines[i])) n++;
   return n;
 }
 let sideQueued = false;  // a busy channel's lines redraw the tab list once a frame, not once a line
@@ -2397,7 +2398,7 @@ function onMsg(ev) {
     b.lines.push(m.line); b.unread = m.u;
     while (b.lines.length > (theme.sb || 2000)) b.lines.shift(), b.first++;
     alertFor(b, m.buf, m.line);
-    if (m.buf !== active && m.buf !== split && !m.line.s && (m.line.k === "msg" || m.line.k === "action")) renderSideSoon();  // its badge
+    if (m.buf !== active && m.buf !== split && isNews(b, m.line)) renderSideSoon();  // its badge
     if (m.buf === active) {
       const box = $("#msgs"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
       const el = addLine(box, b, m.line);

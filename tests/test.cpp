@@ -1277,6 +1277,18 @@ int main() {
             assert(sn->lines.size() == 2 && ts->status->lines.size() == n + 2);
             feed(":bob!u@h NOTICE me :hi");  // an address: a user
             assert(sn->lines.size() == 2);
+            // unread there: counted, without a message's color; none while it is on screen
+            assert(sn != core.active && sn->unread == 2 && sn->activity == 1);
+            core.mark_all_read();
+            feed(":op!u@h WALLOPS :hello opers");
+            assert(sn->unread == 1);
+            Buffer* was = core.active;
+            core.select(sn), core.select(was);
+            assert(sn->unread == 0);
+            Buffer* ch = core.open(ts, BT::QUERY, "*channels");  // a table, not news
+            core.print(ch, LK::INFO, "1. #x");
+            assert(ch->unread == 0);
+            core.close(ch), core.select(was);
             core.close(sn), ts->umodes.clear();
         }
         core.exec(ts->status, "/nick");  // alone: says which
@@ -5077,6 +5089,25 @@ int main() {
         vf("@batch=lb :srv 352 me * u h srv x H :0 X");
         vf(":srv BATCH -lb");
         assert(vb->lines.back().text.find("u h srv x") != std::string::npos && v->batch_labels.empty());
+        {  // an oper's: a server's notice that answers a typed command isn't a server notice for *snotices
+            std::string um = v->umodes;
+            v->umodes = "o";
+            core.exec(vb, "/quote CLASS");
+            lab = label(vs()), v->typed_at = 0;
+            vf("@label=" + lab + " :irc.v NOTICE me :No classes");
+            assert(vb->lines.back().text == "No classes" && !core.find(v, "*snotices"));
+            core.exec(vb, "/quote CLASS ADD x 192.0.2.1");  // several lines: a batch. Our nick in it is no mention
+            lab = label(vs()), v->typed_at = 0;
+            vf("@label=" + lab + " :irc.v BATCH +lc labeled-response");
+            vf("@batch=lc :irc.v NOTICE me :Class x added");
+            vf("@batch=lc :irc.v NOTICE me :*** Notice -- me added class x");
+            vf(":irc.v BATCH -lc");
+            assert(vb->lines.back().text == "*** Notice -- me added class x" && !vb->lines.back().hilight && !core.find(v, "*snotices"));
+            vf(":irc.v NOTICE me :*** Notice -- Client connecting: y");  // not asked for: *snotices, as ever
+            Buffer* sn = core.find(v, "*snotices");
+            assert(sn && sn->lines.size() == 1 && sn->unread == 1);
+            core.close(sn), core.select(v->status), v->umodes = um;
+        }
         core.select(vb);
         // redaction: theirs shows as deleted, /redact deletes our newest
         vf(":carol!c@h REDACT #v3 m2 :oops");

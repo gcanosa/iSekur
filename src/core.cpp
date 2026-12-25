@@ -1549,13 +1549,15 @@ void Core::add(Buffer* b, Line l) {
     if (b->scroll) b->scroll_new++;  // keep the scrolled view still: the tui knows how many rows it wraps to
     const Line& ln = b->lines.back();
     // a notice in a private tab is someone answering you (ChanServ, MemoServ, any service): it counts like a message.
-    // Not iSekur's own * tabs (*snotices)
+    // Not iSekur's own * tabs (*snotices): their lines are counted below, without a message's color
     bool pm = b->srv && b->type == BT::QUERY && b->name[0] != '*';
     int lvl = ln.hilight ? 3 : (ln.kind == LK::MSG || ln.kind == LK::ACTION || (ln.kind == LK::NOTICE && pm) || ln.to_me) && !ln.self ? 2 : quieted(*b, ln) ? 0 : 1;
     if (quiet_add || (lvl == 1 && time(nullptr) < b->sync_until)) lvl = 0;  // server tab: a fixed 5s window (end it at 376/422 if a slow MOTD outlasts it); a channel: 30s past its MODE reply
     if (!b->srv && b->type == BT::QUERY) lvl = 0;  // iSekur's own pages (*guide, *about), redrawn by a theme change too: never news
     // the "new" marker goes above the first message you missed, then counts everything after it
-    if (b->unread || (b != active && b != split_buf && lvl >= 2)) b->unread++;
+    // *snotices, *raw: any line is news there. Not *channels, one table drawn at once
+    bool star = b->srv && b->type == BT::QUERY && b->name[0] == '*' && b->name != "*channels";
+    if (b->unread || (b != active && b != split_buf && lvl >= (star ? 1 : 2))) b->unread++;
     int act = lvl;  // /set activity: which lines mark a tab (the "new" marker counts as before); a kick of you always does
     if (act && act < 3 && !(ln.self && ln.kind == LK::PART))
         if (std::string a = opt(b->srv, "activity", "all"); a == "highlights" || (a == "messages" && act < 2 && ln.kind != LK::NOTICE)) act = 0;

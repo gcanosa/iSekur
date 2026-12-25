@@ -1878,8 +1878,9 @@ void Core::handle(Server* s, const Msg& m) {
         LK kind = notice ? LK::NOTICE : LK::MSG;
         // a NOTICE from a server while you are +o/+s: the *snotices tab, not your server tab. The source says it, not
         // the text ("*** Notice -- ..." is only some ircds' wording; Unreal's has none): like WeeChat, no address and
-        // a dot, which a nick can't have
-        bool snote = notice && server_msg && m.prefix.find('@') == std::string::npos &&
+        // a dot, which a nick can't have. Labeled, it answers a command you typed (/quote CLASS): that command's tab
+        bool answer = notice && server_msg && label_id;
+        bool snote = !answer && notice && server_msg && m.prefix.find('@') == std::string::npos &&
                      m.prefix.find('.') != std::string::npos && s->state == SS::CONNECTED &&
                      s->umodes.find_first_of("os") != std::string::npos;
         bool locked = false;  // /e2e: decrypted
@@ -1969,7 +1970,7 @@ void Core::handle(Server* s, const Msg& m) {
             b = find(s, tgt);
             if (!b) b = s->status;
         } else if (notice && (server_msg || s->state != SS::CONNECTED || m.nick.empty())) {
-            b = snote ? open(s, BT::QUERY, "*snotices") : s->status;
+            b = snote ? open(s, BT::QUERY, "*snotices") : answer ? reply_buf() : s->status;
         } else {
             std::string peer = self ? tgt : m.nick;
             if (self) text = mask_services(tgt, text);
@@ -1981,7 +1982,7 @@ void Core::handle(Server* s, const Msg& m) {
             if (!b && notice && !ident) b = typed_buf();
             if (!b) b = ident || notice ? s->status : (opened = true, open(s, BT::QUERY, peer));
         }
-        bool hl = !self && !snote && !muted(b) && ((b->type == BT::QUERY || ctx) && !notice ? true : hilights(text, s->nick, ini_get(cfg, "server." + s->cfg.name, "hilight_words")));
+        bool hl = !self && !snote && !answer && !muted(b) && ((b->type == BT::QUERY || ctx) && !notice ? true : hilights(text, s->nick, ini_get(cfg, "server." + s->cfg.name, "hilight_words")));
         std::string who = m.nick.empty() ? s->cfg.host : m.nick;
         if (replay) {
             // the AFTER timestamp has 1s precision: skip what the log already showed
