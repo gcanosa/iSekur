@@ -2,6 +2,8 @@
 // apart, so the screens can draw each as a kind (CONNECT, OPER, LINK...) in the theme's colors, its nick to right click, and
 // the ones to act on as highlights. Worked out when a line is drawn: the tab, the log and plugins keep the server's own text.
 // SekurIRCd's wording, and the lines UnrealIRCd and others word alike; anything else is shown whole, as NOTICE
+#include <algorithm>
+#include <cstring>
 #include "core.h"
 
 static bool starts(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
