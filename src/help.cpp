@@ -687,7 +687,8 @@ static const std::vector<CmdInfo> CMDS = {
      "Without the password you are asked for it, hidden and kept out of the input history. "
      "While you are +o or +s, notices from the server (whatever their wording) and WALLOPS go to a *snotices tab, the network's first, "
      "(but the answer to a command you typed shows where you typed it, if the server has labeled-response), "
-     "and the nick menu gets Kill and G-line.",
+     "each with its kind (CONNECT, EXIT, KILL, BAN, OPER, LINK, SPAM...) in front, the ones to act on highlighted. Right click a nick there for "
+     "Whois, Kill and G-line, or the tab to turn its colors, bold and italics off. The nick menu gets Kill and G-line everywhere.",
      {"/oper gera", "/oper gera s3cret"}},
     {"kill", "IRC operator", "nick reason", "Disconnect a user from the network",
      "The user sees \"Killed (yournick (reason))\" and may reconnect; /gline keeps them out.", {"/kill troll flooding #help"}},

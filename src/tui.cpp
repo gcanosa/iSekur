@@ -700,7 +700,8 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     bool table = b->name == "*channels" || (b->name == "*guide" && !b->srv);  // the /list table and the guide: no time, no "--" column, the whole width
     bool gutter = !table && T.el.count("hilight_bar");  // [colors] hilight_bar: a column at the left edge, a bar in it on every row of a highlighted line
     Cell bar{' ', T.get("default"), 1};
-    if (gutter && l.hilight) bar.cp = 0x258E, bar.st.fg = T.get("hilight_bar").fg;
+    bool sn_fmt = l.badge_kind == 's' && c.opt_on(nullptr, "snotice_format", true), sn_plain = l.badge_kind == 's' && !sn_fmt;  // *snotices: in colors, or all in the text's
+    if (gutter && l.hilight && !sn_plain) bar.cp = 0x258E, bar.st.fg = T.get("hilight_bar").fg;
     if (gutter) pre.push_back(bar);
     if (std::string t = table ? "" : fmt_time(l.ts, tsfmt); !t.empty())  // empty: timestamp = off
         cells(ts_right ? tsr : pre, t + (ts_right ? "" : " "), T.get("timestamp"), false);
@@ -737,9 +738,14 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     case LK::NICK: case LK::MODE: case LK::TOPIC: case LK::HOST: marker = "--", ms = body = sty(T, "event", "info"); break;  // mirc: green, like joins
     default: marker = "--", ms = body = T.get("info"); break;
     }
+    Snote sn;
+    if (l.badge_kind == 's') {  // its kind in the nick column
+        sn = snote_parse(l), marker = sn.label, body = T.get("default"), ms = sn_fmt ? snote_style(T, sn) : body;
+        if (sn_fmt) ms.attr |= A_BOLD;
+    }
     if (l.badge_kind == 'f') body = fold_style(T);  // eventshidemgr's row: the theme's accent, apart from the chat
     bool themed_marker = false;
-    if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION)  // mirc: "*"; /me keeps its *
+    if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION && l.badge_kind != 's')  // mirc: "*"; /me keeps its *
         marker = l.kind == LK::INFO && !b->srv ? "" : em, themed_marker = true;  // home tab's banner and welcome: bare
     if (strchr("nh", l.badge_kind) && l.badge_kind) marker.clear();  // /names' grid goes under its count
     auto own = T.formats.find("whois");
@@ -787,7 +793,15 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
         cells(body_cells, " " + l.badge + " ", l.badge_kind == 'i' ? note_style(T) : plugin_style(T), false), cells(body_cells, " ", body, false);
     if (lock_text) cells(body_cells, "\xf0\x9f\x94\x92 ", body, false);
     size_t fx0 = body_cells.size();
-    cells(body_cells, txt, body);
+    if (l.badge_kind == 's')
+        for (auto& [role, s] : sn.parts) {
+            Style st = body;
+            if (sn_fmt && role == 'n') st.fg = nick_style(T, s).fg, st.attr |= A_BOLD;
+            if (sn_fmt && role == 'd') st.fg = T.get("timestamp").fg, st.attr |= T.get("timestamp").attr & A_DIM;
+            if (sn_fmt && role == 'r') st.attr |= A_ITALIC;
+            cells(body_cells, s, st, false);
+        }
+    else cells(body_cells, txt, body);
     linkify(body_cells, T);
     if (l.badge_kind == 'n') {  // /names: dim brackets, the rank mark and the nick as the nick list colors them
         for (size_t k = fx0, at = 0; k < body_cells.size(); k++) {
@@ -4824,6 +4838,8 @@ void Tui::mouse(int mod, int k, int x, int y) {
             if (tb->type == BT::STATUS || tb->type == BT::CHANNEL || tb->type == BT::QUERY)  // its commands run there
                 menu = Menu{x, y, 0, tb->type == BT::STATUS && tb->srv ? tb->srv->cfg.name : tb->name, c.tab_menu(tb), tb->id}, c.dirty = true;  // you stay on your tab: its commands run on this one
         }
+        if (over_chat)  // a nick in *snotices: its menu, with Kill and G-line
+            if (std::string w = word_at(x, y); snote_nick(c.active, w)) open_menu(w, x, y);
         return;
     }
     if (over_topic && k >= TB_KEY_MOUSE_WHEEL_RIGHT && k <= TB_KEY_MOUSE_WHEEL_UP) {

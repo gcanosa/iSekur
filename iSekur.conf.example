@@ -53,6 +53,7 @@ web_nick_grouping = on     ; the webchat shows the nick once over someone's mess
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 248       ; the webchat's tab list width in px (120-600)
+snotice_format = on        ; the *snotices tab (server notices to IRC operators) in the theme's colors, with bold and italics; off: plain text. Its right click menu switches it
 web_unread_badge = on      ; off: no count of unread messages next to the webchat's tabs
 
 # The iSekur banner at startup: in the theme's colors, or white and gray.

@@ -385,6 +385,7 @@ std::vector<std::pair<std::string, std::string>> Core::nick_menu(Buffer* b, cons
         add("Kill...", "/kill " + nick + " :");
         auto them = b->nicks.find(s->lower(nick));
         std::string host = them == b->nicks.end() ? "" : them->second.host;
+        if (std::string h = b->name == "*snotices" ? snote_host(b, nick) : ""; !h.empty()) host = "@" + h;
         if (host.find('@') != std::string::npos)
             add("G-line 1 day...", "/gline *@" + host.substr(host.find('@') + 1) + " 1d :");
     }
@@ -418,6 +419,10 @@ std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const
             m.push_back({"Refresh list", "/list"});
             if (!s->list_filter.empty()) m.push_back({"Clear filter", "/list filter"});
         } else m.push_back({"Clear", "/clear"});
+        if (b->name == "*snotices") {
+            bool on = opt_on(nullptr, "snotice_format", true);
+            m.push_back({on ? "Turn off colors, bold and italics" : "Turn on colors, bold and italics", on ? "/set snotice_format off" : "/set snotice_format on"});
+        }
         m.push_back({"", ""});
         m.push_back({"Close", "/close"});
         return m;

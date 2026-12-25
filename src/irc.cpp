@@ -2010,6 +2010,8 @@ void Core::handle(Server* s, const Msg& m) {
         if (kind != LK::NOTICE && !self && !ctx) spoke_note(s, b, who, ts);
         Line l{ts, kind, who, only + text, self, hl};
         l.e2e = locked;
+        if (snote || (kind == LK::NOTICE && b->name == "*snotices" && who.find('.') != std::string::npos))  // or the server's answer to a command typed there
+            l.badge_kind = 's', l.hilight = !muted(b) && snote_parse(l).alert;  // colors the tab: no bell, no copy to window 1
         l.whisper = whisper;
         // a person's (or service's) notice to you is unread wherever it lands: the server tab, your last /command's.
         // Not what the connect, a join or our own IDENTIFY draw from services and bots
@@ -2030,7 +2032,9 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "464")  // then printed as usual
         print(s->status, LK::INFO, "Server password: password = ... in [server." + s->cfg.name + "] (ZNC: user/network:pass)");
     if (cmd == "WALLOPS") {  // with the server notices: oper chatter in one place
-        line(open(s, BT::QUERY, "*snotices"), LK::INFO, "", "\x02!" + (m.nick.empty() ? m.prefix : m.nick) + "!\x02 " + m.p(0));
+        Line wl{ts, LK::INFO, "", "\x02!" + (m.nick.empty() ? m.prefix : m.nick) + "!\x02 " + m.p(0)};
+        wl.badge_kind = 's';
+        add(open(s, BT::QUERY, "*snotices"), wl);
         return;
     }
 

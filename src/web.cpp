@@ -1075,12 +1075,19 @@ static const char* KIND[] = {"msg", "action", "notice", "join", "part", "quit",
 static std::string ts_fmt(const Core& c) { return ini_get(c.cfg, "general", "timestamp", c.theme.lay("timestamp", "%H:%M")); }
 
 static std::string line_json(const Line& l, const std::string& fmt) {
+    std::string sn;  // a server's notice to its opers: its kind and its parts
+    if (l.badge_kind == 's') {
+        Snote n = snote_parse(l);
+        sn = ",\"sn\":{\"l\":" + json_str(n.label) + ",\"c\":\"" + std::string(1, n.cls) + "\",\"p\":[";
+        for (auto& [role, s] : n.parts) sn += std::string(sn.back() == '[' ? "" : ",") + "[\"" + role + "\"," + json_str(s) + "]";
+        sn += "]}";
+    }
     Day d = day_of(l.ts);  // dy, de: the day separator's name and midnight, by iSekur's clock like tf
     return "{\"ts\":" + std::to_string((long long)l.ts) + ",\"tf\":" + json_str(fmt_time(l.ts, fmt)) + ",\"dy\":" + json_str(d.name) + ",\"de\":" + std::to_string((long long)d.end) + ",\"k\":\"" + KIND[(int)l.kind] +
            "\",\"n\":" + json_str(l.nick) + ",\"x\":" + json_str(l.text) +
            ",\"s\":" + (l.self ? "1" : "0") + ",\"h\":" + (l.hilight ? "1" : "0") + (l.typed_at ? ",\"ty\":1" : "") + (l.to_me ? ",\"pm\":1" : "") + (l.e2e ? ",\"e\":1" : "") + (l.fx_at ? ",\"fx\":1" : "") + (l.idle ? ",\"i\":1" : "") + (l.badge.empty() ? "" : ",\"bd\":" + json_str(l.badge)) + (l.badge_kind ? ",\"bk\":\"" + std::string(1, l.badge_kind) + "\"" : "") +
            (l.color >= 0 ? ",\"c\":\"" + rgb_hex(l.color) + "\"" : "") + (l.id ? ",\"id\":" + std::to_string(l.id) : "") +
-           (l.embeds.empty() ? "" : ",\"em\":[" + l.embeds + "]") + "}";
+           (l.embeds.empty() ? "" : ",\"em\":[" + l.embeds + "]") + sn + "}";
 }
 
 std::string Web::buf_json(Buffer* b, bool full) {
@@ -1155,7 +1162,7 @@ std::string Web::theme_json() {
     if (tw) snprintf(tj, sizeof tj, "[%.4f,%.4f,%.4f,%.4f,%d]", tn.now[0], tn.now[1], tn.now[2], tn.now[3], tn.media ? 1 : 0);
     std::string o = "{\"t\":\"theme\",\"name\":" + json_str(c.theme.name) + ",\"sb\":" + std::to_string(c.max_lines) +
                     ",\"font\":" + json_str(ini_get(c.cfg, "general", "web_font")) + ",\"fsize\":" + json_str(ini_get(c.cfg, "general", "web_font_size", T.lay("font_size", ""))) +
-                    ",\"tsa\":" + json_str(ini_get(c.cfg, "general", "timestamp_align")) + ",\"tsh\":" + json_str(ini_get(c.cfg, "general", "timestamp_hover")) + ",\"tree\":" + json_str(ini_get(c.cfg, "general", "web_tree_lines")) + ",\"treew\":" + json_str(ini_get(c.cfg, "general", "web_tree_width")) + ",\"ah\":" + json_str(ini_get(c.cfg, "general", "web_tree_autohide")) + ",\"ub\":" + json_str(ini_get(c.cfg, "general", "web_unread_badge")) + ",\"compact\":" + json_str(ini_get(c.cfg, "general", "web_compact")) + ",\"group\":" + json_str(ini_get(c.cfg, "general", "web_nick_grouping")) + ",\"ip\":" + (c.opt_on(nullptr, "input_prompt", true) ? "1" : "0") + ",\"logs\":" + (logs ? "1" : "0") +
+                    ",\"tsa\":" + json_str(ini_get(c.cfg, "general", "timestamp_align")) + ",\"tsh\":" + json_str(ini_get(c.cfg, "general", "timestamp_hover")) + ",\"tree\":" + json_str(ini_get(c.cfg, "general", "web_tree_lines")) + ",\"treew\":" + json_str(ini_get(c.cfg, "general", "web_tree_width")) + ",\"ah\":" + json_str(ini_get(c.cfg, "general", "web_tree_autohide")) + ",\"ub\":" + json_str(ini_get(c.cfg, "general", "web_unread_badge")) + ",\"compact\":" + json_str(ini_get(c.cfg, "general", "web_compact")) + ",\"group\":" + json_str(ini_get(c.cfg, "general", "web_nick_grouping")) + ",\"snf\":" + (c.opt_on(nullptr, "snotice_format", true) ? "1" : "0") + ",\"ip\":" + (c.opt_on(nullptr, "input_prompt", true) ? "1" : "0") + ",\"logs\":" + (logs ? "1" : "0") +
                     ",\"zen\":" + (c.view_on(true) ? "{\"w\":" + std::to_string(c.view.width) + ",\"n\":" + std::to_string(c.view.lines) + ",\"ev\":" + (c.view.events ? "1" : "0") + "}" : "null") + ",\"tint\":" + tj + ",\"el\":{";
     bool first = true;
     RGB tbg = T.get("tabbar").bg >= 0 ? T.get("tabbar").bg : dbg;

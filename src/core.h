@@ -114,6 +114,10 @@ struct ThemeCatalog {
 Style note_style(const Theme& t);  // the INFO badge on iSekur's own notices: [colors] note, else made from hilight
 Style plugin_style(const Theme& t);  // a plugin's badge: [colors] plugin, else made from tab_active
 Style link_style(const Theme& t);   // a link in the chat and topic at rest: [colors] link, else an accent apart from the text that reads on the background (underlined too when there is none: mono)
+struct Snote; struct Buffer;
+Style snote_style(const Theme& t, const Snote& n);  // the color of its label
+std::string snote_host(const Buffer* b, const std::string& nick);
+bool snote_nick(const Buffer* b, const std::string& w);  // w is a nick one of the tab's notices is about
 Style snotices_style(const Theme& t);  // the *snotices tab: one of the theme's own colors that no other tab has
 Style fold_style(const Theme& t);   // eventshidemgr's row: [colors] fold, else an accent apart from the chat and event lines that reads on the background
 std::vector<std::string> theme_names();  // installed themes, sorted
@@ -171,7 +175,7 @@ struct Line {
     // a badge before the text, in its own theme colors: "INFO" on iSekur's notices (kind 'i'), a plugin's name on what it
     // prints and "plugin" on /plugin's messages (kind 'p'); "" = none
     std::string badge = {};
-    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold, 'w' a whois (one line of several rows, see whois_text), 'h' /help (the same, see help.cpp), 't' 'l' the /list table's header and rows
+    char badge_kind = 0;        // without a badge: 'n' /names' grid, 'm' a server's MOTD or rules, 'f' a fold, 'w' a whois (one line of several rows, see whois_text), 'h' /help (the same, see help.cpp), 't' 'l' the /list table's header and rows, 's' a server's notice to its opers (snote_parse)
     unsigned long long id = 0;  // messages: what a plugin's isekur.embed points at (e.id of its message event); 0 = none
     std::string embeds = {};    // isekur.embed's JSON objects, comma separated: the webchat's previews under the line
     bool to_me = false;         // a nick's notice to you: counts as a message, in whatever tab it landed
@@ -181,6 +185,14 @@ struct Line {
     long long fx_at = 0;        // e2e_effect: when it started (de)crypting itself on screen (ms), 0 = shown at once
     bool idle = false;          // a join, part, quit or nick change of someone who hadn't spoken lately: /quiet smart hides it
 };
+// a line of *snotices (badge_kind 's') told apart, see snotice.cpp
+struct Snote {
+    std::string label, nick, host;  // CONNECT, OPER...; who it is about (none: ""), and where they are from
+    char cls = 0;                   // its color: c connect, q exit, k bans, kills and refusals, o opers, l links, s spam, v the rest
+    bool alert = false;             // to act on: a highlight
+    std::vector<std::pair<char, std::string>> parts;  // the text: 'n' the nick, 'd' dim (hosts, addresses), 'r' a reason, 't' plain
+};
+Snote snote_parse(const Line& l);
 constexpr size_t WHOIS_LABEL = 11;  // a whois row's label column (whois_text)
 std::string whois_text(const std::map<std::string, std::string>& w);
 // a theme's [formats] whois: that block in the theme's own rows, colored with mIRC codes. "\v" in one: where the rows it wraps onto start

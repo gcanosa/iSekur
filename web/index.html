@@ -237,6 +237,11 @@ a.chan, .who { cursor: context-menu; } .who:hover { text-decoration: underline; 
 :is(.k-join, .k-part, .k-quit, .k-info, .k-nick, .k-mode, .k-topic, .k-host) .tx a { color: inherit; }
 .k-error :is(.nk, .tx) { color: var(--error-fg, var(--err)); }
 .k-notice .nk { color: var(--notice-fg, var(--notice)); }
+/* *snotices: a notice's kind in the nick column, in the colors of snote_style (snotice.cpp); /set snotice_format off: .plain, all in the text's */
+.l.snl:not(.hl) .tx, .l.snl.plain .nk { color: var(--t-fg); } .l.snl:not(.plain) .nk { font-weight: 700; }
+.l.snl.sc-c .nk { color: var(--join-fg, var(--t-fg)); } .l.snl.sc-q .nk { color: var(--quit-fg, var(--part-fg, var(--t-fg))); } .l.snl.sc-k .nk { color: var(--error-fg, var(--err)); }
+.l.snl.sc-o .nk { color: var(--notice-fg, var(--notice)); } .l.snl.sc-l .nk { color: var(--info-fg, var(--info)); } .l.snl.sc-s .nk { color: var(--action-fg, var(--t-fg)); } .l.snl.sc-v .nk { color: var(--event-fg, var(--info-fg, var(--info))); }
+.snl:not(.plain) .sn-n { font-weight: 600; } .snl:not(.plain, .hl) .sn-d { color: var(--t-dim); } .snl:not(.plain) .sn-r { font-style: italic; }
 .k-action :is(.nk, .tx) { color: var(--action-fg, var(--action)); font-style: var(--action-it, italic); }  /* not for a theme that has it upright (bitchx, mirc) */
 /* /quiet: joins, parts, quits, nick and host changes and mode changes; smart: of people who haven't spoken lately */
 .quiet:not(.evq) .l.noise, .smart .l.noise.idle { display: none; }
@@ -1401,14 +1406,22 @@ function avLines() {  // the lines on screen follow a picture that came, changed
 function lineEl(b, l) {
   const d = document.createElement("div");
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
-  d.className = "l k-" + l.k + (isArt(l.x) ? " art" : "") + (isMotd(l) ? " motd" : "") + (l.h ? " hl" : "") + (foldKind(l) >= 0 && foldKind(l) <= 4 ? " noise" + (l.i ? " idle" : "") : "");
+  const plain = l.sn && !theme.snf;  // /set snotice_format off
+  d.className = "l k-" + l.k + (l.sn ? " snl" + (plain ? " plain" : l.h ? "" : " sc-" + l.sn.c) : "") + (isArt(l.x) ? " art" : "") + (isMotd(l) ? " motd" : "") + (l.h && !plain ? " hl" : "") + (foldKind(l) >= 0 && foldKind(l) <= 4 ? " noise" + (l.i ? " idle" : "") : "");
   const ts = document.createElement("span"); ts.className = "ts";
   ts.textContent = l.tf ?? new Date(l.ts * 1000).toTimeString().slice(0, 5);  // tf: the [general] timestamp format, done by iSekur
   d.de_ = l.de, d.dy_ = l.dy;
   const nk = document.createElement("span"); nk.className = "nk";
   const tx = document.createElement("span"); tx.className = "tx";
   const own = (theme.fm || {}).whois;  // a theme that words a whois as the client it copies
-  if (l.k === "msg") {
+  if (l.sn) {
+    nk.textContent = l.sn.l;
+    for (const [r, s] of l.sn.p) {
+      const p = el("span", "sn-" + r + (r === "n" ? " who" : ""), s);
+      if (r === "n" && (p.dataset.nick = s, !plain && !l.h)) p.style.color = nickColor(s);
+      tx.append(p);
+    }
+  } else if (l.k === "msg") {
     const e = b.nickmap && b.nickmap.get(ircLower(l.n));
     nk.textContent = (e && e[0] ? e[0][0] : "") + l.n;
     const br = [...((theme.lay || {}).nick_brackets || "")];
@@ -1423,7 +1436,7 @@ function lineEl(b, l) {
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
   else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "h" ? helpEl(tx, l.x) : l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : mirc(tx, l.x); }
-  if (l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
+  if (!l.sn && l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
     const m = [...(l.k === "info" && b.home ? "" : theme.lay.event_marker)];
     nk.textContent = "";
     if (m.length) nk.append(el("span", "mk", m[0]), el("span", "mkm", m.slice(1, -1).join("")), el("span", "mk", m.length > 1 ? m[m.length - 1] : ""));
@@ -1435,8 +1448,8 @@ function lineEl(b, l) {
   nk.title = l.n;
   if (l.bk === "t") d.classList.add("hdr");
   if (l.bk === "l") d.classList.add("chrow"), d.title = "Double click to join";
-  if (l.n && !l.s && b.type !== "status" && (l.k === "msg" || l.k === "notice")) nk.classList.add("who"), nk.dataset.nick = l.n;
-  (tx.mark_ = () => l.bk === "h" || l.bk === "w" && own === undefined || markNicks(tx, b, l))();  // a whois has its nick marked already
+  if (l.n && !l.s && !l.sn && b.type !== "status" && (l.k === "msg" || l.k === "notice")) nk.classList.add("who"), nk.dataset.nick = l.n;
+  (tx.mark_ = () => l.sn || l.bk === "h" || l.bk === "w" && own === undefined || markNicks(tx, b, l))();  // a whois has its nick marked already
   d.oncontextmenu = e => { const w = e.target.closest(".who"); if (w) askMenu(e, w.dataset.nick, b.id); };  // b.id: a /split pane's own tab
   if (l.bd) tx.prepend(el("span", "badge " + (l.bk || "p"), l.bd), " ");  // iSekur's notices (INFO), a plugin's lines (its name)
   if (topTab(b)) d.classList.add("table");  // the /list table and the guide: no time, no "--" column, the whole width
@@ -2295,7 +2308,7 @@ function tokens() {
   };
   on(panel, "tabbar", "tab_server", "tab_home", "tab_data", "tab_msg", "tab_hilight", "tab_quiet", "tab_snotices"), on(plate("tab_active") || up(panel, sideFg), "tab_active");
   on(up(nicks), "nicklist", "nicklist_op", "nicklist_voice", "nicklist_title"), on(up(bg), "timestamp", "input_prompt"), on(dlg, "set_key", "set_value", "sugg_usage", "sugg_desc");
-  on(bg, "msg_self", "notice", "action", "info", "event", "error", "marker", "day", "event_marker", "event_marker_mid", "join_text", "part_text", "self_text", "fold"), on(bgOf("status") || panel, "status", "status_hi", "status_info");
+  on(bg, "join", "part", "quit", "msg_self", "notice", "action", "info", "event", "error", "marker", "day", "event_marker", "event_marker_mid", "join_text", "part_text", "self_text", "fold"), on(bgOf("status") || panel, "status", "status_hi", "status_info");
   if (theme.nicks) theme.nicks = theme.nicks.map(c => rgb(c) ? hexc(readOn([rgb(c)], bg)) : c);
   if (rgb(theme.self)) theme.self = hexc(readOn([rgb(theme.self)], up(bg)));
   const accent = v("--accent"), line = fgOf("separator") || fgOf("timestamp") || mixc(fg, bg, .5), dim = readOn([fgOf("timestamp") || mixc(fg, bg, .4)], up(bg));
@@ -5398,7 +5411,7 @@ const PX_BELL = '<svg class="px" viewBox="0 0 16 16" width="16" height="16" aria
 function bell() { $("#bell").innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' + (canNotify() ? "" : "M2 2l20 20") + '"/></svg>' + (canNotify() ? PX_BELL : PX_BELLOFF); $("#bell").title = canNotify() ? "Notifications on" : "Notifications off"; }
 function alertFor(b, id, l) {
   // status windows only hold copies (window 1, a plugin's own tab) or server chatter: the original already alerted
-  const personal = b.type !== "status" && !b.home && (l.h || (b.type === "query" && !l.s && (l.k === "msg" || l.k === "action")));
+  const personal = b.type !== "status" && !b.home && !l.sn && (l.h || (b.type === "query" && !l.s && (l.k === "msg" || l.k === "action")));
   if (!personal || (!document.hidden && document.hasFocus() && id === active)) return;
   document.title = "(" + ++missed + ") iSekur Webchat";
   if (!canNotify()) return;

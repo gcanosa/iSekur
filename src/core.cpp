@@ -588,7 +588,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"avatars", "Look", 'b'}, {"avatar_url", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
     {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"input_prompt", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
     {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"web_compact", "Look", 'g'}, {"web_nick_grouping", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
-    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'},
+    {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'}, {"snotice_format", "Messages", 'g'},
     {"paste_confirm", "Messages", 'b'}, {"complete_suffix", "Messages", 'g'}, {"send_typing", "Messages", 'b'}, {"quit_message", "Messages", 'b'}, {"part_message", "Messages", 'b'}, {"ctcp_version", "Messages", 'b'},
     {"ctcp_time", "Messages", 'b'}, {"ctcp_ping", "Messages", 'b'},
     {"autojoin", "Channels", 'n'}, {"autojoin_sync", "Channels", 'b'}, {"rejoin_on_kick", "Channels", 'b'}, {"invite_join", "Channels", 'b'}, {"join_filter", "Channels", 'b'}, {"history_fetch", "Channels", 'b'}, {"no_implicit_names", "Channels", 'n'},
@@ -1869,6 +1869,7 @@ static void add_restored(Buffer* b, const std::vector<Line>& hist, size_t from =
             std::string other = l.text.substr(6, e - 6);
             l.whisper = other == "you" ? l.nick : other;
         }
+        if (b->name == "*snotices" && b->type == BT::QUERY && (l.kind == LK::NOTICE || (l.kind == LK::INFO && l.text.rfind("!", 0) == 0))) l.badge_kind = 's', l.hilight = snote_parse(l).alert;
         b->lines.push_back(l), b->added++;  // not add(): history must not be logged again
     }
 }
@@ -2689,7 +2690,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         std::string err;
         bool saved_now = false;
         // written now, like /autojoin auto: it must still be on after a restart. A server not saved yet keeps it unsaved
-        if (key == "autojoin_sync" && !cfg_path.empty() && !unsaved[sec].count("host")) {
+        if ((key == "autojoin_sync" || key == "snotice_format") && !cfg_path.empty() && !unsaved[sec].count("host")) {
             if (ini_save(cfg_path, Ini{{sec, {{key, val}}}}, err)) {
                 saved_now = true, unsaved[sec].erase(key), set_was[sec].erase(key);
                 if (unsaved[sec].empty()) unsaved.erase(sec);
@@ -2734,7 +2735,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         }
         if (sec == "keys" || (sec == "general" && (key == "timestamp_hover" || key == "mouse" || key == "cursor"))) cfg_changed = true;  // the terminal applies them (tui apply_cfg)
         if (sec == "general" && key == "scrollback") max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
-        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_", 0) == 0 || key == "input_prompt")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
+        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_", 0) == 0 || key == "input_prompt" || key == "snotice_format")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
         if (sec == "general" && (key == "own_nick_color" || key == "theme")) plugins_reshow();  // what nickcolors painted follows the new colors
         if (key == "log" || key == "log_dir")  // off, or another folder: the next line opens the one there
             for (auto& t : bufs)

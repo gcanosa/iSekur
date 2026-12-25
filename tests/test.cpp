@@ -1289,6 +1289,45 @@ int main() {
             core.print(ch, LK::INFO, "1. #x");
             assert(ch->unread == 0);
             core.close(ch), core.select(was);
+            {  // each told apart (snotice.cpp): its kind, its nick, what's to act on; anything else whole
+                auto pr = [](const char* s, LK k = LK::NOTICE) { return snote_parse(Line{0, k, "irc.t", s}); };
+                auto full = [](const Snote& n) { std::string o; for (auto& [r, s] : n.parts) o += s; return o; };
+                Snote n = pr("*** Notice -- Client connecting: bob (b@host.example) [192.0.2.7] {users}");
+                assert(n.label == "CONNECT" && n.nick == "bob" && n.host == "host.example" && !n.alert && full(n) == "bob  b@host.example  192.0.2.7");
+                n = pr("*** Notice -- Client exiting: eve (~e@192.0.2.9) [Quit: [a] b] [192.0.2.9] (+3 more notice(s) were suppressed)");
+                assert(n.label == "EXIT" && n.nick == "eve" && full(n) == "eve  Quit: [a] b  ~e@192.0.2.9 (+3 more notice(s) were suppressed)");
+                n = pr("*** Notice -- Client exiting at leaf.t: eve (e@h) [Excess Flood] [192.0.2.9]");
+                assert(n.label == "EXIT" && full(n) == "eve  Excess Flood  e@h  192.0.2.9  at leaf.t");
+                assert(pr("*** Notice -- Client detached (always-on): al (a@h) [Quit] [::1]").label == "DETACH");
+                n = pr("*** Notice -- Failed OPER attempt by eve (eve@bad.example)");
+                assert(n.label == "OPER" && n.alert && n.nick == "eve" && n.host == "bad.example");
+                n = pr("*** Notice -- Received KILL message for eve. From op: Netsplit: x");
+                assert(n.label == "KILL" && n.nick == "eve" && !n.alert);
+                assert(pr("*** Notice -- gera added G-Line '*@192.0.2.9' (Failed OPER)").label == "BAN");
+                assert(pr("*** Notice -- gera added global spam filter #1: a-Line").label == "SPAM");
+                assert(pr("*** Notice -- gera used SANICK on a -> b").label == "OPER");
+                assert(pr("*** Notice -- Link with leaf.t established").alert == false && pr("*** Notice -- Link with leaf.t lost").alert && pr("*** Notice -- Netsplit: a.t b.t").alert);
+                assert(pr("*** Notice -- Rehash failed: x").alert && !pr("*** Notice -- Rehash done: failed_logins changed").alert && !pr("*** Notice -- New-user limit: off").alert);
+                n = pr("*** Notice -- [leaf.t] Something new: here");
+                assert(n.label == "NOTICE" && full(n) == "[leaf.t] Something new: here");
+                for (const char* s : {"", "*** ", "Client connecting: ", "Client exiting: x", "Client exiting: x (y) [", "Received KILL message for ", "Failed OPER attempt by ", "Spam: ", "[", "x "}) pr(s);  // cut short: no crash
+                n = pr("\x02!op!\x02 hi all", LK::INFO);
+                assert(n.label == "WALLOPS" && n.nick == "op" && full(n) == "op  hi all");
+                // the menu bans where the notice says they are from; the switch stands in the tab's menu
+                feed(":irc.t NOTICE me :*** Notice -- Client connecting: zed (z@host.example) [192.0.2.7] {users}");
+                auto has = [](auto items, const std::string& cmd) { for (auto& i : items) if (i.second.rfind(cmd, 0) == 0) return true; return false; };
+                assert(sn->lines.back().badge_kind == 's' && has(core.nick_menu(sn, "zed"), "/kill zed ") && has(core.nick_menu(sn, "zed"), "/gline *@host.example 1d"));
+                assert(snote_nick(sn, "zed") && !snote_nick(sn, "host.example"));
+                assert(has(core.tab_menu(sn), "/set snotice_format off"));
+                core.cfg["general"]["snotice_format"] = "off";
+                assert(has(core.tab_menu(sn), "/set snotice_format on"));
+                core.cfg["general"].erase("snotice_format");
+                core.mark_all_read();
+                size_t w1 = core.bufs.front()->lines.size();
+                feed(":irc.t NOTICE me :*** Notice -- Failed OPER attempt by eve (eve@bad.example)");
+                assert(sn->activity == 3 && core.bufs.front()->lines.size() == w1);  // the tab in the highlight color, no copy in window 1
+                core.mark_all_read();
+            }
             // the network's first tab, whatever opens later or stands in tab_order; a place given by hand stays
             assert(core.index_of(sn) == core.index_of(ts->status) + 1);
             std::string ord = ini_get(core.cfg, "server." + ts->cfg.name, "tab_order");
