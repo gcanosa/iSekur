@@ -1289,6 +1289,19 @@ int main() {
             core.print(ch, LK::INFO, "1. #x");
             assert(ch->unread == 0);
             core.close(ch), core.select(was);
+            // the network's first tab, whatever opens later or stands in tab_order; a place given by hand stays
+            assert(core.index_of(sn) == core.index_of(ts->status) + 1);
+            std::string ord = ini_get(core.cfg, "server." + ts->cfg.name, "tab_order");
+            core.cfg["server." + ts->cfg.name]["tab_order"] = "#sn1 *snotices";
+            Buffer* s1 = core.open(ts, BT::CHANNEL, "#sn1");
+            assert(core.index_of(sn) == core.index_of(ts->status) + 1);
+            core.close(sn), sn = core.open(ts, BT::QUERY, "*snotices");
+            assert(core.index_of(sn) == core.index_of(ts->status) + 1);
+            core.cfg["server." + ts->cfg.name]["tab_order"] = "#sn1 !*snotices";
+            core.close(sn), sn = core.open(ts, BT::QUERY, "*snotices");
+            assert(core.index_of(sn) > core.index_of(s1));
+            core.close(s1), core.select(was);
+            core.cfg["server." + ts->cfg.name]["tab_order"] = ord;
             core.close(sn), ts->umodes.clear();
         }
         core.exec(ts->status, "/nick");  // alone: says which
@@ -3401,6 +3414,15 @@ int main() {
         th.el["link"] = Style{0x123456, -1, A_BOLD};
         assert(link_style(th).fg == 0x123456 && !(link_style(th).attr & A_UNDER));
     }
+    for (auto& n : theme_names()) {  // snotices_style: in every theme no other tab's color; a theme of grays: italic
+        Theme th;
+        std::string terr;
+        assert(load_theme(n, th, terr));
+        Style s = snotices_style(th);
+        if (s.attr & A_ITALIC) { fprintf(stderr, "snotices italic: %s\n", n.c_str()); continue; }
+        assert(s.fg >= 0);
+        for (const char* k : {"tabbar", "tab_server", "tab_data", "tab_msg", "tab_hilight"}) assert(th.get(k).fg < 0 || color_distance(s.fg, th.get(k).fg) >= 10);
+    }
     {  // mono: mIRC color codes in text keep the base colors, bold still works
         Theme th;
         std::string terr;
@@ -5323,6 +5345,11 @@ int main() {
         // tab_order: /move saved where the tabs were; a restart opens the queries first and a channel at its JOIN, each goes
         // back to its place (a tab it doesn't know at the end), and the one moved by hand is still marked so
         assert(ini_get(sc.cfg, "server.zn", "tab_order") == "!bob #zeta");
+        Buffer* zs = sc.open(zn, BT::QUERY, "*snotices");  // first, and the sort leaves it there
+        assert(names() == "console zn *snotices bob #aaa #zeta an #Alpha #beta");
+        bob->placed = false, sc.exec(ph, "/srt");
+        assert(names() == "console zn *snotices #aaa #zeta bob an #Alpha #beta");
+        sc.close(zs), bob->placed = true, sc.exec(bob, "/move 1");
         sc.cfg["server.zr"]["tab_order"] = "#zeta !bob";
         Server* zr = sc.add_server(sc.server_cfg("zr"));
         Buffer* qb = sc.open(zr, BT::QUERY, "Bob");

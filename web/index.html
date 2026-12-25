@@ -135,6 +135,7 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
 #side .tab .nm i { margin-right: .05em; color: var(--t-side-dim); }  /* the # */
 #side .tab:is(.child, .home) .nm { padding-left: 1rem; }  /* a network's row is its server tab: its channels and queries are indented under it */
 #side .tab.home { color: var(--tab_home-fg, var(--info)); } #side .tab.server { color: var(--tab_server-fg, inherit); }
+#side .tab.snotices { color: var(--tab_snotices-fg, inherit); } #side .tab.snotices.a1 { font-weight: 600; }
 #side .tab.srv { margin-top: 1.125rem; } #side .tab.srv .nm { font-weight: 600; }
 #side > .srv:not(.tab) { padding: 1.125rem .5rem .25rem 2.25rem; font-size: .9375rem; font-weight: 600; color: var(--t-side-dim); }  /* filtered out its server tab: just the network's name */
 #side .tab .dot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; font-size: 0; background: currentColor; }  /* connected; a ring when it isn't */
@@ -1686,7 +1687,7 @@ function renderSide() {
     const t = document.createElement("div");
     t.className = "tab" + (id === active ? " active" : id === split ? " split" : "") + (act ? " a" + act : "") +
       (b.home ? " home" : srvRow ? " server srv" : "") +
-      (b.type !== "status" ? " child" : "") +
+      (b.type !== "status" ? " child" : "") + (b.type === "query" && b.name === "*snotices" ? " snotices" : "") +
       ((b.type === "channel" && !b.joined) || b.state !== "connected" ? " off" : "");
     t.dataset.id = id, t.dataset.net = b.net;
     const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
@@ -2292,7 +2293,7 @@ function tokens() {
     if (c !== b) set("--" + k + "-bg", c);
     return c;
   };
-  on(panel, "tabbar", "tab_server", "tab_home", "tab_data", "tab_msg", "tab_hilight", "tab_quiet"), on(plate("tab_active") || up(panel, sideFg), "tab_active");
+  on(panel, "tabbar", "tab_server", "tab_home", "tab_data", "tab_msg", "tab_hilight", "tab_quiet", "tab_snotices"), on(plate("tab_active") || up(panel, sideFg), "tab_active");
   on(up(nicks), "nicklist", "nicklist_op", "nicklist_voice", "nicklist_title"), on(up(bg), "timestamp", "input_prompt"), on(dlg, "set_key", "set_value", "sugg_usage", "sugg_desc");
   on(bg, "msg_self", "notice", "action", "info", "event", "error", "marker", "day", "event_marker", "event_marker_mid", "join_text", "part_text", "self_text", "fold"), on(bgOf("status") || panel, "status", "status_hi", "status_info");
   if (theme.nicks) theme.nicks = theme.nicks.map(c => rgb(c) ? hexc(readOn([rgb(c)], bg)) : c);

@@ -560,6 +560,17 @@ static RGB from_lab(double L, double a, double b) {
 }
 static double delta_e(const Lab& x, const Lab& y) { return std::sqrt((x.L - y.L) * (x.L - y.L) + (x.a - y.a) * (x.a - y.a) + (x.b - y.b) * (x.b - y.b)); }
 
+// c, moved toward black or white until it reads on bg (4.5:1)
+static RGB reads_on(RGB c, RGB bg) {
+    if (c < 0 || bg < 0 || ratio(c, bg) >= 4.5) return c;
+    RGB to = ratio(0x000000, bg) > ratio(0xffffff, bg) ? 0x000000 : 0xffffff, out = c;
+    for (double k = 0.05; ratio(out, bg) < 4.5 && k <= 1.0; k += 0.05) {
+        auto mix = [&](int sh) { int p = c >> sh & 255, q = to >> sh & 255; return (int)std::lround(p + (q - p) * k) << sh; };
+        out = mix(16) | mix(8) | mix(0);
+    }
+    return out;
+}
+
 double color_distance(RGB a, RGB b) { return delta_e(to_lab(a), to_lab(b)); }
 
 // eventshidemgr's row: the theme's own `fold`, else the first accent (the tab_active color, the new-line marker's, the hilight's)
@@ -568,15 +579,7 @@ double color_distance(RGB a, RGB b) { return delta_e(to_lab(a), to_lab(b)); }
 // color: the first accent, in bold
 static RGB apart_accent(const Theme& t, std::initializer_list<RGB> cands) {
     Style d = t.get("default"), ev = t.get(t.el.count("event") ? "event" : "info");
-    auto reads = [&](RGB c) {
-        if (c < 0 || d.bg < 0 || ratio(c, d.bg) >= 4.5) return c;
-        RGB to = ratio(0x000000, d.bg) > ratio(0xffffff, d.bg) ? 0x000000 : 0xffffff, out = c;
-        for (double k = 0.05; ratio(out, d.bg) < 4.5 && k <= 1.0; k += 0.05) {
-            auto mix = [&](int sh) { int p = c >> sh & 255, q = to >> sh & 255; return (int)std::lround(p + (q - p) * k) << sh; };
-            out = mix(16) | mix(8) | mix(0);
-        }
-        return out;
-    };
+    auto reads = [&](RGB c) { return reads_on(c, d.bg); };
     RGB pick = -1;
     for (RGB c : cands) {
         if (c < 0) continue;
@@ -606,6 +609,28 @@ Style link_style(const Theme& t) {
     d.attr = c < 0 || (d.fg >= 0 && color_distance(c, d.fg) < 10) ? A_UNDER : 0;
     d.fg = c;
     return d;
+}
+
+// The *snotices tab at rest: the theme's notice color, else its info, action or a nick's, moved until it
+// reads on the tab bar, the first that no other tab has; none is that far apart: the farthest. A theme of grays has no color to give: italic
+Style snotices_style(const Theme& t) {
+    Style s = t.get("tabbar");
+    RGB bg = s.bg >= 0 ? s.bg : t.get("default").bg, pick = -1;
+    std::vector<RGB> cands{t.get("notice").fg, t.get("info").fg, t.get("action").fg};
+    cands.insert(cands.end(), t.nicks.begin(), t.nicks.end());
+    double far = 0;
+    for (RGB c : cands) {
+        if (c < 0) continue;
+        c = reads_on(c, bg);
+        double d = 1e9;
+        for (const char* k : {"tabbar", "tab_server", "tab_home", "tab_data", "tab_msg", "tab_hilight"})
+            if (RGB o = t.get(t.el.count(k) ? k : "tabbar").fg; o >= 0) d = std::min(d, color_distance(c, o));
+        if (d > far) far = d, pick = c;
+        if (d >= 25) break;
+    }
+    if (far >= 10) s.fg = pick;
+    else s.attr |= A_ITALIC;
+    return s;
 }
 
 // A tab with activity (data, messages, a mention) has to look different from a quiet one: a theme whose color for it is

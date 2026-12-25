@@ -4,7 +4,7 @@
 
 using namespace plug;
 
-static int l_sort_tabs(lua_State* L) {  // sort_tabs(): each network's tabs together, status first, the rest by name; true if the order changed
+static int l_sort_tabs(lua_State* L) {  // sort_tabs(): each network's tabs together, status first, then *snotices, the rest by name; true if the order changed
     auto& bs = self(L)->c->bufs;
     std::map<const Server*, size_t> first;  // a network's group sits where its first tab is, so networks keep their order
     for (size_t i = 0; i < bs.size(); i++)
@@ -18,7 +18,7 @@ static int l_sort_tabs(lua_State* L) {  // sort_tabs(): each network's tabs toge
         for (e = s; e < ord.size() && grp(ord[e]) == grp(ord[s]); e++) {}
         std::vector<size_t> free;
         for (size_t k = s; k < e; k++) if (!bs[ord[k]]->placed) free.push_back(ord[k]);
-        auto key = [&](size_t i) { std::string n = bs[i]->name; return std::make_tuple(bs[i]->type != BT::STATUS, to_lower(n)); };  // to_lower works in place
+        auto key = [&](size_t i) { std::string n = bs[i]->name; return std::make_tuple(bs[i]->type == BT::STATUS ? 0 : n == "*snotices" ? 1 : 2, to_lower(n)); };  // to_lower works in place
         std::stable_sort(free.begin(), free.end(), [&](size_t x, size_t y) { return key(x) < key(y); });
         for (size_t k = s, f = 0; k < e; k++) if (!bs[ord[k]]->placed) ord[k] = free[f++];
     }

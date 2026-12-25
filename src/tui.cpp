@@ -1313,10 +1313,12 @@ void Tui::draw() {
                 : t == b ? (t->quiet ? sty(T, "tab_quiet_act", "tab_active") : T.get("tab_active"))
                 : act == 3 ? T.get("tab_hilight")
                 : act == 2 ? T.get("tab_msg")
+                : t->srv && t->name == "*snotices" ? snotices_style(T)  // its own color, bold with something new
                 : act == 1 ? T.get("tab_data")
                 : t->quiet ? sty(T, "tab_quiet", "tabbar")
                 : !t->srv ? sty(T, "tab_home", "tab_server")
                 : t->type == BT::STATUS ? sty(T, "tab_server", "tabbar") : tbs;
+        if (t != b && act == 1 && t->srv && t->name == "*snotices") s.attr |= A_BOLD;
         if (t->id == tab_drop) s.attr ^= A_REV;
         Row r;
         cells(r, " " + std::to_string(i + 1) + ":" + buf_label(t) + (c.muted(t) ? " \xf0\x9f\x94\x87" : "") + (e2e_on(t) ? " \xf0\x9f\x94\x92" : "") + (hid ? " +" + std::to_string(hid) : "") + " ", s, false);

@@ -1413,9 +1413,11 @@ Buffer* Core::open(Server* s, BT t, const std::string& name) {
         if (size_t me = rank(name); me < ord.size()) {
             bp->placed = ord[me][0] == '!';
             for (size_t i = 0; i < pos; i++)
-                if (bufs[i]->srv == s && bufs[i]->type != BT::STATUS && rank(bufs[i]->name) > me) { pos = i; break; }
+                if (bufs[i]->srv == s && bufs[i]->type != BT::STATUS && rank(bufs[i]->name) > me && (bufs[i]->name != "*snotices" || bufs[i]->placed)) { pos = i; break; }
         }
     }
+    if (s && t == BT::QUERY && name == "*snotices" && !bp->placed)  // the first of its network, unless /move put it elsewhere
+        pos = (size_t)index_of(s->status) + 1;
     bufs.insert(bufs.begin() + (long)pos, std::move(b));
     if (s && t != BT::STATUS) load_history(bp);
     if (t == BT::QUERY) query_watch(s, name, true);
