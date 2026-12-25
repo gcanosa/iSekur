@@ -815,7 +815,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   #setlist { grid-template-columns: fit-content(50%) minmax(0, 1fr); } #setlist select { min-width: 0; max-width: 100%; } #setlist .sw { min-width: 0; overflow-wrap: anywhere; }
   #dset .btns::before { content: ""; order: 1; flex: 0 0 100%; margin-top: -.5rem; } #dset .btns .left ~ button { order: 2; }  /* five buttons: files on one line, the answer on the next */
 }
-@media (max-width: 760px) { #dlogs form { height: calc(var(--vvh, 100dvh) - 1rem); } #loghint:not(.err) { display: none; } #logcal { top: .25rem; right: .25rem; } }  /* a phone: room for the calendar; the hint is about a keyboard */
+@media (max-width: 760px) { #dlogs form { height: calc(var(--vvh, 100dvh) - 1rem); } #logtree .t .ic { padding: .5rem; margin: -.25rem 0; } #loghint:not(.err) { display: none; } #logcal { top: .25rem; right: .25rem; } }  /* a phone: room for the calendar; the hint is about a keyboard */
 @media (max-width: 440px) { #dpw-tabs button { padding: 0 .125rem; font-size: .8125rem; } #dpw .btns .lb { display: none; } #dpw .btns button { font-size: 1.125rem; } }  /* a phone: the icons alone */
 /* text size, for fingers (a keyboard has Ctrl +/-): under the other tools; per device, over the theme's and web_font_size */
 @media (pointer: coarse), (max-width: 760px) {
@@ -3590,13 +3590,14 @@ function logQuery(q) {
   }
   return r;
 }
-const logMatch = (l, Q, ev) => (ev || l.s || !/^(join|part|quit|nick)$/.test(l.k)) && (!Q.nick || ircLower(l.n || "") === Q.nick) &&
+const logMatch = (l, Q, ev) => (ev || foldKind(l) < 0 || foldKind(l) > 4) && (!Q.nick || ircLower(l.n || "") === Q.nick) &&
   Q.words.every(w => ircLower((l.n || "") + " " + noMirc(l.x)).includes(w));
 function logRead(f, at) { lgWant = at; send({t: "logread", buf: active, net: f.net, name: f.name, day: f.day, cur: f.cur ? "1" : "0"}); }
 function logFind() {
   const q = $("#logq").value.trim();
   if (!q) { lgHits = null; renderLogLines(); return; }
-  if (!lgSel || lgSel.lvl === 2) { renderLogLines(); return; }  // a day: the filter is the search
+  if (!lgSel) { renderLogLines(); return; }
+  if (lgSel.lvl === 2) lgSel = {lvl: 1, net: lgSel.net, name: lgSel.name}, renderLogs();  // a day is filtered as you type: Enter searches all of its channel's
   lgHits = {loading: true, q, scope: lgSel};
   send({t: "logfind", buf: active, net: lgSel.net, name: lgSel.lvl === 1 ? lgSel.name : "", q, ev: $("#logev").checked ? "1" : "0"});
   renderLogLines();
@@ -3656,7 +3657,7 @@ const lgIs = (r, s) => s && r.lvl === s.lvl && r.net === s.net && (r.lvl === 0 |
 function renderLogs() {
   const T = $("#logtree");
   T.textContent = "";
-  $("#loghint").textContent = lgNote ? lgNote.text : "A day opens it · type to filter it · Enter searches every day of the channel or network picked · a found line opens in its day · [ ] older, newer day · c calendar";
+  $("#loghint").textContent = lgNote ? lgNote.text : "A day opens it · type to filter it · Enter searches every day of its channel, or of the network picked · a found line opens in its day · [ ] older, newer day · c calendar";
   $("#loghint").classList.toggle("err", !!(lgNote && lgNote.err));
   $("#logrmall").disabled = !lgs || !lgs.files.length;
   $("#logtot").textContent = lgs && lgs.files.length ? lgSize(lgs.files.reduce((a, f) => a + f.size, 0)) + " on disk · " + lgs.files.length + (lgs.files.length === 1 ? " file" : " files") : "";
@@ -3730,6 +3731,7 @@ function renderLogLines() {
   H.textContent = ""; L.textContent = "";
   for (const k of ["inline", "tsright", "tshover"]) L.classList.toggle(k, $("#msgs").classList.contains(k));
   renderLogCal();
+  L.style.setProperty("--tsn", Math.max(8, ...(lgHits ? (lgHits.hits || []).map(h => h.l) : lgDay ? lgDay.lines.slice(0, 1) : []).map(l => (l.tf || "").length)));  // log_rotate = off: the date too
   const line = (name, l, i, day) => {
     const d = lineEl({type: "channel", name, nickmap: null}, l);
     markWords(d.querySelector(".tx"), Q.words);
@@ -3773,7 +3775,7 @@ function renderLogLines() {
     const fr = document.createDocumentFragment();
     lgDay.lines.forEach((l, k) => { if (logMatch(l, Q, ev)) fr.append(line(f.name, l, lgDay.base + k, filtered ? f : null)); });
     L.append(fr);
-    if (!shown) L.append(el("div", "info", "No line of this day matches. Enter searches every day of the channel or network picked in the tree."));
+    if (!shown) L.append(el("div", "info", "No line of this day matches. Enter in the find box searches every day of " + f.name + "; pick its network in the tree to search all its channels."));
     const w = lgWant; lgWant = null;
     if (w === "end") L.scrollTop = L.scrollHeight;
     else if (typeof w === "number") {
@@ -3803,7 +3805,7 @@ function logStep(d) {  // 1: the day before, -1: after
 function openLogCal() {
   if (lgCal) { lgCal = null; renderLogCal(); return; }
   const t = lgDay && !lgHits ? lgDay.f : lgSel && lgSel.lvl > 0 ? lgSel : null;
-  if (!t) { $("#loghint").textContent = "Pick a channel or query in the tree first: the calendar shows its days."; return; }
+  if (!t) { $("#loghint").textContent = "Pick a channel or query in the tree first: the calendar shows its days."; $("#loghint").classList.add("err"); return; }
   const days = lgDays(t.net, t.name), d = t.day || (days[0] || {}).day || new Date().toISOString().slice(0, 10);
   lgCal = {net: t.net, name: t.name, y: +d.slice(0, 4), m: +d.slice(5, 7), at: t.day || ""};
   renderLogCal();
@@ -3843,6 +3845,7 @@ function renderLogCal() {
   C.append(mh, g, ft);
 }
 $("#logcalb").onclick = openLogCal;
+dlogs.addEventListener("cancel", e => { if (e.target === dlogs && lgCal) e.preventDefault(), openLogCal(); });  // Esc: the calendar first, as in the terminal
 $("#logev").onchange = () => lgHits ? logFind() : renderLogLines();
 $("#logq").oninput = () => { if (lgHits && !lgHits.loading && !$("#logq").value.trim()) lgHits = null; clearTimeout(lgTimer); lgTimer = setTimeout(() => lgDay && !lgHits && renderLogLines(), 150); };
 document.addEventListener("keydown", e => {  // the document's: a clicked calendar day is gone, and the focus with it

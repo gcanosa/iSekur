@@ -1018,9 +1018,11 @@ void Web::ws_frames(Client& cl) {
         } else if (m["t"] == "logs" || m["t"] == "logread" || m["t"] == "logfind") {  // /logs: the log browser
             // only what log_files() lists is read: the browser names a file by network, name and day, never by a path
             auto files = c.log_files();
-            auto arr = [&](const std::vector<Line>& v, size_t from) {
+            bool rot = c.opt_on(nullptr, "log_rotate", true);  // off: one file for every day, so its lines say which, as in the terminal
+            auto tfmt = [&](const LogFile& f) { return f.current && !rot ? "%Y-%m-%d %H:%M:%S" : "%H:%M:%S"; };
+            auto arr = [&](const std::vector<Line>& v, size_t from, const char* fmt) {
                 std::string o = "[";
-                for (size_t i = from; i < v.size(); i++) o += (i > from ? "," : "") + line_json(v[i], "%H:%M:%S");
+                for (size_t i = from; i < v.size(); i++) o += (i > from ? "," : "") + line_json(v[i], fmt);
                 return o + "]";
             };
             if (m["t"] == "logs") {
@@ -1041,7 +1043,7 @@ void Web::ws_frames(Client& cl) {
                     const size_t MAX = 20000;  // ponytail: a year-long unrotated log in one message is too much; page it if wanted
                     size_t from = v.size() > MAX ? v.size() - MAX : 0;
                     cl.conn.out += ws_frame("{\"t\":\"logread\",\"net\":" + json_str(f.net) + ",\"name\":" + json_str(f.name) + ",\"day\":" + json_str(f.day) +
-                                            ",\"cur\":" + (f.current ? "1" : "0") + ",\"cut\":" + (cut || from ? "1" : "0") + ",\"base\":" + std::to_string(from) + ",\"lines\":" + arr(v, from) + "}");
+                                            ",\"cur\":" + (f.current ? "1" : "0") + ",\"cut\":" + (cut || from ? "1" : "0") + ",\"base\":" + std::to_string(from) + ",\"lines\":" + arr(v, from, tfmt(f)) + "}");
                     break;
                 }
             } else {  // a network's or a channel's every day
@@ -1053,7 +1055,7 @@ void Web::ws_frames(Client& cl) {
                 std::string o = "{\"t\":\"logfind\",\"q\":" + json_str(m["q"]) + ",\"more\":" + (more ? "1" : "0") + ",\"hits\":[";
                 for (size_t i = 0; i < hits.size(); i++) {
                     auto& f = files[hits[i].file];
-                    o += (i ? ",[" : "[") + json_str(f.name) + "," + json_str(f.day) + "," + (f.current ? "1" : "0") + "," + std::to_string(hits[i].line) + "," + line_json(hits[i].l, "%H:%M:%S") + "]";
+                    o += (i ? ",[" : "[") + json_str(f.name) + "," + json_str(f.day) + "," + (f.current ? "1" : "0") + "," + std::to_string(hits[i].line) + "," + line_json(hits[i].l, tfmt(f)) + "]";
                 }
                 cl.conn.out += ws_frame(o + "]}");
             }

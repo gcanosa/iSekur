@@ -5418,9 +5418,19 @@ void Tui::draw_logs(int W, int H) {
     hs.attr |= A_BOLD, keyst.attr |= A_BOLD;
     if (W < 50 || H < 14) { text(0, 0, W, "terminal too small for /logs", def, false); return; }
     lw.w = std::min(W - 2, 170), lw.x0 = (W - lw.w) / 2, lw.y0 = 0;
-    int h = H, x1 = lw.x0 + lw.w, y0 = lw.y0, tw = std::min(30, lw.w / 3);
-    lw.body_y = y0 + 3, lw.rows = h - 6, lw.xd = lw.x0 + 1 + tw;
-    int sep2 = y0 + h - 3, hint_y = y0 + h - 2;
+    int h = H, x1 = lw.x0 + lw.w, y0 = lw.y0, tw = std::max(18, std::min(30, lw.w / 3));  // 18: a whole date
+    // the keys, in the rows they take: none is cut off in a narrow terminal
+    std::vector<std::string> hints;
+    for (auto& k : split(lw.focus == 0 ? "↑↓ move|→ ← unfold, fold|Enter opens|/ find|c calendar|e events|x export|d delete, D all|Tab the log|Esc closes"
+                       : lw.focus == 1 ? "↑↓ PgUp PgDn Home End|[ ] older, newer day|Enter a found line's day|/ find|c calendar|e events|x export|d delete, D all|Tab the tree|Esc closes"
+                       : lw.focus == 2 ? "Enter searches the tree's network or channel (a day: filters it)|nick:alice|\"a phrase\"|Ctrl+U clears|Esc leaves"
+                                       : "←→↑↓ a day|PgUp PgDn a month|[ ] the last, next day with a log|Enter opens it|Esc back", '|')) {
+        if (hints.empty() || (int)from_utf8(hints.back() + " · " + k).size() > lw.w - 4) hints.push_back(k);
+        else hints.back() += " · " + k;
+    }
+    int hr = (int)hints.size();
+    lw.body_y = y0 + 3, lw.rows = h - 5 - hr, lw.xd = lw.x0 + 1 + tw;
+    int sep2 = y0 + h - 2 - hr, hint_y = sep2 + 1;
     gutters(W, lw.x0, x1, y0, y0 + h, T.get("default"));
     for (int yy = y0; yy < y0 + h; yy++) fill(yy, lw.x0, x1, bs);
     for (int xx = lw.x0; xx < x1; xx++) cell(xx, y0, U'─', ls), cell(xx, y0 + h - 1, U'─', ls), cell(xx, y0 + 2, U'─', ls), cell(xx, sep2, U'─', ls);
@@ -5432,11 +5442,11 @@ void Tui::draw_logs(int W, int H) {
     if (auto cb = box_title(T, lw.x0, x1 - 1, y0, "Logs", hs); cb.first >= 0) xbtn = {y0, cb.first, cb.second, 'l'};
 
     // the find line, and the switches
-    int fx = text(lw.x0 + 2, y0 + 1, x1 - 2, "Find ", hs, false), fw_ = std::min(44, lw.w - 50);
+    int fx = text(lw.x0 + 2, y0 + 1, x1 - 2, "Find ", hs, false), fw_ = std::min(44, lw.w - 38);  // 38: what's around it
     lw.find_x = fx;
     fill(y0 + 1, fx, fx + fw_, fs);
     std::string qs = to_utf8(lw.q);
-    if (qs.empty() && lw.focus != 2) text(fx + 1, y0 + 1, fx + fw_, "/ to type: words, \"a phrase\", nick:alice", sty(T, "timestamp", "input"), false);
+    if (qs.empty() && lw.focus != 2) text(fx + 1, y0 + 1, fx + fw_, "/ then words, \"a phrase\", nick:alice", sty(T, "timestamp", "input"), false);
     else text(fx + 1, y0 + 1, fx + fw_ - 1, qs, fs, false);
     if (lw.focus == 2) put_cursor(std::min(fx + 1 + (int)lw.q.size(), fx + fw_ - 1), y0 + 1);
     int sx = text(fx + fw_ + 2, y0 + 1, x1 - 2, "e", keyst, false);
@@ -5477,8 +5487,9 @@ void Tui::draw_logs(int W, int H) {
             auto& f = lw.files[(size_t)n.file];
             label = std::string(n.file == lw.file && !lw.searched ? "    ● " : "      ") + f.day, right = human_bytes((unsigned long long)f.size);
         }
+        if (n.lvl == 2 && (int)(from_utf8(label).size() + right.size()) + 4 > lw.xd - lw.x0) right.clear();  // a narrow tree: the date, not its size
         int rx = lw.xd - 1 - (int)right.size();
-        text(lw.x0 + 2, y, rx - 1, label, n.lvl == 1 && !focus ? (on ? st : hs) : st, false);
+        text(lw.x0 + 2, y, rx - !right.empty(), label, n.lvl == 1 && !focus ? (on ? st : hs) : st, false);
         text(rx, y, lw.xd - 1, right, d, false);
     }
 
@@ -5512,7 +5523,9 @@ void Tui::draw_logs(int W, int H) {
             info = {n.name + " · " + n.net + ": " + std::to_string(n.n) + (n.n == 1 ? " day" : " days") + " of logs, " + a + " to " + z, "",
                     "→ or Enter lists the days", "c picks one on a calendar", "/ then Enter searches all of them"};
         }
-        for (size_t i = 0; i < info.size(); i++) text(lx, lw.body_y + (int)i, lxe, info[i], i ? hd : head, false);
+        int iy = lw.body_y;
+        for (size_t i = 0; i < info.size(); i++)
+            for (auto& l : wrap_words(info[i], lwid)) if (iy < sep2) text(lx, iy++, lxe, l, i ? hd : head, false);
     }
     // keep the cursor's line on screen
     int lrows = lw.rows - 1, ly = lw.body_y + 1;
@@ -5543,9 +5556,14 @@ void Tui::draw_logs(int W, int H) {
         if (used <= lrows || lw.ltop >= lw.cur) break;
         lw.ltop++;
     }
+    int below = 0;  // the rows from the first line down: too few to fill the pane (a filter, End, PgDn), it starts higher
+    for (int i = lw.ltop; i < nv && below < lrows; i++) below += (int)rows_of(i).size();
+    while (lw.ltop > 0 && (below += (int)rows_of(lw.ltop - 1).size()) <= lrows) lw.ltop--;
     lw.row_item.assign((size_t)std::max(0, lrows), -1);
-    if (nv == 0 && (lw.searched || lw.file >= 0))
-        text(lx, ly + 1, lxe, lw.searched ? "Nothing found. Search a whole network: pick it in the tree" : "No line here matches the filter", hd, false);
+    if (nv == 0 && (lw.searched || lw.file >= 0)) {
+        auto none = wrap_words(lw.searched ? "Nothing found. Search a whole network: pick it in the tree" : "No line of this day matches. For every day, pick the channel in the tree, then / and Enter", lwid);
+        for (size_t i = 0; i < none.size() && (int)i + 1 < lrows; i++) text(lx, ly + 1 + (int)i, lxe, none[i], hd, false);
+    }
     int r = 0;
     for (int i = lw.ltop; i < nv && r < lrows; i++)
         for (auto& row : rows_of(i)) {
@@ -5561,12 +5579,8 @@ void Tui::draw_logs(int W, int H) {
     }
 
     // the hint, or what just went wrong
-    std::string hint = lw.focus == 0 ? "↑↓ move · → ← unfold, fold · Enter opens · / find · c calendar · e events · x export · d delete, D all · Tab the log · Esc closes"
-                     : lw.focus == 1 ? "↑↓ PgUp PgDn Home End · [ ] older, newer day · Enter: a found line in its day · / find · c calendar · x export · d delete · Tab the tree"
-                     : lw.focus == 2 ? "Enter searches the tree's network or channel (a day: filters it) · nick:alice · \"a phrase\" · Ctrl+U clears · Esc leaves"
-                                     : "←→↑↓ a day · PgUp PgDn a month · [ ] the last, next day with a log · Enter opens it · Esc back";
     if (!lw.msg.empty()) text(lw.x0 + 2, hint_y, x1 - 2, lw.msg, lw.ok ? ok : es, false);
-    else text(lw.x0 + 2, hint_y, x1 - 2, hint, dim, false);
+    else for (size_t i = 0; i < hints.size(); i++) text(lw.x0 + 2, hint_y + (int)i, x1 - 2, hints[i], dim, false);
 
     // the calendar, over the log
     if (lw.focus == 3) {
@@ -5787,7 +5801,7 @@ void Tui::logs_mouse(int k, int x, int y) {
         return;
     }
     if (y == lw.y0 + 1 && k == TB_KEY_MOUSE_LEFT) {  // the find line, e, c
-        int fe = lw.find_x + std::min(44, lw.w - 50);
+        int fe = lw.find_x + std::min(44, lw.w - 38);
         if (x >= lw.cal_x - 10 && x < lw.cal_x) logs_cal();
         else if (x >= lw.find_x && x < fe) lw.back = lw.focus == 2 ? lw.back : lw.focus, lw.focus = 2;
         else if (x > fe && x < lw.cal_x - 10) logs_key(0, 'e');
