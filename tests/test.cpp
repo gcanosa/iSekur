@@ -120,6 +120,16 @@ struct TuiTest {
             tui.key(0, TB_KEY_ARROW_DOWN, 0), tui.key(0, TB_KEY_ARROW_DOWN, 0), assert(tui.input == U"half typed");
             core.active->sent = was, tui.input.clear(), tui.cur = 0;
         }
+        {  // Ctrl+Left / Ctrl+Right: the start / end of a word, as in a shell
+            auto go = [&](int key) { tui.key(TB_MOD_CTRL, key, 0); return tui.cur; };
+            tui.input = U"hey, #caf\u00e9  now", tui.cur = tui.input.size();
+            assert(go(TB_KEY_ARROW_LEFT) == 12 && go(TB_KEY_ARROW_LEFT) == 6 && go(TB_KEY_ARROW_LEFT) == 0 && go(TB_KEY_ARROW_LEFT) == 0);
+            assert(go(TB_KEY_ARROW_RIGHT) == 3 && go(TB_KEY_ARROW_RIGHT) == 10 && go(TB_KEY_ARROW_RIGHT) == 15 && go(TB_KEY_ARROW_RIGHT) == 15);
+            tui.key(0, TB_KEY_ARROW_LEFT, 0), assert(tui.cur == 14);  // alone: one letter, as before
+            tui.input = U"/set server.x.sasl_pass two words", tui.cur = tui.input.size();  // a password: its words don't show
+            assert(go(TB_KEY_ARROW_LEFT) == 19 && go(TB_KEY_ARROW_RIGHT) == 23 && go(TB_KEY_ARROW_RIGHT) == tui.input.size());
+            tui.input.clear(), tui.cur = 0;
+        }
         core.locked = true;  // detaching works on the lock screen too, and the second key isn't typed
         ctrl_b(), tui.key(0, 0, 'd');
         assert(core.detach_req);
