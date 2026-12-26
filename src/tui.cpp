@@ -5227,7 +5227,11 @@ void Tui::complete() {
             auto key = [&](const std::string& n) { std::string l = b->srv ? b->srv->lower(n) : irc_lower(n); auto i = rk.find(l); return std::make_pair(i == rk.end() ? LLONG_MAX : i->second, l); };
             std::sort(comp.begin(), comp.end(), [&](auto& x, auto& y) { return key(x) < key(y); });
             for (auto& n : comp) n += st == 0 ? c.complete_suffix() + " " : " ";  // "bob: " at the line's start
-            if (Server* sv = b->srv; sv && sv->is_chan(pfx)) {  // "see #li": the network's channels, this tab's first; no suffix, it isn't someone you talk to
+            // "see #li", in a message or in /me's text: the network's channels, this tab's first; no suffix, it isn't someone you talk to.
+            // Not in the other commands: suggest() offers those that fit there (/join: the ones you're not in), and it had none
+            std::string s = irc_lower(to_utf8(input.substr(0, cur)));
+            bool text = s[0] != '/' || s.rfind("//", 0) == 0 || s.rfind("/me ", 0) == 0;
+            if (Server* sv = b->srv; text && sv && sv->is_chan(pfx)) {
                 auto chan = [&](Buffer* x) { if (x->srv == sv && x->type == BT::CHANNEL && sv->lower(x->name).rfind(sv->lower(pfx), 0) == 0) comp.push_back(x->name + " "); };
                 chan(b);
                 for (auto& x : c.bufs)

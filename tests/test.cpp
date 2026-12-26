@@ -212,6 +212,9 @@ struct TuiTest {
             auto tab = [&](const char32_t* in, int times) { tt.input = in, tt.cur = tt.input.size(), tt.completing = false; while (times--) tt.key(0, TB_KEY_TAB, 0); return tt.input; };
             assert(tab(U"see #li", 1) == U"see #LibreOffice " && tab(U"see #li", 2) == U"see #linux " && tab(U"see #li", 3) == U"see #LibreOffice ");
             assert(tab(U"#lin", 1) == U"#linux " && tab(U"/me likes #lin", 1) == U"/me likes #linux " && tab(U"see #lis", 1) == U"see #lis");
+            // a command that takes only some channels: none of the others when none fits (/join: those you're not in)
+            tc.find(s1, "#linux")->joined = true;
+            assert(tab(U"/join #lin", 1) == U"/join #lin" && tab(U"/mode #lin", 1) == U"/mode #lin" && tab(U"/kick #lib", 1) == U"/kick #lib" && tab(U"/part #lin", 1) == U"/part #linux ");
         }
         {  // ":smi": emoji shortcodes, in a message and in /me's text
             sg.clear(), tui.input = U"hi :thumbsu", tui.cur = tui.input.size();

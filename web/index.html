@@ -5054,7 +5054,7 @@ line.addEventListener("keydown", e => {
         if (!pfx) return;
         list = b.nicks.map(n => n[1]).concat(b.type === "query" ? [b.name] : []).filter(n => ircLower(n).startsWith(pfx))
           .sort((x, y) => ((rankOf(rk, x) - rankOf(rk, y)) || 0) || ircLower(x).localeCompare(ircLower(y))).map(n => n + (start === 0 ? csuffix() + " " : " "));
-        if (/^[#&]/.test(pfx))  // "see #li": the network's channels, this tab's first (like the terminal)
+        if (/^[#&]/.test(pfx) && /^([^\/]|\/\/|\/me )/i.test(v))  // "see #li", in a message or in /me's text: the network's channels, this tab's first (like the terminal)
           list.push(...[b, ...order.map(id => bufs.get(id)).filter(x => x !== b)].filter(x => x && x.net === b.net && x.type === "channel" && ircLower(x.name).startsWith(pfx)).map(x => x.name + " "));
       }
       if (!list.length) return;
