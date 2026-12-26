@@ -2132,17 +2132,31 @@ function probe(wait = 10000) {
   if (live()) ws.send('{"t":"ping"}');  // still connecting: only the wait
   waiting = true;
   const t0 = Date.now();
-  beatT = setTimeout(() => Date.now() - t0 > wait + 2000 ? probe(wait) : drop(), wait);  // the page itself slept: ask again
+  beatT = setTimeout(() => Date.now() - t0 > wait + 2000 ? probe(wait) : drop(`no answer for ${wait / 1000} s`), wait);  // the page itself slept: ask again
 }
 function heard() { waiting = false; clearTimeout(beatT); beatT = setTimeout(probe, 15000); }
-function drop() {  // its close may never be told, so it isn't waited for
+// Why the page connects, told to iSekur's run log once it does (isekur.log): the first loss of a row of tries. A theme or a
+// tint redraws the chat too, with no line there
+let shownAt = 0, lost = {why: "", at: Date.now()};  // no why: the page was loaded
+function lose(why) {
+  lost = lost || {why: why + (!navigator.onLine ? ", device offline" : "") +
+    (document.hidden ? ", page hidden" : Date.now() - shownAt < 15000 ? ", page just back in view" : ""), at: Date.now()};
+}
+function tellBack() {
+  let how = performance.getEntriesByType("navigation")[0]?.type || "";
+  try { how = sessionStorage.getItem("loadwhy") || how; sessionStorage.removeItem("loadwhy"); } catch (e) {}
+  if (lost) send({t: "back", x: lost.why ? `reconnected: ${lost.why}, away ${((Date.now() - lost.at) / 1000).toFixed(1)} s` : `page loaded (${how})`});
+  lost = null;
+}
+function drop(why) {  // its close may never be told, so it isn't waited for
+  lose(why);
   clearTimeout(beatT); waiting = syncing = false;
   if (ws) ws.onopen = ws.onmessage = ws.onclose = null, ws.close(), ws = null;
   ssOn(false);
   if (locked) $("#lockerr").textContent = "No answer from iSekur: reconnecting…";
   boot();
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) probe(4000); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) shownAt = Date.now(), probe(4000); });
 addEventListener("online", () => probe(4000));
 
 let propFam = "";  // the font "propfont" was measured for
@@ -2775,8 +2789,8 @@ function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" +
     (matchMedia("(hover: none) and (pointer: coarse)").matches ? "?touch=1" : ""));  // a phone or tablet: lock_web_grace
   ws.onmessage = e => { heard(); onMsg(e); };
-  ws.onopen = () => { bufs.clear(); bioArm = syncing = true; probe(); };  // the snapshot brings them all again: tabs closed while away must not linger
-  ws.onclose = () => { ws = null; clearTimeout(beatT); waiting = syncing = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
+  ws.onopen = () => { bufs.clear(); bioArm = syncing = true; probe(); tellBack(); };  // the snapshot brings them all again: tabs closed while away must not linger
+  ws.onclose = e => { lose(`connection closed (${e.code}${e.reason ? " " + e.reason : ""})`); ws = null; clearTimeout(beatT); waiting = syncing = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
   probe();
 }
 
@@ -2786,7 +2800,7 @@ async function boot() {
   if (!r || r.status >= 500) {  // 502: a proxy in front, iSekur restarting: not logged out
     setTimeout(boot, 3000); return; }
   const bld = r.headers.get("X-Build") || "";
-  if (srvBuild && bld && bld !== srvBuild) { location.reload(); return; }
+  if (srvBuild && bld && bld !== srvBuild) { try { sessionStorage.setItem("loadwhy", `new build ${bld}`); } catch (e) {} location.reload(); return; }
   srvBuild = srvBuild || bld;
   if (r.ok) { $("#login").style.display = "none"; $("#app").style.display = "grid"; connect(); }
   else { $("#app").style.display = "none"; $("#login").style.display = "flex"; $("#lu").focus(); }
@@ -2806,7 +2820,7 @@ $("#lf").onsubmit = async e => {
 function zoomSet(z) { z = Math.round(z * 10) / 10; document.documentElement.style.setProperty("--z", z); if (typeof pwFit === "function") pwFit(); try { z !== 1 ? localStorage.setItem("fz", z) : localStorage.removeItem("fz"); } catch (e) {} }
 for (const b of document.querySelectorAll("#zoom .zm")) b.onclick = () => zoomSet(Math.min(2, Math.max(.7, (+document.documentElement.style.getPropertyValue("--z") || 1) + b.dataset.z / 10)));
 try { const z = +localStorage.getItem("fz"); if (z >= .7 && z <= 2) zoomSet(z); } catch (e) {}
-$("#logout").onclick = async () => { await fetch("/logout", {method: "POST", credentials: "same-origin"}); drop(); };
+$("#logout").onclick = async () => { await fetch("/logout", {method: "POST", credentials: "same-origin"}); drop("logged out"); };
 // a phone: logout is with the other tools under the tab list, not next to the bell
 const placeLogout = () => narrow.matches ? $("#zoom").before($("#logout")) : $("#topic").append($("#logout"));
 narrow.addEventListener("change", placeLogout); placeLogout();

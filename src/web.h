@@ -43,6 +43,7 @@ private:
         time_t since = 0;    // accepted; a WebSocket: last heard from
         time_t pinged = 0;   // a WebSocket: our last ping
         std::string ip;      // a WebSocket: the browser's address (client_ip)
+        std::string who;     // a WebSocket: address, proxy and browser, for the run log
         std::string origin, ua;  // a WebSocket: its page's origin (https://host[:port]) and browser, for Face ID
         std::string phone;       // a WebSocket from a phone or tablet: its login (a key of sessions), for lock_web_grace
         std::string bio_chal;    // the Face ID challenge it was given (raw), single use

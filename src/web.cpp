@@ -425,7 +425,7 @@ void Web::process(const std::vector<pollfd>& v) {
         }
         // a browser that went away without closing (a phone asleep, Wi-Fi gone) answers no pings: drop it,
         // or it holds up to MAX_OUT of queued events and keeps auto-away from ever starting
-        if (now - cl->since > 75) dead.push_back(cl.get());
+        if (now - cl->since > 75) dead.push_back(cl.get()), c.run_log("Webchat: " + cl->who + " dropped: silent for 75 s");
         else if (now - cl->since >= 30 && now - cl->pinged >= 30) cl->conn.out += ws_frame("", 9), cl->pinged = now;
     }
     clients.erase(std::remove_if(clients.begin(), clients.end(),
@@ -607,7 +607,7 @@ void Web::http(Client& cl) {
         bool grace = seen != phone_seen.end() && now - seen->second < atoi(c.opt(nullptr, "lock_web_grace", "180").c_str()) * 60L;
         if (!attached() && now - ws_seen > 30 && !grace && c.lock_on() && !c.locked) c.set_lock(true, false);
         cl.phone = phone;
-        cl.ws = true, cl.ip = ip, cl.origin = origin, cl.ua = ua;
+        cl.ws = true, cl.ip = ip, cl.who = from, cl.origin = origin, cl.ua = ua;
         if (!origin.empty()) c.web_origin = origin;  // where the link to a shared file points, unless the plugin is told
         if (!ws_ips.count(ip)) c.print(c.bufs.front().get(), LK::INFO, "\u25b6 Webchat attached: " + from);
         ws_ips[ip] = {ws_ips.count(ip) ? ws_ips[ip].first : now, now};
@@ -867,11 +867,12 @@ void Web::ws_frames(Client& cl) {
         bool fin;
         std::string p;
         long n = ws_parse(cl.in, op, p, &fin);
-        auto bad = [&] { cl.conn.out += ws_frame("", 8); cl.conn.closing = true; };
+        auto bye = [&] { cl.conn.out += ws_frame("", 8); cl.conn.closing = true; };
+        auto bad = [&] { c.run_log("Webchat: " + cl.who + " dropped: a broken message"); bye(); };
         if (n == 0) return;
         if (n < 0) return bad();
         cl.in.erase(0, (size_t)n);
-        if (op == 8) return bad();
+        if (op == 8) return bye();
         if (op == 9) { cl.conn.out += ws_frame(p, 10); continue; }
         if (op < 8) {  // data: a message may arrive as a frame plus continuations (op 0)
             if ((op == 0) != (cl.frag_op != 0)) return bad();
@@ -883,6 +884,7 @@ void Web::ws_frames(Client& cl) {
         if (op != 1) continue;
         auto m = json_flat(p);
         if (m["t"] == "ping") { cl.conn.out += ws_frame("{\"t\":\"pong\"}"); continue; }  // locked too: the page can't see the protocol's own pings
+        if (m["t"] == "back") { c.run_log("Webchat: " + cl.who + " " + m["x"].substr(0, 200)); continue; }  // why the page (re)connected: a "refresh" someone saw is looked up here
         if (m["t"] != "wake" && m["t"] != "ssize" && m["t"] != "typing" && m["t"] != "read" && m["t"] != "seen") crumb("web", m["t"].c_str());
         if (m["t"] == "wake") { c.wake(!m["move"].empty()); continue; }  // a key, click or mouse move: someone's here (nothing of the session)
         if (m["t"] == "ssize") {
@@ -1442,7 +1444,7 @@ void Web::broadcast(const std::string& json) {
     std::string f = ws_frame(json);
     for (auto& cl : clients) {
         if (!cl->ws || cl->conn.closing) continue;
-        if (cl->conn.out.size() > MAX_OUT) { cl->conn.closing = true; continue; }  // too slow
+        if (cl->conn.out.size() > MAX_OUT) { cl->conn.closing = true, c.run_log("Webchat: " + cl->who + " dropped: too slow, 8 MB waiting"); continue; }
         cl->conn.out += f;
     }
 }

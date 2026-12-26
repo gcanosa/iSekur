@@ -4651,6 +4651,20 @@ int main() {
             got = more(client_frame("{\"t\":\"choice\",\"buf\":" + std::to_string(chb->id) + ",\"i\":2,\"text\":\"hello\"}"));
             assert(core.choices.empty() && got.find("{\"t\":\"choice\",\"open\":false}") != std::string::npos);
         }
+        {  // why a page reconnected goes to the run log, locked or not: one plain line, whatever it holds
+            fflush(stderr);
+            int keep = dup(2), f = open("build/runlog.txt", O_RDWR | O_CREAT | O_TRUNC, 0600);
+            dup2(f, 2);
+            core.run_log_on = core.locked = true;
+            more(client_frame("{\"t\":\"back\",\"x\":\"reconnected: connection\\n\\u001b[2J closed (1006), away 3.1 s\"}"));
+            core.run_log_on = core.locked = false;
+            fflush(stderr), dup2(keep, 2), close(keep), close(f);
+            std::ifstream in("build/runlog.txt");
+            std::string got((std::istreambuf_iterator<char>(in)), {});
+            assert(got.find(" Webchat: 127.0.0.1 reconnected: connection") != std::string::npos && got.find("closed (1006), away 3.1 s\n") != std::string::npos);
+            assert(std::count(got.begin(), got.end(), '\n') == 1 && got.find('\x1b') == std::string::npos);
+            unlink("build/runlog.txt");
+        }
         {  // the typed lines, for Up: kept per tab for the terminal and every browser, none with a password
             auto typed = [&](const std::string& t) { return more(client_frame("{\"t\":\"sent\",\"buf\":" + std::to_string(chb->id) + ",\"text\":\"" + t + "\"}")); };
             chb->sent.clear();
