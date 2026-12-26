@@ -1098,7 +1098,7 @@ std::string Web::buf_json(Buffer* b, bool full) {
     static const char* TYPE[] = {"status", "channel", "query"};
     static const char* STATE[] = {"disconnected", "connecting", "registering", "connected"};
     Server* s = b->srv;
-    std::string srv = !s ? "cmd" : s->network.empty() ? s->cfg.name : s->network;  // same label as the console tabs
+    std::string srv = !s ? "cmd" : s->label();  // same label as the console tabs
     // ponytail: whole nicklist per update (coalesced in flush()); diff it if huge channels lag
     auto avatar = [&](const std::string& key, const std::string& host) {  // key: lower(nick). Nobody ignored has one
         auto a = s ? s->avatars.find(key) : std::map<std::string, std::string>::iterator();
@@ -1477,7 +1477,7 @@ std::string Web::stat_json() {
     for (auto& s : c.servers) {
         char lag[16];
         snprintf(lag, sizeof lag, "%.1f", s->state == SS::CONNECTED ? s->lag : 0.0);
-        o += std::string(o.back() == '{' ? "" : ",") + json_str(s->network.empty() ? s->cfg.name : s->network) + ":[" + json_str(s->umodes) + "," + lag + "," +
+        o += std::string(o.back() == '{' ? "" : ",") + json_str(s->label()) + ":[" + json_str(s->umodes) + "," + lag + "," +
              (s->away && s->state == SS::CONNECTED ? "1" : "0") + "]";  // away: the status bar's [away: ...]
     }
     bool lag = (" " + c.opt(nullptr, "status_info", "up") + " ").find(" lag ") != std::string::npos;  // show it under 1s too

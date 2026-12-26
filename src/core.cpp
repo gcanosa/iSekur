@@ -1157,6 +1157,8 @@ std::string new_server_name(const std::string& line) {
     return addr;
 }
 
+std::string Server::label() const { return network.empty() || cfg.name != new_server_name(cfg.host) ? cfg.name : network; }
+
 // a network's new name: its [server.x] (in the file at once, comments kept), unsaved changes, place in server_order,
 // tab, logs folder (when the new one isn't there yet: logs are never merged) and its tabs' kept history.
 // Only a local label: no reconnect
@@ -2124,7 +2126,7 @@ bool has_spoiler(const std::string& t) {
 
 void Core::say(Buffer* b, const std::string& text, bool action) {
     Server* s = b->srv;
-    if (!s || b->type == BT::STATUS || b->name == "*channels" || b->name == "*snotices" || b->name == "*raw") {  // ours; *status (ZNC) is a real query
+    if (!s || b->type == BT::STATUS || star_tab(b)) {
         print(b, LK::ERROR, "Not a channel or query window"); return; }
     if (s->state != SS::CONNECTED) { print(b, LK::ERROR, "Not connected"); return; }
     if (query_offline(b)) return;
@@ -2252,10 +2254,14 @@ void Core::keep_grab(Server* s) {
     s->wrote = w;  // not something you did
 }
 
+Buffer* Core::on_screen(Server* s) const {
+    return active && active->srv == s && active->name != "*channels" ? active : s->status;
+}
+
 void Core::keep_offer(Server* s) {
     if (s->keep.empty() || s->keep_offered || !opt_on(s, "keep_nick", true) || (s->account.empty() && s->cfg.nickserv_pass.empty())) return;
     s->keep_offered = true;
-    info_note(active && active->srv == s ? active : s->status,
+    info_note(on_screen(s),
               s->keep + " is still in use, maybe by your old connection. /ghost asks NickServ to disconnect it; otherwise you get " + s->keep + " back once it's free");
 }
 
@@ -2876,7 +2882,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     }
     if (cmd == "quit") {  // this tab's server only (mIRC's way); /exit closes iSekur
         if (!s) { print(b, LK::ERROR, "Not a server's tab: /quit leaves the server of the tab you're on; /exit closes iSekur"); return; }
-        if (s->state == SS::DISCONNECTED) { print(b, LK::ERROR, "Not connected to " + s->cfg.name); return; }
+        if (s->state == SS::DISCONNECTED && !s->retrying()) { print(b, LK::ERROR, "Not connected to " + s->cfg.name); return; }
         exec(b, "/disconnect " + args);
         return;
     }
@@ -3060,6 +3066,11 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (cmd == "twitch") { twitch_cmd(b, args); return; }  // twitch.cpp
     if (cmd == "disconnect") {
         if (!s) return;
+        if (s->retrying()) {  // nothing to quit, only the next try to call off
+            s->user_quit = true;
+            print(s->status, LK::INFO, "Stopped reconnecting to " + s->cfg.name + ": /connect tries again");
+            return;
+        }
         s->user_quit = true;
         s->send_now("QUIT :" + (args.empty() ? bye(s, "quit_message") : args));
         if (s->conn.st == Conn::OPEN) s->conn.pump(0, s->inbuf);

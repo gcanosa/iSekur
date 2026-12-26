@@ -55,7 +55,7 @@ bool Core::chanop(Buffer* b, const std::string& cmd, const std::string& args) {
             l.nolog = true;
             add(b, l);
         };
-        out("\x02" + b->name, "on " + (s->network.empty() ? s->cfg.name : s->network));
+        out("\x02" + b->name, "on " + s->label());
         out("Users:", std::to_string(b->nicks.size()) + "  (" + std::to_string(ops) + " ops, " + std::to_string(half) +
                           " halfops, " + std::to_string(voice) + " voiced, " + std::to_string(reg) + " regular; " +
                           std::to_string(away) + " away)");
@@ -403,7 +403,8 @@ std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const
     }
     if (b->type == BT::STATUS && s) {  // a server tab
         bool up = s->state != SS::DISCONNECTED;
-        if (up) m.push_back({"Reconnect", "/reconnect"}), m.push_back({"Disconnect", "/disconnect"});
+        // Stop reconnecting: while it's connecting, or down and about to try again (/reconnect is then: now)
+        if (up || s->retrying()) m.push_back({"Reconnect", "/reconnect"}), m.push_back({s->state == SS::CONNECTED ? "Disconnect" : "Stop reconnecting", "/disconnect"});
         else m.push_back({"Connect", "/connect"});
         m.push_back({b->collapsed ? "Show its channels" : "Hide its channels", "/fold"});
         m.push_back({s->cfg.autoconnect ? "Don't connect at startup" : "Connect at startup", s->cfg.autoconnect ? "/autoconnect off" : "/autoconnect on"});
@@ -414,7 +415,7 @@ std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const
         m.push_back({"Delete server...", "?Delete " + s->cfg.name + ": disconnect, close its tabs and remove it from the config?\n/server del " + s->cfg.name});
         return m;
     }
-    if (b->type == BT::QUERY && (!s || b->name == "*channels" || b->name == "*snotices" || b->name == "*raw")) {  // iSekur's own tabs: no nick behind them
+    if (b->type == BT::QUERY && (!s || star_tab(b))) {  // iSekur's own tabs: no nick behind them
         if (b->name == "*channels") {
             m.push_back({"Refresh list", "/list"});
             if (!s->list_filter.empty()) m.push_back({"Clear filter", "/list filter"});
@@ -512,7 +513,7 @@ void Core::list_table(Server* s) {
     size_t nw = by_name ? 9 : 7;  // "Channel ▼"
     for (auto* e : V) total += e->users, nw = std::max(nw, std::min<size_t>(len(e->chan), 30));
     const size_t shown = std::min<size_t>(V.size(), 1900), rw = std::to_string(std::max<size_t>(shown, 1)).size() + 1;
-    out("\x02" "Channels on " + (s->network.empty() ? s->cfg.name : s->network) + "\x02  \x03" "14" + std::to_string(V.size()) +
+    out("\x02" "Channels on " + s->label() + "\x02  \x03" "14" + std::to_string(V.size()) +
         (V.size() == 1 ? " channel, " : " channels, ") + std::to_string(total) + " users" +
         (f.empty() ? std::string() : " matching \x0f\x02" + s->list_filter + "\x0f\x03" "14 (of " + std::to_string(L.size()) + ", Esc shows all)"));
     if (V.empty()) {

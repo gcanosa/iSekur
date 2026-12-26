@@ -611,7 +611,7 @@ Style link_style(const Theme& t) {
     return d;
 }
 
-// The *snotices tab at rest: the theme's notice color, else its info, action or a nick's, moved until it
+// The *snotices, *channels and *raw tabs at rest: the theme's notice color, else its info, action or a nick's, moved until it
 // reads on the tab bar, the first that no other tab has; none is that far apart: the farthest. A theme of grays has no color to give: italic
 Style snotices_style(const Theme& t) {
     Style s = t.get("tabbar");

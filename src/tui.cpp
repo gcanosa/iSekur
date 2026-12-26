@@ -340,10 +340,10 @@ static Style nick_style(const Theme& t, const std::string& nick) {
     return s;
 }
 
-// a status tab shows the network (NETWORK= from 005, e.g. OFTC), the config name until then
+// a status tab shows the network's name (Server::label)
 static std::string buf_label(const Buffer* b) {
     if (b->type == BT::STATUS && !b->srv) return "CMD";  // the home tab: capitals, unlike any channel
-    return b->type == BT::STATUS && b->srv && !b->srv->network.empty() ? b->srv->network : b->name;
+    return b->type == BT::STATUS && b->srv ? b->srv->label() : b->name;
 }
 
 // the $words of a theme's [formats] status and prompt (the webchat's barVars in web/index.html)
@@ -354,7 +354,7 @@ static std::map<std::string, std::string> bar_vars(const Buffer* b, int win) {
             {"chan", b->type == BT::CHANNEL ? tab : ""}, {"query", b->type == BT::QUERY ? tab : ""},
             {"modes", b->modes.empty() ? "" : "+" + b->modes}, {"nick", s ? s->nick : ""},
             {"users", b->type == BT::CHANNEL && !b->nicks.empty() ? std::to_string(b->nicks.size()) : ""},
-            {"umodes", s && !s->umodes.empty() ? "+" + s->umodes : ""}, {"net", !s ? "" : s->network.empty() ? s->cfg.name : s->network}};
+            {"umodes", s && !s->umodes.empty() ? "+" + s->umodes : ""}, {"net", !s ? "" : s->label()}};
 }
 
 // ---- status_info: this machine's CPU, memory, load and battery -------------
@@ -1347,12 +1347,12 @@ void Tui::draw() {
                 : t == b ? (t->quiet ? sty(T, "tab_quiet_act", "tab_active") : T.get("tab_active"))
                 : act == 3 ? T.get("tab_hilight")
                 : act == 2 ? T.get("tab_msg")
-                : t->srv && t->name == "*snotices" ? snotices_style(T)  // its own color, bold with something new
+                : star_tab(t) ? snotices_style(T)  // its own color, bold with something new
                 : act == 1 ? T.get("tab_data")
                 : t->quiet ? sty(T, "tab_quiet", "tabbar")
                 : !t->srv ? sty(T, "tab_home", "tab_server")
                 : t->type == BT::STATUS ? sty(T, "tab_server", "tabbar") : tbs;
-        if (t != b && act == 1 && t->srv && t->name == "*snotices") s.attr |= A_BOLD;
+        if (t != b && act == 1 && star_tab(t)) s.attr |= A_BOLD;
         if (t->id == tab_drop) s.attr ^= A_REV;
         Row r;
         cells(r, " " + std::to_string(i + 1) + ":" + buf_label(t) + (c.muted(t) ? " \xf0\x9f\x94\x87" : "") + (e2e_on(t) ? " \xf0\x9f\x94\x92" : "") + (hid ? " +" + std::to_string(hid) : "") + " ", s, false);
@@ -1605,7 +1605,7 @@ void Tui::draw() {
         } else {
             seg(fmt_time(time(nullptr), "%H:%M"), sh);
             if (s) seg(s->nick + (s->umodes.empty() ? "" : "(+" + s->umodes + ")"), sh);
-            seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? (s->network.empty() ? s->cfg.name : s->network) + "/" : "") +
+            seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? s->label() + "/" : "") +
                     buf_label(b) + (b->modes.empty() ? "" : "(+" + b->modes + ")"),
                 sh);
         }
@@ -1627,7 +1627,7 @@ void Tui::draw() {
         }
         std::string away;  // [away: net, net]: every network you're away on (the server's 306), whichever tab this is
         for (auto& sv : c.servers)
-            if (sv->away && sv->state == SS::CONNECTED) away += (away.empty() ? "" : ", ") + (sv->network.empty() ? sv->cfg.name : sv->network);
+            if (sv->away && sv->state == SS::CONNECTED) away += (away.empty() ? "" : ", ") + sv->label();
         if (!away.empty()) {
             x = text(x, y, W, "[away: ", ss, false);
             x = text(x, y, W, away, sh, false);
@@ -2889,7 +2889,7 @@ void Tui::draw_find(int W, int H) {
         Style st = on ? sel : b->activity == 3 ? T.get("tab_hilight") : b->activity == 2 ? T.get("tab_msg") : bs;
         if (!on) st.bg = bs.bg;
         fill(fw.list_y + i, fw.x0 + 1, x1 - 1, on ? sel : bs);
-        std::string where = !b->srv ? "" : b->type == BT::STATUS ? "server" : b->srv->network.empty() ? b->srv->cfg.name : b->srv->network;
+        std::string where = !b->srv ? "" : b->type == BT::STATUS ? "server" : b->srv->label();
         int wx = x1 - 2 - (int)where.size();
         text(fw.x0 + 2, fw.list_y + i, wx - 1, (on ? "▸ " : "  ") + std::to_string(c.index_of(b) + 1) + ":" + buf_label(b), st, false);
         Style d = dim;

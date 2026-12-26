@@ -82,7 +82,7 @@ static bool split_file(const std::string& r, std::string& file, std::vector<std:
 static bool digits(const std::string& s) { return !s.empty() && s.find_first_not_of("0123456789") == std::string::npos; }
 
 // where a transfer's news goes: the tab you're in if it's that network's, else its server tab
-static Buffer* where(Core& c, Server* s) { return c.active && c.active->srv == s ? c.active : s->status; }
+static Buffer* where(Core& c, Server* s) { return c.on_screen(s); }
 
 static std::string of_size(const Dcc* d) { return d->size ? human_bytes(d->size) : "size not given"; }
 static std::string tag(const Dcc* d) { return "DCC #" + std::to_string(d->id) + ": "; }

@@ -548,7 +548,7 @@ void Core::tick(time_t now) {
     for (auto& sp : servers) {
         Server* s = sp.get();
         if (s->state == SS::DISCONNECTED) {
-            if (!s->user_quit && s->reconnect_at && now >= s->reconnect_at) connect(s);
+            if (s->retrying() && now >= s->reconnect_at) connect(s);
         } else if (s->state != SS::CONNECTED) {
             if (now - s->last_rx > 60) disconnect(s, "connection timed out");
         } else if (now - s->last_rx > 240) {
@@ -991,11 +991,12 @@ void Core::handle(Server* s, const Msg& m) {
         if (m.tags.count("bot") && (cmd == "PRIVMSG" || cmd == "NOTICE"))
             each_entry(m.nick, [&](NickEntry& e) { bool ch = !e.bot; e.bot = true; return ch; });
     }
-    // the tab the user typed a command in, for its replies (whois, errors...): its label's, else within 30s, if still open
+    // the tab the user typed a command in, for its replies (whois, errors...): its label's, else within 30s, if still open.
+    // Not the /list table (a double click there joins): the next sort or filter would wipe them, so the server tab
     auto typed_buf = [&]() -> Buffer* {
         int id = label_id ? label_id : time(nullptr) - s->typed_at > 30 ? 0 : s->typed_in;
         for (auto& b : bufs)
-            if (id && b->id == id && b->srv == s) return b.get();
+            if (id && b->id == id && b->srv == s) return b->name == "*channels" ? s->status : b.get();
         return nullptr;
     };
     // where server replies go: the tab you caused them in, else status -- never just the one on screen
@@ -1006,7 +1007,7 @@ void Core::handle(Server* s, const Msg& m) {
     // the one on screen, for what you should see wherever you are (an invite)
     auto seen_buf = [&]() {
         if (Buffer* b = typed_buf()) return b;
-        return active && active->srv == s && s->state == SS::CONNECTED ? active : s->status;
+        return s->state == SS::CONNECTED ? on_screen(s) : s->status;
     };
 
     if (cmd == "PING") { s->send_now("PONG :" + m.p(0)); return; }
@@ -1482,7 +1483,7 @@ void Core::handle(Server* s, const Msg& m) {
             notify(Ev::BUFFER, b);
         }
         if (me && !shown && active && active->srv == s)
-            line(active, LK::NICK, m.nick, "You are now known as " + nn, true), notify(Ev::BUFFER, active);
+            line(on_screen(s), LK::NICK, m.nick, "You are now known as " + nn, true), notify(Ev::BUFFER, active);
         plugin_emit("nick", s, "", {{"nick", m.nick}, {"new", nn}, {"self", me}});
         if (!me && s->lower(m.nick) == s->lower(s->keep)) keep_grab(s);
         return;

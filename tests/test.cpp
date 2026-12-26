@@ -2517,6 +2517,28 @@ int main() {
         std::ifstream in(core.cfg_path);
         std::string txt((std::istreambuf_iterator<char>(in)), {});
         assert(txt.find("[server.new1]\n# mine\nhost") != std::string::npos);
+        g->network = "OldNet";  // what the server calls itself (005): your name goes over it, not over a mere address
+        assert(g->label() == "new1");
+        g->cfg.name = "irc.invalid";
+        assert(g->label() == "OldNet");
+        g->cfg.name = "new1";
+        {  // down and trying again: its menu and /disconnect (/quit too) stop that
+            auto stop = [&] { for (auto& it : core.tab_menu(g->status)) if (it.first == "Stop reconnecting") return it.second; return std::string(); };
+            for (const char* cmd : {"/disconnect", "/quit"}) {
+                assert(stop().empty());
+                g->user_quit = false, g->reconnect_at = time(nullptr) + 60;
+                assert(g->retrying() && stop() == "/disconnect");
+                core.exec(g->status, cmd);
+                assert(!g->retrying() && g->status->lines.back().text.rfind("Stopped reconnecting", 0) == 0);
+            }
+            core.exec(g->status, "/quit");
+            assert(g->status->lines.back().kind == LK::ERROR && core.tab_menu(g->status)[0].first == "Connect");
+            g->state = SS::CONNECTING;
+            assert(stop() == "/disconnect");
+            g->state = SS::CONNECTED;
+            assert(stop().empty() && core.tab_menu(g->status)[1].first == "Disconnect");
+            g->state = SS::DISCONNECTED;
+        }
         core.exec(home, "/server rename new1 " + core.servers.front()->cfg.name);
         assert(home->lines.back().text.find("already") != std::string::npos);
         core.exec(home, "/server del new1");
@@ -3491,7 +3513,7 @@ int main() {
         Theme th;
         std::string terr;
         assert(load_theme(n, th, terr));
-        Style s = snotices_style(th);
+        Style s = snotices_style(th);  // *channels and *raw have it too
         if (s.attr & A_ITALIC) { fprintf(stderr, "snotices italic: %s\n", n.c_str()); continue; }
         assert(s.fg >= 0);
         for (const char* k : {"tabbar", "tab_server", "tab_data", "tab_msg", "tab_hilight"}) assert(th.get(k).fg < 0 || color_distance(s.fg, th.get(k).fg) >= 10);
@@ -3587,6 +3609,19 @@ int main() {
         auto tm = core.tab_menu(lb);
         assert(!tm.empty() && tm.front().second == "/list" && tm.back().second == "/close");
         for (auto& it : tm) assert(it.first.find("CTCP") == std::string::npos && it.first != "Ignore");
+    }
+    {  // a join from the table that fails, a notice about it, an invite: the server tab, the table stays a table
+        Buffer* st = core.find(ts, "#linux");
+        assert(!st && core.active == lb);
+        size_t n = ts->status->lines.size();
+        core.exec(lb, "/join #linux");
+        feed(":srv 477 me #linux :You need to login to services to join or speak in that channel.");
+        assert(ts->status->lines.size() == n + 1 && ts->status->lines.back().kind == LK::ERROR && ts->status->lines.back().text.rfind("#linux You need", 0) == 0);
+        feed(":ChanServ!s@services NOTICE me :[#linux] read the rules");
+        assert(ts->status->lines.size() == n + 2);
+        feed(":bob!u@h INVITE me #x");
+        assert(ts->status->lines.size() == n + 3 && lb->lines.size() == 5);
+        sent();
     }
     core.select(chb);
 

@@ -1481,7 +1481,13 @@ function addLine(parent, b, l) {
     if (same(".ts")) d.classList.add("st");
     if (l.k === "msg" && q.classList.contains("k-msg") && !l.h && !q.classList.contains("hl") && same(".nk")) d.classList.add("sn");
   }
-  parent.append(d); foldAdd(d, b, l); if (parent.style && d.matches(".motd")) motdFit(parent); return d;
+  parent.append(d); foldAdd(d, b, l);
+  if (parent.style) {  // on screen already, not a fragment that tsFit() measures whole: a new network's tab is drawn empty and fills line by line
+    const w = parent.style.getPropertyValue("--tsn"), n = d.querySelector(".ts").textContent.length;
+    if (!w || n > w) parent.style.setProperty("--tsn", n);
+    if (d.matches(".motd")) motdFit(parent);
+  }
+  return d;
 }
 const isCompact = () => document.documentElement.classList.contains("compact");  // /set web_compact on
 // the time column is as wide as the longest time in the box: the format is the user's own (/set timestamp; off: no column)
@@ -1701,7 +1707,7 @@ function renderSide() {
     const t = document.createElement("div");
     t.className = "tab" + (id === active ? " active" : id === split ? " split" : "") + (act ? " a" + act : "") +
       (b.home ? " home" : srvRow ? " server srv" : "") +
-      (b.type !== "status" ? " child" : "") + (b.type === "query" && b.name === "*snotices" ? " snotices" : "") +
+      (b.type !== "status" ? " child" : "") + (b.type === "query" && /^\*(snotices|channels|raw)$/.test(b.name) ? " snotices" : "") +
       ((b.type === "channel" && !b.joined) || b.state !== "connected" ? " off" : "");
     t.dataset.id = id, t.dataset.net = b.net;
     const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
@@ -2430,7 +2436,7 @@ function onMsg(ev) {
     for (const l of m.lines) addLine(frag, b, l);
     if (box.firstElementChild?.classList.contains("daymark")) box.firstElementChild.remove();  // its first line is no longer the first
     dayMark(frag, b.lines[m.lines.length]);  // between them and the ones shown
-    box.prepend(frag); motdFit(box); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
+    box.prepend(frag); tsFit(box); box.scrollTop += box.scrollHeight - h;  // what you were reading stays put
     moreLines();  // still too few to scroll (a run of hidden joins)
   } else if (m.t === "alert") {  // the line that opened a tab: it came with the tab's lines
     const b = bufs.get(m.buf); if (b) alertFor(b, m.buf, m.line);
@@ -5594,7 +5600,7 @@ const MENU_ICONS = [
   [/^Unmute/, P("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14")],
   [/autojoin$/, STAR],
   [/^Reconnect/, P("M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15")],
-  [/^(Connect|Disconnect)$/, POWER],
+  [/^(Connect|Disconnect|Stop reconnecting)$/, POWER],
   [/its channels$/, P("M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01")],
   [/at startup$/, P("M13 2L3 14h9l-1 8 10-12h-9z")],
   [/^Rename/, P("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z")],

@@ -41,7 +41,7 @@ static const std::vector<CmdInfo> CMDS = {
      "(IRCv3 STS) gets it: iSekur reconnects with TLS on the port it names, and remembers that for as long "
      "as the server says (the sts file next to the config; delete it to forget). /server rename gives a network a new name: "
      "its [server.<name>] in the config (saved at once, comments kept), its tab, its logs folder and kept history follow, "
-     "no reconnect needed (the name is only yours). Without the names it asks, for the tab you're in; the settings window's "
+     "no reconnect needed (the name is only yours, and what the tabs show; a network added without -name shows its own). Without the names it asks, for the tab you're in; the settings window's "
      "name row and r do the same.",
      {"/server irc.sekurnet.org 6697 -tls -name sekurnet -save", "/server irc.sekurnet.org 6697 -tls -name sekurnet -save -noconnect", "/server irc.sekurnet.org 6697 -tls", "/server wss://irc.sekurnet.org/ws", "/server rename sekurnet sn", "/server irc.sekurnet.org", "/server 10.0.0.5 6697 -tls -noverify", "/server irc.sekurnet.org 6697 -tls -host vhost.example.org", "/server irc.sekurnet.org 6697 -tls -6", "/server irc.sekurnet.org 6697 -tls -cmdspeed 1000 -cmdmax 8 -rawlog",
       "/server irc.chat.twitch.tv 6697 -tls -name twitch -nick mylogin"}},
@@ -92,6 +92,7 @@ static const std::vector<CmdInfo> CMDS = {
      {"/reconnect", "/reconnect brb, new config"}},
     {"disconnect", "Connection", "[message]", "Quit this server, keep the tabs",
      "Sends QUIT to the server of the current tab and does not reconnect. Its tabs stay open; "
+     "one that is down and keeps trying stops trying (Stop reconnecting in the menu of a right click on its tab). "
      "/connect brings it back and rejoins the channels.",
      {"/disconnect", "/disconnect brb, rebooting"}},
     {"quit", "Connection", "[message]", "Quit the server of this tab",
@@ -680,7 +681,8 @@ static const std::vector<CmdInfo> CMDS = {
      "filters by name; many servers also take >N (more than N users). /list sort name|users "
      "(or a click on the Channel or Users header) sorts it again, a second time reverses it; "
      "a word typed in the *channels tab (or /list filter word) keeps the rows whose name or topic has it, "
-     "Esc there (or /list filter alone) shows them all again; double click a channel to join it.",
+     "Esc there (or /list filter alone) shows them all again; double click a channel to join it (if the server refuses, "
+     "its answer is in the server tab).",
      {"/list", "/list *linux*", "/list sort name", "/list filter linux"}},
 
     // ---- IRC operator (sent to the server; the reason/message needs no ':')

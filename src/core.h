@@ -118,7 +118,7 @@ struct Snote; struct Buffer;
 Style snote_style(const Theme& t, const Snote& n);  // the color of its label
 std::string snote_host(const Buffer* b, const std::string& nick);
 bool snote_nick(const Buffer* b, const std::string& w);  // w is a nick one of the tab's notices is about
-Style snotices_style(const Theme& t);  // the *snotices tab: one of the theme's own colors that no other tab has
+Style snotices_style(const Theme& t);  // *snotices, *channels and *raw in the tab list: one of the theme's own colors that no other tab has
 Style fold_style(const Theme& t);   // eventshidemgr's row: [colors] fold, else an accent apart from the chat and event lines that reads on the background
 std::vector<std::string> theme_names();  // installed themes, sorted
 std::string theme_name(const std::string& v);  // "dracula.theme" -> "dracula": theme = takes either
@@ -289,6 +289,8 @@ struct Buffer {
     time_t read_sent = 0;                     // the newest MARKREAD we sent
     ~Buffer() { if (log) fclose(log); }
 };
+// iSekur's own tabs of a network, nobody behind them; *status (ZNC) is a real query
+inline bool star_tab(const Buffer* b) { return b->srv && b->type == BT::QUERY && (b->name == "*channels" || b->name == "*snotices" || b->name == "*raw"); }
 constexpr time_t SMART_SECS = 300;  // /quiet smart: someone who spoke in the last 5 minutes still shows their joins, parts, quits and nick changes
 // hidden in this tab by /quiet or /quiet smart?
 inline bool quieted(const Buffer& b, const Line& l) { return noise(l) && (b.quiet || (b.smart && l.idle)); }
@@ -428,6 +430,8 @@ struct Server {
     std::string keep;       // keep_nick: the nick that was in use when we connected, wanted back; "" = we have ours
     time_t keep_try = 0, keep_at = 0;  // our NICK for it, unanswered; when to try again
     bool keep_offered = false;         // /ghost was suggested on this connection
+    bool retrying() const { return state == SS::DISCONNECTED && !user_quit && reconnect_at; }  // down, tick() connects again at reconnect_at
+    std::string label() const;         // what the screens call it: the name you gave it, or the network's own (005 NETWORK) when that's only its address
     bool keep_refused(const Msg& m) const;  // the server's no to that NICK (nobody typed it: not shown)
     std::string prefix_modes = "ov", prefix_chars = "@+", chantypes = "#&";
     std::set<std::string> caps, caps_ls;  // enabled / advertised
@@ -925,6 +929,7 @@ struct Core {
 
     Buffer* find(Server* s, const std::string& name);
     Buffer* open(Server* s, BT t, const std::string& name);
+    Buffer* on_screen(Server* s) const;  // the tab on screen if it's this network's and takes lines (not the /list table), else its server tab
     void close(Buffer* b, const std::string& part_msg = "");  // a channel: PART (part_msg, else part_message) and the tab goes
     void select(Buffer* b);
     void mark_all_read();  // Ctrl+R / Cmd+R: no tab has activity or unread lines
