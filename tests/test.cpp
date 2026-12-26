@@ -201,6 +201,18 @@ struct TuiTest {
             assert(tab(U"/checkc", 7) == U"/checkconf " && tab(U"/checkconf", 6) == U"/checkconf " && tab(U"/checkc x", 7) == U"/checkconf x" && tui.cur == 11);
             assert(tab(U"/checkczz", 7) == U"/checkconf zz");
         }
+        {  // "see #li": the network's channels in a message and in /me's text, this tab's first
+            Core tc;
+            ServerCfg sc, sd;
+            sc.name = "one", sd.name = "two";
+            Server *s1 = tc.add_server(sc), *s2 = tc.add_server(sd);
+            tc.open(s1, BT::CHANNEL, "#linux"), tc.open(s2, BT::CHANNEL, "#lisp");
+            tc.active = tc.open(s1, BT::CHANNEL, "#LibreOffice");
+            Tui tt(tc);
+            auto tab = [&](const char32_t* in, int times) { tt.input = in, tt.cur = tt.input.size(), tt.completing = false; while (times--) tt.key(0, TB_KEY_TAB, 0); return tt.input; };
+            assert(tab(U"see #li", 1) == U"see #LibreOffice " && tab(U"see #li", 2) == U"see #linux " && tab(U"see #li", 3) == U"see #LibreOffice ");
+            assert(tab(U"#lin", 1) == U"#linux " && tab(U"/me likes #lin", 1) == U"/me likes #linux " && tab(U"see #lis", 1) == U"see #lis");
+        }
         {  // ":smi": emoji shortcodes, in a message and in /me's text
             sg.clear(), tui.input = U"hi :thumbsu", tui.cur = tui.input.size();
             assert(tui.suggest(sg) == 3 && sg.size() == 1 && sg[0].word == "\xf0\x9f\x91\x8d" && sg[0].val == ":thumbsup:");
