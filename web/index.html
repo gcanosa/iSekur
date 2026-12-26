@@ -1467,6 +1467,7 @@ function lineEl(b, l) {
 // scroll off the 2000 kept loses them from its count, and a run cut where older lines are loaded is two rows
 // eventshidemgr's kinds, as iSekur's fold_kind: 0 joined, 1 left (part or quit), 2 renamed, 3 host or real name changed, 4 mode set, 5 kicked, 6 topic changed; -1: not one
 const FOLD_W = [["joined"], ["left"], ["renamed"], ["host/name changed", "hosts/names changed"], ["mode set", "modes set"], ["kicked"], ["topic changed", "topics changed"]];
+const FOLD_O = [1, 0, 2, 3, 4, 5, 6];  // the row's order: left before joined, as someone in both most likely came back (tui.cpp's fold_line too)
 const fw = (k, n) => FOLD_W[k][n === 1 ? 0 : FOLD_W[k].length - 1];
 const foldKind = l => l.s ? -1 : l.k === "join" ? 0 : l.k === "quit" ? 1 : l.k === "part" ? (l.x.includes(" was kicked by ") ? 5 : 1) : l.k === "nick" ? 2 : l.k === "host" ? 3
   : l.k === "mode" ? (l.x.startsWith("mode/") ? 4 : -1) : l.k === "topic" ? (!/^Topic(: | \()/.test(l.x) && (l.x.includes(" changed the topic to: ") || l.x.includes(" removed the topic")) ? 6 : -1) : -1;
@@ -1561,9 +1562,9 @@ function foldPaint(r) {
   r.sum.classList.toggle("off", !on);
   for (const e of r.lines) e.classList.toggle("fc", on && !r.open);
   const part = k => r.cnt[k] ? r.cnt[k] + " " + fw(k, r.cnt[k]) + (r.ef & 2 ? " (" + r.who[k].slice(0, 3).join(", ") + (r.who[k].length > 3 ? ", +" + (r.who[k].length - 3) : "") + ")" : "") : "";
-  r.sum.querySelector(".tx").textContent = "\u21C4 " + FOLD_W.map((_, k) => part(k)).filter(Boolean).join(", ") + (r.open ? " \u25BE" : " \u25B8");  // the page can draw these; the terminal's row uses › and v (one cell in every font)
+  r.sum.querySelector(".tx").textContent = "\u21C4 " + FOLD_O.map(part).filter(Boolean).join(", ") + (r.open ? " \u25BE" : " \u25B8");  // the page can draw these; the terminal's row uses › and v (one cell in every font)
   r.sum.querySelector(".ts").textContent = r.open ? r.ts0 : r.ts1;
-  r.sum.title = FOLD_W.map((_, k) => k).filter(k => r.who[k].length).map(k => fw(k, 2) + ": " + r.who[k].slice(0, 40).join(", ") + (r.who[k].length > 40 ? " …" : "")).join("\n");
+  r.sum.title = FOLD_O.filter(k => r.who[k].length).map(k => fw(k, 2) + ": " + r.who[k].slice(0, 40).join(", ") + (r.who[k].length > 40 ? " …" : "")).join("\n");
   r.sum.setAttribute("aria-expanded", r.open);
 }
 

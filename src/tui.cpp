@@ -1018,7 +1018,7 @@ void Tui::draw_nicks(Buffer* b, int sx, int x0, int xend, int top, int ch, bool 
     for (int y = top + 1 + (int)v.size(); y < top + ch; y++) fill(y, x0, xend, T.get("nicklist"));
 }
 
-// eventshidemgr: the row for a run of join, part, quit and nick lines (newest first): "› 3 joined (a, b, +1), 2 left" ("v" when open),
+// eventshidemgr: the row for a run of join, part, quit and nick lines (newest first): "› 2 left, 3 joined (a, b, +1)" ("v" when open),
 // drawn in the theme's accent (badge_kind 'f', see fold_style) so it stands out from the chat on every theme. The marks are the two
 // that are one cell wide in every monospace font (Iosevka draws ▸ ▾ ⇄ and all other arrows two cells wide, over what follows)
 static Line fold_line(const std::vector<const Line*>& run, bool open, bool names) {
@@ -1035,7 +1035,7 @@ static Line fold_line(const std::vector<const Line*>& run, bool open, bool names
                                   {"mode set", "modes set"}, {"kicked", "kicked"}, {"topic changed", "topics changed"}};
     std::string t = open ? "v " : "\u203A ";
     bool first = true;
-    for (int k = 0; k < 7; k++) {
+    for (int k : {1, 0, 2, 3, 4, 5, 6}) {  // left before joined: someone in both most likely came back
         if (!n[k]) continue;
         t += (first ? "" : ", ") + std::to_string(n[k]) + " " + W[k][n[k] == 1 ? 0 : 1], first = false;
         if (!names) continue;
