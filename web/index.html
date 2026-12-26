@@ -2120,29 +2120,40 @@ function select(id, follow) {
 }
 
 const live = () => !!ws && ws.readyState === 1;
-function send(o) { if (live()) { ws.send(JSON.stringify(o)); if (!waiting) probe(); } }
+const QUIET = new Set(["wake", "ssize", "typing", "read", "seen", "focus", "back"]);  // the page's own chatter: nobody waits for an answer
+function send(o) {
+  if (!live()) return;
+  ws.send(JSON.stringify(o));
+  const wait = QUIET.has(o.t) ? 30000 : 10000;
+  if (!waiting || (!syncing && due - Date.now() > wait)) probe(wait);
+}
 // Is anyone there? A phone back from sleep, or a network that changed, can leave a socket that says it is open and brings
-// nothing: every send is followed by a ping, as are 15 quiet seconds, and no message at all in `wait` ms means a new connection
+// nothing: every send is followed by a ping, as are 15 quiet seconds, and no message at all in `wait` ms means a new connection:
+// 10 seconds after something you did, 30 when you're only reading (a short stall of the network heals by itself, unseen)
 // While the session itself is coming (syncing) a big message on a slow link can take longer than that, and a new connection
 // would start it all over, for ever: 30 seconds then
-let beatT = 0, waiting = false, syncing = false;
-function probe(wait = 10000) {
+let beatT = 0, waiting = false, syncing = false, asked = 0, due = 0;  // asked: the first ping without an answer; due: when we give up
+function probe(wait = 30000) {
   if (syncing) wait = Math.max(wait, 30000);
   clearTimeout(beatT);
   if (!ws) return;
   if (live()) ws.send('{"t":"ping"}');  // still connecting: only the wait
-  waiting = true;
   const t0 = Date.now();
-  beatT = setTimeout(() => Date.now() - t0 > wait + 2000 ? probe(wait) : drop(`no answer for ${wait / 1000} s`), wait);  // the page itself slept: ask again
+  if (!waiting) asked = t0;
+  waiting = true; due = t0 + wait;
+  beatT = setTimeout(() => Date.now() - t0 > wait + 2000 ? (waiting = false, probe(wait)) : drop(`no answer for ${wait / 1000} s`), wait);  // the page itself slept: ask again
 }
-function heard() { waiting = false; clearTimeout(beatT); beatT = setTimeout(probe, 15000); }
+function heard() {
+  const took = waiting && !syncing ? Date.now() - asked : 0;
+  waiting = false; clearTimeout(beatT); beatT = setTimeout(probe, 15000);
+  if (took > 5000 && took < 32000) send({t: "back", x: `answer took ${(took / 1000).toFixed(1)} s${pageState()}`});  // longer: the device slept
+}
 // Why the page connects, told to iSekur's run log once it does (isekur.log): the first loss of a row of tries. A theme or a
 // tint redraws the chat too, with no line there
 let shownAt = 0, lost = {why: "", at: Date.now()};  // no why: the page was loaded
-function lose(why) {
-  lost = lost || {why: why + (!navigator.onLine ? ", device offline" : "") +
-    (document.hidden ? ", page hidden" : Date.now() - shownAt < 15000 ? ", page just back in view" : ""), at: Date.now()};
-}
+const pageState = () => (!navigator.onLine ? ", device offline" : "") +
+  (document.hidden ? ", page hidden" : Date.now() - shownAt < 15000 ? ", page just back in view" : "");
+function lose(why) { lost = lost || {why: why + pageState(), at: Date.now()}; }
 function tellBack() {
   let how = performance.getEntriesByType("navigation")[0]?.type || "";
   try { how = sessionStorage.getItem("loadwhy") || how; sessionStorage.removeItem("loadwhy"); } catch (e) {}
@@ -2390,7 +2401,8 @@ function onMsg(ev) {
     keepSent(h, enc(m.x));
     if (atEnd) hpos = h.length;
   } else if (m.t === "buf") {
-    const old = bufs.get(m.id), fresh = !!m.nicks;  // no "nicks": unchanged since the last one
+    let old = bufs.get(m.id); const fresh = !!m.nicks;  // no "nicks": unchanged since the last one
+    if (syncing && old && (old.name !== m.name || old.type !== m.type)) old = undefined;  // iSekur restarted: another tab has that number now
     m.lines = old ? old.lines : [];
     if (old) m.first = old.first, m.noMore = old.noMore;
     if (fresh) m.nickmap = new Map(m.nicks.map(e => [ircLower(e[1]), e]));
@@ -2405,7 +2417,7 @@ function onMsg(ev) {
     if (m.id === split && (fresh || !old || !old.nc !== !m.nc)) later(renderNicks2);
     if (m.id === split && refold) renderPane2();
   } else if (m.t === "lines") {
-    const b = bufs.get(m.buf); if (b) b.lines = m.lines, b.first = m.first, b.noMore = b.loading = false, later(renderSide);  // its unread count is made of them
+    const b = bufs.get(m.buf); if (b && syncing) sameLines(b, m); if (b) b.lines = m.lines, b.first = m.first, b.noMore = b.loading = false, later(renderSide);  // its unread count is made of them
     if (m.buf === active) renderMsgs(); else if (m.buf === split) renderPane2();
   } else if (m.t === "older") {  // scrolled to the top: the lines before ours
     const b = bufs.get(m.buf); if (!b) return;
@@ -2458,6 +2470,7 @@ function onMsg(ev) {
   } else if (m.t === "order") {
     bioArm = false;  // the session is showing (only sent unlocked): a lock from here on is a live one
     order = m.ids;
+    if (syncing) for (const id of [...bufs.keys()]) if (!order.includes(id)) { bufs.delete(id); if (id === split) setSplit(null); }  // closed while the connection was away
     if (!bufs.has(active)) { active = order[0]; select(active); } else later(renderSide);
   } else if (m.t === "active") {
     select(m.buf, true);
@@ -2552,6 +2565,15 @@ function onMsg(ev) {
     const changed = sig(dcc) !== sig(m); dcc = m; renderDcc();
     if (dfiles.open && changed) loadFiles();
   }
+}
+
+// Reconnected: a tab's lines come again (the newest ones only). Joined to those the page has, starting at the same one, so
+// the redraw changes nothing above what you're reading. Other lines under those numbers (iSekur restarted): m as it came
+function sameLines(b, m) {
+  const d = m.first - b.first, i = Math.max(d, 0), j = Math.max(-d, 0), n = Math.min(b.lines.length - i, m.lines.length - j);
+  const same = k => { const x = b.lines[i + k], y = m.lines[j + k]; return x.ts === y.ts && x.n === y.n && x.x === y.x; };
+  if (!(n > 0) || !same(0) || !same(n - 1)) return;
+  m.lines = b.lines.slice(0, i).concat(m.lines.slice(j)); m.first = b.first;
 }
 
 // /lock: while locked the server sends none of the session and takes only the password; this page
@@ -2790,7 +2812,7 @@ function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" +
     (matchMedia("(hover: none) and (pointer: coarse)").matches ? "?touch=1" : ""));  // a phone or tablet: lock_web_grace
   ws.onmessage = e => { heard(); onMsg(e); };
-  ws.onopen = () => { bufs.clear(); bioArm = syncing = true; probe(); tellBack(); };  // the snapshot brings them all again: tabs closed while away must not linger
+  ws.onopen = () => { bioArm = syncing = true; probe(); tellBack(); };  // the tabs stay on screen until the session's own take their place
   ws.onclose = e => { lose(`connection closed (${e.code}${e.reason ? " " + e.reason : ""})`); ws = null; clearTimeout(beatT); waiting = syncing = false; ssOn(false); setTimeout(boot, 3000); };  // no frames without it: not a frozen one; the reconnect starts it again if it's still on
   probe();
 }
