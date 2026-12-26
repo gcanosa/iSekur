@@ -318,6 +318,13 @@ static std::u32string from_utf8(const std::string& s) {
     for (size_t i = 0; i < s.size();) o += (char32_t)utf8_next(s, i);
     return o;
 }
+// a line typed in tab buf, the password in it as so many ch
+static std::u32string masked(std::u32string in, const std::string& buf, char32_t ch) {
+    std::string u = to_utf8(in);
+    if (size_t e, p = input_secret(buf, u, &e); p != std::string::npos)
+        for (size_t i = from_utf8(u.substr(0, p)).size(), n = e == std::string::npos ? in.size() : from_utf8(u.substr(0, e)).size(); i < n && i < in.size(); i++) in[i] = ch;
+    return in;
+}
 
 // s drawn on a row styled `row`: its background, and the reverse that marks a selection or a bar in a theme with no colors
 static void on_row(Style& s, const Style& row) { s.bg = row.bg, s.attr |= row.attr & A_REV; }
@@ -2142,12 +2149,7 @@ void Tui::draw_settings(int W, int H) {
             int ex = text(kx + 1, yy, vmax, last ? "+  " : std::to_string(j + 1) + ". ", on ? sel : dim, false);
             if (on && sw.editing) {  // typed in clear, but the password as \u2022s
                 fill(yy, ex, vmax, fs);
-                std::u32string shown = sw.ed;
-                std::string u = to_utf8(sw.ed);
-                if (size_t e, p = input_secret("", u, &e); p != std::string::npos) {
-                    size_t a = from_utf8(u.substr(0, p)).size(), z = e == std::string::npos ? shown.size() : from_utf8(u.substr(0, e)).size();
-                    for (size_t q = a; q < z && q < shown.size(); q++) shown[q] = U'\u2022';
-                }
+                std::u32string shown = masked(sw.ed, "", U'\u2022');
                 int avail = vmax - ex - 1, off = std::max(0, (int)sw.ecur - avail);
                 text(ex, yy, vmax, to_utf8(shown.substr((size_t)off)), fs, false);
                 put_cursor(ex + (int)sw.ecur - off, yy);
@@ -2296,7 +2298,7 @@ void Tui::settings_key(int mod, int k, uint32_t ch) {
         else if (bs && sw.ecur) sw.ed.erase(--sw.ecur, 1);
         else if (k == TB_KEY_DELETE && sw.ecur < sw.ed.size()) sw.ed.erase(sw.ecur, 1);
         else if ((mod & TB_MOD_CTRL) && (k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT))  // a secret is one word: its own don't show
-            sw.ecur = word_edge(r && r->secret ? std::u32string(sw.ed.size(), U'x') : sw.ed, sw.ecur, k == TB_KEY_ARROW_RIGHT);
+            sw.ecur = word_edge(r && r->secret ? std::u32string(sw.ed.size(), U'x') : sw.plist ? masked(sw.ed, "", U'x') : sw.ed, sw.ecur, k == TB_KEY_ARROW_RIGHT);
         else if (k == TB_KEY_ARROW_LEFT && sw.ecur) sw.ecur--;
         else if (k == TB_KEY_ARROW_RIGHT && sw.ecur < sw.ed.size()) sw.ecur++;
         else if (k == TB_KEY_HOME) sw.ecur = 0;
@@ -4464,12 +4466,7 @@ void Tui::option_note(uint32_t ch) {
 
 // the input line as drawn: a NickServ password being typed is *s from where it starts
 std::u32string Tui::shown_input() const {
-    std::u32string in = input;
-    std::string u = to_utf8(input);
-    size_t e, p = c.active ? input_secret(c.active->name, u, &e) : std::string::npos;
-    if (p != std::string::npos)
-        for (size_t i = from_utf8(u.substr(0, p)).size(), n = e == std::string::npos ? in.size() : from_utf8(u.substr(0, e)).size(); i < n; i++) in[i] = U'*';
-    return in;
+    return c.active ? masked(input, c.active->name, U'*') : input;
 }
 
 // input[a, b) as text for the clipboard: masked as drawn, formatting codes left out, a pasted newline kept

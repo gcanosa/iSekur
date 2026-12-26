@@ -129,6 +129,15 @@ struct TuiTest {
             tui.input = U"/set server.x.sasl_pass two words", tui.cur = tui.input.size();  // a password: its words don't show
             assert(go(TB_KEY_ARROW_LEFT) == 19 && go(TB_KEY_ARROW_RIGHT) == 23 && go(TB_KEY_ARROW_RIGHT) == tui.input.size());
             tui.input.clear(), tui.cur = 0;
+            Core tc;  // the settings window, a perform line: its password is one word too
+            ServerCfg sc;
+            sc.name = "one", tc.cfg["server.one"]["perform"] = "/away";
+            tc.active = tc.open(tc.add_server(sc), BT::CHANNEL, "#a");
+            Tui tt(tc);
+            tt.sw.open = true, tt.sw.q = U"server.one.perform";
+            auto edit = [&](const char32_t* line, int key) { tt.sw.plist = tt.sw.editing = true, tt.sw.ed = line, tt.sw.ecur = key == TB_KEY_ARROW_LEFT ? tt.sw.ed.size() : 23; tt.settings_key(TB_MOD_CTRL, key, 0); assert(tt.sw.plist); return tt.sw.ecur; };
+            assert(edit(U"/msg NickServ identify pa-ss", TB_KEY_ARROW_LEFT) == 23 && edit(U"/msg NickServ identify pa-ss", TB_KEY_ARROW_RIGHT) == 28);
+            assert(edit(U"/msg alice hello there", TB_KEY_ARROW_LEFT) == 17);  // no password: word by word
         }
         core.locked = true;  // detaching works on the lock screen too, and the second key isn't typed
         ctrl_b(), tui.key(0, 0, 'd');
