@@ -403,7 +403,7 @@ progress::-webkit-progress-value { background: var(--accent); } progress::-moz-p
 :is(#nicks, #nicks2) div.u.sel { background: var(--dlg-sel-bg, var(--accent)); color: var(--dlg-sel-fg, #111); opacity: 1; }  /* the theme's readable menu pick, like the right-click menu's */
 
 /* ===== windows, menus, notices ===== one look for all of them, the login and lock windows too */
-dialog, #login form, #lock .card, #ctx, #sugg, #logcal, .toast, .dz-card {
+dialog, #login form, #lock .card, #ctx, #sugg, #logcal, .toast, .dz-card, #tabpop {
   --fg: var(--t-win-fg); --muted: var(--t-win-dim); --line: var(--t-win-line); --sel-bg: var(--dlg-sel-bg, var(--t-field)); --sel-fg: var(--dlg-sel-fg, var(--fg));
   background: var(--dlg-bg, var(--t-panel)); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 1.25rem 3.5rem rgb(0 0 0 / 40%); font-family: var(--ui); }
 dialog, #login form, #lock .card { border-radius: var(--rad2); }
@@ -744,11 +744,14 @@ kbd { display: inline-block; min-width: 1.75em; padding: .125rem .4375rem; borde
   background: var(--dlg-bg, var(--t-panel)); color: var(--t-win-dim); box-shadow: 0 .125rem .5rem rgb(0 0 0 / 25%); opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
 #down.on { opacity: 1; visibility: visible; }
 @media (hover: hover) { #down:hover { color: var(--t-win-fg); } }
+/* a swipe to another tab: its name over the chat for a moment (tabPop) */
+#tabpop { grid-area: msgs; place-self: center; z-index: 3; max-width: 80%; padding: .75rem 1.5rem; border-radius: var(--rad2); text-align: center; pointer-events: none; opacity: 0; }
+#tabpop > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #tabpop b { font-size: 1.25rem; font-weight: 600; } #tabpop small { font-size: .875rem; color: var(--muted); } #tabpop small:empty { display: none; }
 
 /* ===== the zen plugin's focus view (isekur.view) ===== the messages alone in a centered column, the input under them, the lines
    before the last few dimmed (zenDim marks those with .zf); Esc on an empty line leaves it */
 #app.zen { --zen: max(0px, (100% - var(--zenw, 80ch)) / 2); grid-template: "msgs" minmax(0, 1fr) "input" auto / minmax(0, 1fr); }
-#app.zen > :not(#msgs, #input, #down) { display: none !important; }
+#app.zen > :not(#msgs, #input, #down, #tabpop) { display: none !important; }
 #app.zen #msgs { display: flex; flex-direction: column; padding: 2rem var(--zen) .5rem; } #app.zen #msgs > :first-child { margin-top: auto; }  /* a short chat rests on the input, where the eyes are */
 #app.zen #input { margin: 0 calc(var(--zen) + .375rem) .75rem; }
 #app.zen:not(.zenev) #msgs :is(.l.noise, .l.fsum) { display: none; }
@@ -852,7 +855,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   --out: #fff #000 #000 #fff; --out-in: inset -1px -1px #808080, inset 1px 1px #dfdfdf;  /* a raised edge: its border, its inner shade */
   --in: #808080 #fff #fff #808080; --in-in: inset 1px 1px #000; }                        /* a sunken one */
 .win-95 body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }  /* Fixedsys has 2px stems: macOS subpixel smoothing makes it heavier than on Windows */
-.win-95 :is(dialog, #lock .card, #ctx, #logcal, .toast, .dz-card) { --dlg-bg: #c0c0c0; --t-win-fg: #000; --t-win-dim: #404040; --t-win-line: #808080; --t-win-accent: #000080; --t-field: #fff; --t-ok: #006400; --dlg-err: #a00000;
+.win-95 :is(dialog, #lock .card, #ctx, #logcal, .toast, .dz-card, #tabpop) { --dlg-bg: #c0c0c0; --t-win-fg: #000; --t-win-dim: #404040; --t-win-line: #808080; --t-win-accent: #000080; --t-field: #fff; --t-ok: #006400; --dlg-err: #a00000;
   --accent: #000080; --t-go-fg: #000; --sel-bg: #000080; --sel-fg: #fff; --hover: transparent; --ui: var(--tahoma);
   border-radius: 0; border-color: #dfdfdf #000 #000 #dfdfdf; box-shadow: inset 1px 1px #fff, inset -1px -1px #808080, 4px 4px 0 #0006; }
 .win-95 :is(dialog, #lock .card, #ctx), .win-95 :is(dialog, #lock .card, #ctx) * { scrollbar-color: #c0c0c0 #e0e0e0; }  /* the page's rule is on every element */
@@ -908,6 +911,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <main id="msgs" aria-live="polite"></main>
   <main id="msgs2" title="Click: type here"></main>
   <button id="down" type="button" title="To the newest message" aria-label="To the newest message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+  <div id="tabpop" aria-hidden="true"><b></b><small></small></div>
   <aside id="nicks2"></aside>
   <aside id="nicks"></aside>
   <div id="status"><span id="stl"></span><span id="sti"></span><span id="dccbar" title="Files and transfers"></span></div>
@@ -5691,12 +5695,23 @@ document.addEventListener("pointercancel", () => { swipe = null; }, true);  // t
 document.addEventListener("pointerup", e => {
   const s = swipe; swipe = null;
   if (!s || lpOpen || e.timeStamp - s.at > 600) return;
-  const dx = e.clientX - s.x, d = dx < 0 ? 1 : -1, was = active;
+  const dx = e.clientX - s.x, d = dx < 0 ? 1 : -1, was = active, bar = s.on === "topic";
   if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(e.clientY - s.y)) return;
-  if (s.list) { if ((s.list.id === "side") === (d > 0)) s.list.classList.remove("open"); }  // the way it came in
-  else if (s.on === "msgs") action(d > 0 ? "next_tab" : "prev_tab");
-  else { action("next_active", d); if (active === was) flashMsg("no other tab has activity", 1500); }
+  if (s.list) { if ((s.list.id === "side") === (d > 0)) s.list.classList.remove("open"); return; }  // the way it came in
+  action(bar ? "next_active" : d > 0 ? "next_tab" : "prev_tab", d);
+  const b = bufs.get(active);
+  if (active !== was) tabPop($("#topic .cn").textContent, b.type === "status" ? "" : b.srv, d);
+  else if (bar) tabPop("No other tab has activity");
 }, true);
+// where a swipe took you: the chat comes in from that side, and the tab's name and network show for a second
+function tabPop(name, net, d) {
+  const p = $("#tabpop");
+  p.firstChild.textContent = name; p.lastChild.textContent = net || "";
+  for (const a of p.getAnimations()) a.cancel();  // swipe after swipe: it starts again
+  p.animate([{opacity: 0}, {opacity: 1, offset: .1}, {opacity: 1, offset: .65}, {opacity: 0}], 1100);
+  if (d && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+    $("#msgs").animate([{transform: `translateX(${d * 40}%)`, opacity: 0}, {transform: "none", opacity: 1}], {duration: 220, easing: "ease-out"});
+}
 // iOS takes a tap as "just the hover" and sends no click when anything visible on the page changes in the moment after it (a line
 // arriving, the status line or a list redrawn, the page still loading): the tab highlights and doesn't open, ☰ needs more taps, and a
 // slower press works. Pointer events aren't held back like that, so a tap on the navigation controls that got no click within 400ms
