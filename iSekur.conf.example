@@ -54,6 +54,7 @@ web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 248       ; the webchat's tab list width in px (120-600)
 snotice_format = on        ; the *snotices tab (server notices to IRC operators) in the theme's colors, with bold and italics; off: plain text. Its right click menu switches it
+mobile_gestures = on       ; the webchat on a phone: swipe sideways over the chat for the next or previous tab, over the top bar for one with activity, over an open list to close it; off: none of these
 web_unread_badge = on      ; off: no count of unread messages next to the webchat's tabs
 
 # The iSekur banner at startup: in the theme's colors, or white and gray.

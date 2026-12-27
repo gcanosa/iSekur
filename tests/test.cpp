@@ -5730,6 +5730,10 @@ end)
                 sy.exec(yb, "/set web_compact off"), told = false;
                 sy.exec(yb, "/set web_nick_grouping off");  // and web_nick_grouping
                 assert(told && tw.theme_json().find("\"group\":\"off\"") != std::string::npos);
+                told = false, sy.exec(yb, "/set mobile_gestures off");  // and mobile_gestures, on unless it's set
+                assert(told && tw.theme_json().find("\"swipe\":0") != std::string::npos);
+                sy.exec(yb, "/set mobile_gestures on");
+                assert(tw.theme_json().find("\"swipe\":1") != std::string::npos);
                 sy.exec(yb, "/set web_nick_grouping on"), sy.listener = heard;
             }
             // a highlighted tab's color is drawn on the tab list: tinted for that, not for the badge's red (where it would turn black)

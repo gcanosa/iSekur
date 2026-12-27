@@ -88,6 +88,12 @@ After that, `/server irc.sekurnet.org 6697 -tls -save` (without `-save` it is on
 
 Questions, bugs and ideas: **#iSekur** on **irc.sekurnet.org**, iSekur's sponsored network, or a GitHub issue.
 
+## Thanks
+
+[TehPeGaSuS](https://github.com/TehPeGaSuS), for code: <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd> by word
+([#3](https://github.com/gcanosa/iSekur/pull/3)) and <kbd>Tab</kbd> completing channels in messages
+([#5](https://github.com/gcanosa/iSekur/pull/5)).
+
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Copyright (C) 2026 Gerardo Canosa. The vendored termbox2 is MIT.

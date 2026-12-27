@@ -1295,7 +1295,7 @@ static const std::vector<GuidePage> GUIDE = {
     {"The webchat, day to day", {
         G_HEAD("On a phone"),
         "  Share, then " BOLD "Add to Home Screen" RESET " makes it an app.",
-        "  A long press opens the menus a right click does.",
+        "  Long press: menus. Swipe the chat: next tab; the top bar: an active one.",
         "",
         G_HEAD("In the browser"),
         "  " BOLD "‹" RESET " folds the tab list, " BOLD "›" RESET " opens it. " BOLD "👥" RESET " hides the users.",

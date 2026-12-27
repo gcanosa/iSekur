@@ -739,10 +739,16 @@ kbd { display: inline-block; min-width: 1.75em; padding: .125rem .4375rem; borde
 #dpw .btns.meas button { flex: none; } #dpw .btns.tight .lb { display: none; } #dpw .btns.tight button { font-size: 1.125rem; }  /* pwFit: the labels don't fit on one row, so the icons alone */
 #radtap { position: fixed; z-index: 20; left: 50%; bottom: calc(4rem + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: var(--ctl); padding: 0 1.25rem; border: 0; border-radius: 99px; background: var(--accent); color: var(--t-go-fg); font: 600 .9375rem/1.5 var(--ui); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / 35%); }
 
+/* scrolled up: back to the newest line. Over the end of the chat, under what slides or pops up over it (4 and more) */
+#down { grid-area: msgs; place-self: end center; z-index: 3; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); margin-bottom: .5rem; padding: 0; border: 1px solid var(--t-win-line); border-radius: 99px;
+  background: var(--dlg-bg, var(--t-panel)); color: var(--t-win-dim); box-shadow: 0 .125rem .5rem rgb(0 0 0 / 25%); opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
+#down.on { opacity: 1; visibility: visible; }
+@media (hover: hover) { #down:hover { color: var(--t-win-fg); } }
+
 /* ===== the zen plugin's focus view (isekur.view) ===== the messages alone in a centered column, the input under them, the lines
    before the last few dimmed (zenDim marks those with .zf); Esc on an empty line leaves it */
 #app.zen { --zen: max(0px, (100% - var(--zenw, 80ch)) / 2); grid-template: "msgs" minmax(0, 1fr) "input" auto / minmax(0, 1fr); }
-#app.zen > :not(#msgs):not(#input) { display: none !important; }
+#app.zen > :not(#msgs, #input, #down) { display: none !important; }
 #app.zen #msgs { display: flex; flex-direction: column; padding: 2rem var(--zen) .5rem; } #app.zen #msgs > :first-child { margin-top: auto; }  /* a short chat rests on the input, where the eyes are */
 #app.zen #input { margin: 0 calc(var(--zen) + .375rem) .75rem; }
 #app.zen:not(.zenev) #msgs :is(.l.noise, .l.fsum) { display: none; }
@@ -796,6 +802,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   #input::before { inset: .25rem max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)) !important; border-radius: 12px; }
   #line { height: var(--ctl); padding-left: .875rem; } #prompt { display: none; }  /* no room for it: the empty line's hint says where it goes */
   /* the status line only when it has something to say; a terminal client's bar is longer than the phone: swipe it sideways instead of cutting it off */
+  :root.swipes :is(#msgs, #topic, #side, #foot, #nicks) { touch-action: pan-y pinch-zoom; }  /* sideways is ours: swipeOn() */
   #status { min-height: 0; padding: 0 1rem; } #app:not(.classic) :is(#sti, #stl > :not(.err, .typing, .more, .say)) { display: none; }
   #app.classic #status { padding: .25rem max(1rem, env(safe-area-inset-right)) .25rem max(1rem, env(safe-area-inset-left)); font-size: .75rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } #status::-webkit-scrollbar { display: none; }
   #app.classic :is(#stl, #sti, #dccbar) { flex: none; overflow: visible; text-overflow: clip; }
@@ -858,7 +865,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
 .win-95 :is(dialog, #lock) .wbtns .c { order: 3; } .win-95 :is(dialog, #lock) .wbtns .c::after { content: "\00d7"; } .win-95 :is(dialog, #lock) .wbtns .m::after { content: "_"; } .win-95 :is(dialog, #lock) .wbtns .z { display: none; }
 .win-95 .wbtns:not(.deco) .c:active { border-color: var(--in); box-shadow: inset 1px 1px #808080; }
 /* buttons, raised, the default one outlined; the header's and the tools' as a toolbar's, with Windows 2000 style icons (.px) instead of the line ones */
-.win-95 :is(dialog .btns button, #lock button, .flist .b button, .flist .b a, .bio .add, #srvnew, .perf .peek, #plugtabs button, #bkinds button, #dpw-tabs button, #logbar button, #loghead button, #logcal .mh button, #dchoice .ci, #pal-ok, .toast button, #radtap, #aupd, #foot button, #topic button) {
+.win-95 :is(dialog .btns button, #lock button, .flist .b button, .flist .b a, .bio .add, #srvnew, .perf .peek, #plugtabs button, #bkinds button, #dpw-tabs button, #logbar button, #loghead button, #logcal .mh button, #dchoice .ci, #pal-ok, .toast button, #radtap, #down, #aupd, #foot button, #topic button) {
   border: 1px solid; border-color: var(--out); border-radius: 0; background: #c0c0c0; color: #000; box-shadow: var(--out-in); font-weight: 400; }
 .win-95 :is(dialog .btns button.go, #lock button:not([type]), #pal-ok) { box-shadow: 0 0 0 1px #000, var(--out-in); }
 .win-95 :is(dialog, #lock, #foot, #topic) button:active, .win-95 :is(#plugtabs, #bkinds, #dpw-tabs) button.on { border-color: var(--in); box-shadow: inset 1px 1px #808080; } .win-95 :is(#plugtabs, #bkinds, #dpw-tabs) button.on { background: #dfdfdf; font-weight: 700; }
@@ -900,6 +907,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   <div id="topic"><button id="menu" aria-label="Windows">☰</button><b class="cn"></b><span class="t"></span><span class="tm"></span><button id="nickbtn" aria-label="Users"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/><circle cx="9" cy="7" r="4"/></svg><svg class="px" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><defs><radialGradient id="w2h" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffe8cc"/><stop offset="1" stop-color="#c98a58"/></radialGradient><linearGradient id="w2ut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe0d8"/><stop offset="1" stop-color="#0c7a78"/></linearGradient><linearGradient id="w2ub" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cb4ff"/><stop offset="1" stop-color="#1c3ca8"/></linearGradient></defs><path d="M6.45 8.9c0-3 2-4.5 4.05 -4.5s4.05 1.5 4.05 4.5z" fill="url(#w2ut)" stroke="#1e2a50" stroke-width=".9" stroke-linejoin="round"/><circle cx="10.5" cy="2.7800000000000002" r="2.16" fill="url(#w2h)" stroke="#6a4020" stroke-width=".8"/><path d="M1.5 14.5c0-3 2-4.5 4.5 -4.5s4.5 1.5 4.5 4.5z" fill="url(#w2ub)" stroke="#1e2a50" stroke-width=".9" stroke-linejoin="round"/><circle cx="6" cy="7.7" r="2.4" fill="url(#w2h)" stroke="#6a4020" stroke-width=".8"/></svg><span class="uc"></span></button><button id="bell" aria-label="Notifications"></button><button id="logout" aria-label="Logout"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h4a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-4M3 12h11M10 8l4 4-4 4"/></svg><svg class="px" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><defs><linearGradient id="w2d" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9965a"/><stop offset="1" stop-color="#7a4012"/></linearGradient><linearGradient id="w2a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8f090"/><stop offset="1" stop-color="#1d8a1a"/></linearGradient></defs><rect x="1.5" y="1.5" width="8" height="13" fill="url(#w2d)" stroke="#4a2408"/><circle cx="7.6" cy="8.6" r=".8" fill="#ffd84a"/><path d="M7.5 6.5h3.5V4l4.4 4-4.4 4V9.5H7.5z" fill="url(#w2a)" stroke="#105c10" stroke-width=".9" stroke-linejoin="round"/></svg></button></div>
   <main id="msgs" aria-live="polite"></main>
   <main id="msgs2" title="Click: type here"></main>
+  <button id="down" type="button" title="To the newest message" aria-label="To the newest message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
   <aside id="nicks2"></aside>
   <aside id="nicks"></aside>
   <div id="status"><span id="stl"></span><span id="sti"></span><span id="dccbar" title="Files and transfers"></span></div>
@@ -1808,6 +1816,7 @@ function renderStatus() {
   moreShown = !atBottom();  // before the line is emptied: on a phone it then has no height, and Safari, asked to measure, scrolls the chat back by that much (the last message ended up under it)
   const b = bufs.get(active), st = $("#stl"), si = $("#sti"); st.textContent = si.textContent = "";
   $("#clip").classList.toggle("on", !!(b && b.drop && !b.ask));  // a plugin takes files in this tab (shown on touch screens only)
+  $("#down").classList.toggle("on", moreShown && !!b && !topTab(b));  // /list and the guide are read from the top
   if (!b) return;
   const sv = stat.srv[b.srv], down = b.state === "connected" ? "" : b.state === "disconnected" ? "disconnected" : "connecting";
   const lag = !down && sv && (sv[1] >= 1 || stat.lag) ? sv[1].toFixed(1) + "s" : "", typing = b.typing && b.typing.length ? typingText(b.typing) : "";
@@ -1964,6 +1973,7 @@ function renderMsgs() {
   if (!topTab(b)) dayMark(frag);
   m.classList.toggle("avs", !classicTheme() && hasAv(b));
   m.append(frag); tsFit(m); m.scrollTop = b.top != null ? b.top : topTab(b) ? 0 : m.scrollHeight;  // the /list table and the guide open at their top
+  m.pin_ = atBottom(); if (moreShown === m.pin_) renderStatus();  // the same scrollTop as in the tab before (0) sends no scroll event
   moreLines();
   renderPane2();
 }
@@ -2277,6 +2287,7 @@ function applyTheme() {
   set("--zenw", theme.zen ? theme.zen.w + "ch" : "");
   tokens();
   zenDim();
+  swipeOn();
 }
 // the focus view: the last theme.zen.n shown lines keep full strength (.zf), CSS dims the ones before them
 function zenDim() {
@@ -2410,7 +2421,7 @@ function onMsg(ev) {
     let old = bufs.get(m.id); const fresh = !!m.nicks;  // no "nicks": unchanged since the last one
     if (syncing && old && (old.name !== m.name || old.type !== m.type)) old = undefined;  // iSekur restarted: another tab has that number now
     m.lines = old ? old.lines : [];
-    if (old) m.first = old.first, m.noMore = old.noMore;
+    if (old) m.first = old.first, m.noMore = old.noMore, m.top = old.top;
     if (fresh) m.nickmap = new Map(m.nicks.map(e => [ircLower(e[1]), e]));
     else m.nicks = old ? old.nicks : [], m.nickmap = old ? old.nickmap : new Map();
     bufs.set(m.id, m);
@@ -5174,7 +5185,7 @@ function askExit(msg, restart) {
     .then(v => { if (v !== null) send({t: "input", buf: active, text: cmd + "-y " + msg}); });
 }
 let fontAsked = 0;  // when Alt+[ / Alt+] was last pressed here: the new size shows in the status line
-function action(a) {
+function action(a, d = 1) {  // d -1: next_active looks backward
   const n = order.indexOf(active), sz = order.length, at = i => order[((i % sz) + sz) % sz];
   if (a === "quit") askExit("");  // like the terminal's: asks first
   else if (a === "color_palette") { line.focus(); palOpen(true); }
@@ -5199,7 +5210,7 @@ function action(a) {
   else if (/^tab_\d+$/.test(a)) { const t = +a.slice(4) - 1; if (t >= 0 && t < sz) select(order[t]); }
   else if (a === "next_active") {  // the most active of the others, the nearest first
     let best = null;
-    for (let i = 1; i < sz; i++) { const b = bufs.get(at(n + i)); if (b && b.act > (best ? bufs.get(best).act : 0)) best = at(n + i); }
+    for (let i = 1; i < sz; i++) { const b = bufs.get(at(n + d * i)); if (b && b.act > (best ? bufs.get(best).act : 0)) best = at(n + d * i); }
     if (best !== null) select(best);
   } else if (a === "next_server" || a === "prev_server") {  // the top level: server tabs and the ones of no network (cmd)
     const d = a === "next_server" ? 1 : -1;
@@ -5266,6 +5277,8 @@ $("#msgs").addEventListener("scroll", () => {
   if (moreShown === atBottom()) renderStatus();
   moreLines();
 });
+$("#down").onmousedown = e => e.preventDefault();  // the line keeps the focus, a phone its keyboard
+$("#down").onclick = () => { $("#msgs").scrollTop = $("#msgs").scrollHeight; };
 // a resize (the nick list shown or hidden, the window, /split's divider) rewraps the lines: a pane that was
 // at the bottom stays there, no -- MORE -- for a line pushed off by the rewrap
 // at the bottom (pin_), so is a font that loads late (mirc's Fixedsys) and makes the lines taller
@@ -5661,11 +5674,34 @@ for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, (
 document.addEventListener("click", e => { if (Date.now() < lpUntil) e.preventDefault(), e.stopImmediatePropagation(); }, true);
 document.addEventListener("contextmenu", e => { clearTimeout(lpT); if (e.isTrusted && lpOpen) e.preventDefault(), e.stopImmediatePropagation(); }, true);  // the browser's own after ours: one menu
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+// a phone: a quick swipe sideways over the chat goes to the next / previous tab, over the header to the next / previous one with activity,
+// and over an open list it puts the list away. Not from the screen's edges (the system's "back"), on a player, or with text selected
+let swipe = null;
+function swipeOn() { document.documentElement.classList.toggle("swipes", theme.swipe !== 0 && !(vv && vv.scale > 1.01)); }  // /set mobile_gestures; zoomed in, a finger moves the page
+if (vv) vv.addEventListener("resize", swipeOn);
+document.addEventListener("pointerdown", e => {  // capture: before the press that closes a list
+  swipe = null;  // a second finger ends it too
+  if (e.pointerType !== "touch" || !e.isPrimary || !narrow.matches || locked || $("#ctx") || !document.documentElement.classList.contains("swipes")) return;
+  if (e.clientX < 24 || e.clientX > innerWidth - 24 || e.target.closest("audio, video, input") || !getSelection().isCollapsed) return;
+  const list = $("#side.open") || $("#nicks.open"), on = e.target.closest("#msgs, #topic, #side, #foot, #nicks");
+  if (!on || (list && /^(msgs|topic)$/.test(on.id))) return;
+  swipe = {on: on.id, list, x: e.clientX, y: e.clientY, at: e.timeStamp};
+}, true);
+document.addEventListener("pointercancel", () => { swipe = null; }, true);  // the browser scrolls with it
+document.addEventListener("pointerup", e => {
+  const s = swipe; swipe = null;
+  if (!s || lpOpen || e.timeStamp - s.at > 600) return;
+  const dx = e.clientX - s.x, d = dx < 0 ? 1 : -1, was = active;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(e.clientY - s.y)) return;
+  if (s.list) { if ((s.list.id === "side") === (d > 0)) s.list.classList.remove("open"); }  // the way it came in
+  else if (s.on === "msgs") action(d > 0 ? "next_tab" : "prev_tab");
+  else { action("next_active", d); if (active === was) flashMsg("no other tab has activity", 1500); }
+}, true);
 // iOS takes a tap as "just the hover" and sends no click when anything visible on the page changes in the moment after it (a line
 // arriving, the status line or a list redrawn, the page still loading): the tab highlights and doesn't open, ☰ needs more taps, and a
 // slower press works. Pointer events aren't held back like that, so a tap on the navigation controls that got no click within 400ms
 // (WebKit decides within 350ms) is made one; a real click that comes late for the same spot is dropped, so nothing toggles twice
-const TAPS = "#menu, #nickbtn, #side .tab, #foot button, #nicks .u, #nicks .hd, .l.fsum";  // .l.fsum: eventshidemgr's row, which is where lines are arriving
+const TAPS = "#menu, #nickbtn, #down, #side .tab, #foot button, #nicks .u, #nicks .hd, .l.fsum";  // .l.fsum: eventshidemgr's row, which is where lines are arriving
 let tapT = 0, tapD = null, tapS = null;
 document.addEventListener("pointerdown", e => {
   clearTimeout(tapT);
