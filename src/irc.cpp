@@ -1879,9 +1879,10 @@ void Core::handle(Server* s, const Msg& m) {
         LK kind = notice ? LK::NOTICE : LK::MSG;
         // a NOTICE from a server while you are +o/+s: the *snotices tab, not your server tab. The source says it, not
         // the text ("*** Notice -- ..." is only some ircds' wording; Unreal's has none): like WeeChat, no address and
-        // a dot, which a nick can't have. Labeled, it answers a command you typed (/quote CLASS): that command's tab
+        // a dot, which a nick can't have. Labeled, it answers a command you typed (/quote CLASS): that command's tab.
+        // Said to a channel, it is the channel's, as anyone else's notice there
         bool answer = notice && server_msg && label_id;
-        bool snote = !answer && notice && server_msg && m.prefix.find('@') == std::string::npos &&
+        bool snote = !answer && notice && server_msg && !s->is_chan(tgt) && m.prefix.find('@') == std::string::npos &&
                      m.prefix.find('.') != std::string::npos && s->state == SS::CONNECTED &&
                      s->umodes.find_first_of("os") != std::string::npos;
         bool locked = false;  // /e2e: decrypted

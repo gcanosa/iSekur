@@ -1311,6 +1311,10 @@ int main() {
             assert(sn->lines.size() == 2 && ts->status->lines.size() == n + 2);
             feed(":bob!u@h NOTICE me :hi");  // an address: a user
             assert(sn->lines.size() == 2);
+            Buffer* sc = core.open(ts, BT::CHANNEL, "#sc");  // to a channel: said there, as any notice
+            feed(":irc.t NOTICE #sc :*** Notice -- Client connecting: z (u@h)");
+            assert(sn->lines.size() == 2 && sc->lines.back().text.find("Client connecting: z") != std::string::npos && sc->lines.back().badge_kind != 's');
+            core.close(sc);
             // unread there: counted, without a message's color; none while it is on screen
             assert(sn != core.active && sn->unread == 2 && sn->activity == 1);
             core.mark_all_read();
