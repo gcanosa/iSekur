@@ -90,7 +90,9 @@ Questions, bugs and ideas: **#iSekur** on **irc.sekurnet.org**, iSekur's sponsor
 
 ## Thanks
 
-[TehPeGaSuS](https://github.com/TehPeGaSuS), for code: <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd> by word
+Koragg, [PeGaSuS](https://github.com/TehPeGaSuS) and Geronimo, for help, testing and feedback.
+
+PeGaSuS for code too: <kbd>Ctrl+←</kbd> / <kbd>Ctrl+→</kbd> by word
 ([#3](https://github.com/gcanosa/iSekur/pull/3)) and <kbd>Tab</kbd> completing channels in messages
 ([#5](https://github.com/gcanosa/iSekur/pull/5)).
 
