@@ -29,8 +29,7 @@
   --soft: color-mix(in srgb, var(--fg) 7%, transparent); --hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --foot: calc(var(--ctl) + .75rem);
 }
-/* the chat's columns, measured once in the chat's own font (a ch differs with each size): every line, mark and preview shares them */
-@property --time { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* the nick column, measured once in the chat's own font (a ch differs with each size): every line, mark and preview shares it */
 @property --nick { syntax: "<length>"; inherits: true; initial-value: 0px; }
 * { box-sizing: border-box; scrollbar-color: color-mix(in srgb, var(--muted) 75%, transparent) transparent; }  /* the -webkit- rules: older Safari */
 ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
@@ -195,10 +194,10 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
 #app.notopic #topic.hide { background: none; box-shadow: none; color: var(--fg); }  /* a theme without a topic bar: only its buttons left, on the chat's color */
 
 /* ===== the chat ===== a line is time | nick | text, with one unbroken rail between nick and text */
-:is(#msgs, #msgs2, #loglines) { overflow-y: auto; overflow-wrap: anywhere; --time: calc(var(--tsn, 5) * .8125ch + min(var(--tsn, 5), 1) * .55rem); }  /* --tsn: tsFit() */
+:is(#msgs, #msgs2, #loglines) { overflow-y: auto; overflow-wrap: anywhere; --time: calc(var(--tsn, 5) * 1ch + min(var(--tsn, 5), 1) * .55rem); }  /* --tsn: tsFit(). Its ch is that of who uses it, the time and the marks, one size: a browser with a minimum font size draws them bigger than .8125rem */
 #msgs, #msgs2 { padding: .75rem 0; }
-.l { position: relative; display: grid; grid-template: "ts nk tx" / var(--time) var(--nick) minmax(0, 1fr); padding: 0 1rem; }
-.l .ts { grid-area: ts; padding-block: var(--lpad); font-size: .8125rem; line-height: calc(var(--lh) * 1rem); font-variant-numeric: tabular-nums; color: var(--t-dim); }  /* tabular: in a sans font 19:11 is as wide as 19:09 */
+.l { position: relative; display: grid; grid-template: "ts nk tx" / auto var(--nick) minmax(0, 1fr); padding: 0 1rem; }
+.l .ts { grid-area: ts; width: var(--time); white-space: nowrap; padding-block: var(--lpad); font-size: .8125rem; line-height: calc(var(--lh) * 1rem); font-variant-numeric: tabular-nums; color: var(--t-dim); }  /* tabular: in a sans font 19:11 is as wide as 19:09 */
 .l .nk { grid-area: nk; justify-self: end; max-width: 100%; padding: var(--lpad) .75rem var(--lpad) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .l .tx { grid-area: tx; padding: var(--lpad) 0 var(--lpad) .75rem; border-left: 1px solid var(--t-rail); white-space: pre-wrap; }
 /* the minute (.st) or the writer (.sn) of the line above: in the page for copying and screen readers, drawn only under the mouse */
@@ -290,20 +289,20 @@ html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are 
 /* a mark is a row like the others: "new" ends in the nick column, its line is in the text's. A day's words can be wider than the nick column,
    so they come after the rail (::before, up to its right edge), then the line: the rail stays in its place whatever they say */
 .newmark, .daymark { display: grid; grid-template-columns: minmax(max-content, calc(var(--time) + var(--nick) - .75rem)) .75rem minmax(0, 1fr); justify-items: end; align-items: center; padding: 0 1rem; font-size: .8125rem; line-height: 2.25rem; white-space: nowrap; }
-.newmark { font-weight: 600; color: var(--t-marker); } .daymark { color: var(--day-fg, var(--t-dim)); }
+.newmark { color: var(--t-marker); } .newmark b { font-weight: 600; }  /* not on .newmark: a bold ch is wider, --time would be too */ .daymark { color: var(--day-fg, var(--t-dim)); }
 :is(.newmark, .daymark)::after { content: ""; grid-column: 3; justify-self: stretch; align-self: stretch; border-left: 1px solid var(--t-rail); background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
 .daymark { --rail: calc(var(--time) + var(--nick) + 1px); grid-template-columns: var(--rail) max-content minmax(0, 1fr); column-gap: .75rem; } .tsright .daymark { --rail: calc(var(--nick) + 1px); }
 .daymark::before { content: ""; justify-self: stretch; align-self: stretch; border-right: 1px solid var(--t-rail); }
 .daymark::after { border: 0; background-image: linear-gradient(color-mix(in srgb, currentColor 50%, transparent) 0 0); }  /* half its color, as in the inline layout */
 /* timestamp_align = right: the time in its own column at the right edge */
-.tsright .l { grid-template: "nk tx ts" / var(--nick) minmax(0, 1fr) var(--time); } .tsright .l .ts { text-align: right; }
+.tsright .l { grid-template: "nk tx ts" / var(--nick) minmax(0, 1fr) auto; } .tsright .l .ts { text-align: right; }
 .tsright .newmark { grid-template-columns: minmax(max-content, calc(var(--nick) - .75rem)) .75rem minmax(0, 1fr); }
 /* /set timestamp_hover on: the time hidden (its column kept), in quick under the mouse, out slowly */
 .tshover .l .ts { opacity: 0; transition: opacity 1.5s ease-out; }
 .tshover .l:is(:hover, :active) .ts { opacity: 1; transition: opacity .15s ease-in; }  /* :active: a finger held on the line */
 /* a theme with nick_width = 0 (mirc, irssi, bitchx): "[12:34] <nick> text" in one flow, no columns */
 .inline .l { display: block; padding: .0625rem 1rem; }
-.inline .l > :is(.ts, .nk, .tx) { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 1rem; line-height: inherit; }
+.inline .l > :is(.ts, .nk, .tx) { display: inline; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 1rem; line-height: inherit; }
 .inline .l.art { padding-block: 0; line-height: 1; }
 /* /help: one block, the list in two columns; a row's rest goes on under its text */
 .l.lhelp > .tx { white-space: normal; } .inline .l.lhelp { display: flex; gap: 1ch; } .inline .l.lhelp > .tx { flex: 1; min-width: 0; } .inline .l.lhelp > .nk { display: none; } .inline.tsright .l.lhelp > .ts { order: 1; }
@@ -782,7 +781,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   /* a message: its writer and time over its text; an event, one quiet row */
   .l, .tsright .l { grid-template: "nk ts" "tx tx" / minmax(0, 1fr) auto; padding: 0 max(.875rem, env(safe-area-inset-right)) 0 max(.875rem, env(safe-area-inset-left)); }
   .avs .l.k-msg .nk { padding-right: 0; } .avp { position: static; vertical-align: -.25rem; margin-right: .375rem; }
-  .l .nk { justify-self: start; padding: 0; font-weight: 600; font-size: .9375rem; line-height: 1.375rem; } .l .ts { padding: 0; font-size: .75rem; line-height: 1.375rem; }
+  .l .nk { justify-self: start; padding: 0; font-weight: 600; font-size: .9375rem; line-height: 1.375rem; } .l .ts { width: auto; padding: 0; font-size: .75rem; line-height: 1.375rem; }
   .l .tx { padding: 0; border: 0; line-height: 1.45; } .l .em { padding-left: 0; border: 0; }
   .l:is(.k-msg, .k-notice, .k-action):where(:not(.sn)) { margin-top: var(--lgap); } .l + .l.sn > :is(.nk, .ts) { display: none; } .l.sn .tx { padding-top: .125rem; }
   .l:not(.k-msg, .k-notice, .table) { grid-template: "nk tx" / 1.25rem minmax(0, 1fr); } .l:not(.k-msg, .k-notice) .ts { display: none; } .l:not(.k-msg, .k-notice, .k-action, .art, .sn) { margin-top: .25rem; }
@@ -1971,7 +1970,7 @@ function renderMsgs() {
   const frag = document.createDocumentFragment();
   const mark = b.unread > 0 && b.unread < b.lines.length ? b.lines.length - b.unread : -1;
   b.lines.forEach((l, i) => {
-    if (i === mark) { dayMark(frag, l); const d = document.createElement("div"); d.className = "newmark"; d.textContent = "new"; frag.append(d); }
+    if (i === mark) { dayMark(frag, l); const d = document.createElement("div"); d.className = "newmark"; d.append(el("b", "", "new")); frag.append(d); }
     addLine(frag, b, l);
   });
   if (!topTab(b)) dayMark(frag);
