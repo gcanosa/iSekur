@@ -112,7 +112,7 @@
 #endif
 
 #define lua_tmpnam(b,e) { \
-        strcpy(b, LUA_TMPNAMTEMPLATE); \
+        memcpy(b, LUA_TMPNAMTEMPLATE, sizeof(LUA_TMPNAMTEMPLATE));  /* iSekur: not strcpy */ \
         e = mkstemp(b); \
         if (e != -1) close(e); \
         e = (e == -1); }

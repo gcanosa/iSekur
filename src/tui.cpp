@@ -3093,7 +3093,7 @@ void Tui::draw_pal(int W, int y) {
         Style pv = T.get("chat");
         std::string code = std::string(pal.b ? "\x02" : "") + (pal.u ? "\x1f" : "") + (pal.i ? "\x1d" : "");
         if (pal.fg >= 0 || pal.bg >= 0) {
-            char cc[12];
+            char cc[32];  // room for any two ints: GCC can't tell they're colors, 0-98
             int fg = pal.fg >= 0 ? pal.fg : pal_light(pal.bg) ? 1 : 0;
             snprintf(cc, sizeof cc, pal.bg >= 0 ? "\x03%02d,%02d" : "\x03%02d", fg, pal.bg);
             code += cc;

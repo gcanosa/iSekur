@@ -1002,7 +1002,7 @@ void mirc_walk(const std::string& s, Style base,
         case 0x0f: st = base; i++; continue;
         case 0x03: {
             i++;
-            int fg, bg;
+            int fg = 0, bg = 0;
             if (!num(fg)) { st.fg = base.fg, st.bg = base.bg; continue; }
             if (fg < 99) st.fg = mirc_pal[fg];
             else st.fg = base.fg;

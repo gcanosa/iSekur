@@ -1,5 +1,12 @@
 // termbox2 implementation unit (C, so the header compiles as intended).
 #define TB_IMPL
+// termbox2.h asks for POSIX (_XOPEN_SOURCE), and then these two hide cfmakeraw (NetBSD: wcwidth, strerror_r and select's timeval too)
+#ifdef __NetBSD__
+#define _NETBSD_SOURCE
+#endif
+#ifdef __OpenBSD__
+#define _BSD_SOURCE
+#endif
 #include "termbox2.h"
 
 // Keys sent by terminals in "extended" modes (tmux extended-keys, iTerm2/kitty/
