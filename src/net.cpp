@@ -192,6 +192,16 @@ static SSL_CTX* new_client_ctx() {
     return c;
 }
 
+// the name (or the IP address) the server's certificate must carry. Not SSL_set1_host: OpenSSL 4 deprecates it, and what it has instead isn't
+// in OpenSSL 3 or LibreSSL. OpenSSL 4 refuses a name it finds malformed ("irc.example.org."): with no name set, any valid certificate passes
+bool tls_name(SSL* ssl, const std::string& host) {
+    in6_addr ip;
+    X509_VERIFY_PARAM* p = SSL_get0_param(ssl);
+    if (inet_pton(AF_INET, host.c_str(), &ip) == 1 || inet_pton(AF_INET6, host.c_str(), &ip) == 1) return X509_VERIFY_PARAM_set1_ip_asc(p, host.c_str()) == 1;
+    return !host.empty() && X509_VERIFY_PARAM_set1_host(p, host.c_str(), host.size()) == 1;
+}
+static std::string bad_name(const std::string& host) { return "can't check the TLS certificate: \"" + host + "\" isn't a valid host name"; }
+
 // not loopback, private, CGNAT, link-local, multicast or unspecified: somewhere on the internet
 bool public_addr(const sockaddr* sa) {
     if (sa->sa_family == AF_INET) {
@@ -344,8 +354,8 @@ static bool fetch_once(const std::string& url, size_t cap, int& status, std::str
         SSL_set_fd(ssl, fd);
         in6_addr ip;
         bool literal = inet_pton(AF_INET, host.c_str(), &ip) == 1 || inet_pton(AF_INET6, host.c_str(), &ip) == 1;
-        if (!literal) SSL_set_tlsext_host_name(ssl, host.c_str()), SSL_set1_host(ssl, host.c_str());
-        else X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), host.c_str());
+        if (!literal) SSL_set_tlsext_host_name(ssl, host.c_str());
+        if (!tls_name(ssl, host)) { err = bad_name(host); SSL_free(ssl); ::close(fd); return false; }
         SSL_set_verify(ssl, SSL_VERIFY_PEER, nullptr);
     }
     // the file part of an upload: what comes before the file's bytes, after them, and the file's size
@@ -569,7 +579,7 @@ bool Conn::start_tls() {
     SSL_set_fd(ssl, fd);
     SSL_set_mode(ssl, SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
     SSL_set_tlsext_host_name(ssl, host.c_str());
-    if (tls == 1) SSL_set1_host(ssl, host.c_str());
+    if (tls == 1 && !tls_name(ssl, host)) { err = bad_name(host); return false; }
     st = HANDSHAKE;
     return true;
 }

@@ -86,6 +86,7 @@ private:
 };
 
 std::string ssl_errstr();
+bool tls_name(SSL* ssl, const std::string& host);  // the certificate must be for this host; false: OpenSSL won't check it, so don't connect
 // a server's certificate chain and private key into ctx: "~/" is the home folder, and a file that can't be read is named in err
 bool load_server_cert(SSL_CTX* ctx, std::string crt, std::string key, const std::string& what, std::string& err);
 // WebSocket framing (RFC 6455). mask: a client's frames are masked (4 random bytes).

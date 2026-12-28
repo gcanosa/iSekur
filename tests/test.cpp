@@ -26,6 +26,9 @@
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
+#include <openssl/x509v3.h>
+#include <openssl/bio.h>
+#include <openssl/err.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include "core.h"
@@ -4295,6 +4298,37 @@ int main() {
         assert(!Server::tap && !bnc.running());
         ts->nick = nick0, chb->topic.clear(), chb->nicks.erase("bob"), ts->conn.out.clear(), ts->sendq.clear();
         core.cfg.erase("bnc");
+    }
+
+    {  // tls_name: a real handshake with a certificate for one name and two addresses passes for those only, whatever the OpenSSL version
+        char d[] = "/tmp/isekur-tls-XXXXXX";
+        assert(mkdtemp(d));
+        std::string crt = std::string(d) + "/s.crt", key = std::string(d) + "/s.key", err;
+        assert(gen_selfsigned(crt, key, err));
+        FILE* f = fopen(crt.c_str(), "r");
+        X509* x = PEM_read_X509(f, nullptr, nullptr, nullptr);
+        fclose(f), f = fopen(key.c_str(), "r");
+        EVP_PKEY* pk = PEM_read_PrivateKey(f, nullptr, nullptr, nullptr);
+        fclose(f);
+        X509_EXTENSION* san = X509V3_EXT_conf_nid(nullptr, nullptr, NID_subject_alt_name, (char*)"DNS:irc.example.org,IP:192.0.2.1,IP:::1");
+        assert(x && pk && san && X509_add_ext(x, san, -1) == 1 && X509_sign(x, pk, EVP_sha256()));
+        SSL_CTX *sc = SSL_CTX_new(TLS_server_method()), *cc = SSL_CTX_new(TLS_client_method());
+        assert(SSL_CTX_use_certificate(sc, x) == 1 && SSL_CTX_use_PrivateKey(sc, pk) == 1 && X509_STORE_add_cert(SSL_CTX_get_cert_store(cc), x) == 1);
+        auto shake = [&](const std::string& host) {  // 1: connected, 0: the certificate was refused, -1: the name was, before connecting
+            SSL *s = SSL_new(sc), *c = SSL_new(cc);
+            BIO *a = nullptr, *b = nullptr;
+            assert(BIO_new_bio_pair(&a, 0, &b, 0) == 1);
+            SSL_set_bio(s, a, a), SSL_set_bio(c, b, b), SSL_set_accept_state(s), SSL_set_connect_state(c), SSL_set_verify(c, SSL_VERIFY_PEER, nullptr);
+            int r = tls_name(c, host) ? 0 : -1;
+            for (int i = 0; i < 20 && r == 0; i++) ERR_clear_error(), r = SSL_do_handshake(c) == 1, SSL_do_handshake(s);
+            SSL_free(s), SSL_free(c), ERR_clear_error();
+            return r;
+        };
+        assert(shake("irc.example.org") == 1 && shake("192.0.2.1") == 1 && shake("::1") == 1);
+        assert(shake("irc.example.com") == 0 && shake("192.0.2.2") == 0 && shake("::2") == 0);
+        assert(shake("irc.example.com.") != 1 && shake("bad..name") != 1 && shake("") == -1);  // OpenSSL 4 won't take the first two: never "connected"
+        X509_EXTENSION_free(san), X509_free(x), EVP_PKEY_free(pk), SSL_CTX_free(sc), SSL_CTX_free(cc);
+        std::filesystem::remove_all(d);
     }
 
     {  // SASL EXTERNAL: a client certificate in [bnc] certfp logs in with no password; another certificate, or none, is refused

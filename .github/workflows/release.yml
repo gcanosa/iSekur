@@ -23,7 +23,7 @@ jobs:
             libs: ''
           - os: macos-latest    # OpenSSL linked in, so no Homebrew needed
             name: macos-arm64
-            libs: OPENSSL_LIBS="$(brew --prefix openssl@3)/lib/libssl.a $(brew --prefix openssl@3)/lib/libcrypto.a"
+            libs: OPENSSL_CFLAGS="-I$(brew --prefix openssl@3)/include" OPENSSL_LIBS="$(brew --prefix openssl@3)/lib/libssl.a $(brew --prefix openssl@3)/lib/libcrypto.a"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
