@@ -3703,7 +3703,8 @@ int main() {
         auto dial = [&] {
             sockaddr_un ua{};
             ua.sun_family = AF_UNIX;
-            strcpy(ua.sun_path, sp.c_str());
+            assert(sp.size() < sizeof ua.sun_path);
+            memcpy(ua.sun_path, sp.c_str(), sp.size() + 1);  // not strcpy: OpenBSD's linker warns about it
             int fd = socket(AF_UNIX, SOCK_STREAM, 0);
             assert(connect(fd, (sockaddr*)&ua, sizeof ua) == 0);
             return fd;
