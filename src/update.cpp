@@ -54,9 +54,13 @@ std::string update_package() {
     utsname u{};
     if (uname(&u) == 0) {
         std::string s = u.sysname, m = u.machine;
-        if (s == "Darwin" && m == "arm64") return "isekur-macos-arm64";
-        if (s == "Linux" && m == "x86_64") return "isekur-linux-x86_64";
-        if (s == "Linux" && m == "aarch64") return "isekur-linux-arm64";
+#ifdef __GLIBC__
+        const std::string linux_pkg = "isekur-linux-";
+#else
+        const std::string linux_pkg = "isekur-alpine-";  // musl
+#endif
+        if (s == "Darwin" && (m == "arm64" || m == "x86_64")) return "isekur-macos-" + m;
+        if (s == "Linux" && (m == "x86_64" || m == "aarch64")) return linux_pkg + (m == "x86_64" ? m : "arm64");
     }
 #endif
     return "";

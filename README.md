@@ -70,8 +70,9 @@ Unpack one and run `sudo ./install.sh`, which installs it in `/usr/local`.
 
 To test what the next release will have, take the [nightly build](https://github.com/gcanosa/iSekur/releases/tag/nightly),
 made from the newest code every night the tests pass. Unpack it, run `./install.sh ~/.local` (no sudo) and
-`/set update_channel nightly`: iSekur says when there is a newer one and `/update` installs it. Packages newer than 0.6.3
-all install this way, and `/update` works for the releases too.
+`/set update_channel nightly`: iSekur says when there is a newer one and `/update` installs it. It also comes for Intel Macs
+and for Alpine; the Mac packages are for macOS 11 or newer. Packages newer than 0.6.3 all install this way, and `/update`
+works for the releases too.
 
 From source (C++17, GNU make, OpenSSL 1.1+/LibreSSL; termbox2 and Lua are vendored):
 
