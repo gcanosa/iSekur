@@ -29,7 +29,7 @@ jobs:
       - run: make test OPT="-O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wno-maybe-uninitialized" LDFLAGS="-fsanitize=address,undefined"
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel  # GitHub often has no arm64 Mac free (macos-latest) and cancels the job after 15 minutes
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
