@@ -3,6 +3,7 @@
 // This file is the engine: the state's limits, loading, the events plugins get, their commands and settings lookup.
 // The isekur.* calls are in api_*.cpp, the catalog and /plugin in catalog.cpp; internal.h says what they share.
 #include "plugin/internal.h"
+#include <utility>
 
 using namespace plug;
 
