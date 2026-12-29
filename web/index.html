@@ -127,39 +127,45 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 #sidebtn { flex: none; width: 1.75rem; height: var(--ctl); padding: 0; border: 0; border-radius: var(--rad); background: none; color: var(--t-side-dim); font-size: 1.125rem; line-height: 1; }
-/* a row: its number, a network's dot, the name, then what's waiting, the arrow that folds a network, and under the mouse a × */
+/* a row: its number, a network's dot, the name, then what's waiting, and under the mouse a ×. The arrow that folds a network comes first, far from the × */
 #side .tab { position: relative; display: flex; align-items: center; gap: .5rem; height: var(--row); margin-top: 1px; padding-right: .5rem; border-radius: var(--rad); font-size: .9375rem; white-space: nowrap; cursor: pointer; }
-#side .tab .n { flex: none; width: 1.75rem; text-align: right; font-size: .75rem; font-weight: 400; color: var(--t-side-dim); }
+#side .tab .n { flex: none; width: 2rem; text-align: right; font-size: .75rem; font-weight: 400; color: var(--t-side-dim); }
 #side .tab .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #side .tab .nm i { margin-right: .05em; color: var(--t-side-dim); }  /* the # */
 #side .tab:is(.child, .home) .nm { padding-left: 1rem; }  /* a network's row is its server tab: its channels and queries are indented under it */
 #side .tab.home { color: var(--tab_home-fg, var(--info)); } #side .tab.server { color: var(--tab_server-fg, inherit); }
 #side .tab.snotices { color: var(--tab_snotices-fg, inherit); } #side .tab.snotices.a1 { font-weight: 600; }
 #side .tab.srv { margin-top: 1.125rem; } #side .tab.srv .nm { font-weight: 600; }
-#side > .srv:not(.tab) { padding: 1.125rem .5rem .25rem 2.25rem; font-size: .9375rem; font-weight: 600; color: var(--t-side-dim); }  /* filtered out its server tab: just the network's name */
+#side > .srv:not(.tab) { padding: 1.125rem .5rem .25rem 2.5rem; font-size: .9375rem; font-weight: 600; color: var(--t-side-dim); }  /* filtered out its server tab: just the network's name */
 #side .tab .dot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; font-size: 0; background: currentColor; }  /* connected; a ring when it isn't */
 #side .tab.off { color: var(--t-side-dim); } #side .tab.off .dot { background: none; box-shadow: inset 0 0 0 2px currentColor; }
 #side .me { display: none; margin-left: .5rem; font-size: .875rem; font-weight: 400; color: var(--t-side-dim); }
 #side .tab.a2:not(.active) { font-weight: 600; color: var(--tab_msg-fg, inherit); }
 #side .tab.a3:not(.active) { font-weight: 600; color: var(--tab_hilight-fg, #ff6ac1); }
 #side .tab.active { background: var(--tab_active-bg, var(--soft)); color: var(--tab_active-fg, inherit); font-weight: 600; }
-#side .tab.active :is(.n, .nm i, .fold, .me) { color: inherit; opacity: .8; }  /* the quiet color is made for the list's background, not the active tab's */
+#side .tab.active :is(.n, .nm i, .fold, .more, .me) { color: inherit; opacity: .8; }  /* the quiet color is made for the list's background, not the active tab's */
 #side .tab.split { box-shadow: inset 0 0 0 1px var(--t-side-dim); }  /* in the other /split pane */
 #side .tab.pick { background: var(--soft); box-shadow: inset 0 0 0 1px var(--accent); }  /* where the filter's Enter goes */
 #side .ghost { opacity: .5; background: color-mix(in srgb, var(--accent) 14%, transparent); outline: 1px dashed var(--accent); outline-offset: -1px; }  /* where a dragged tab lands */
 /* /set web_unread_badge: the messages you haven't read; a mention's in the theme's highlight */
 #side .tab .ub { flex: none; min-width: 1.25rem; padding: 0 .375rem; border-radius: 99px; text-align: center; font: 600 .75rem/1.25rem var(--ui); color: var(--t-on-chip); background: var(--t-chip); }
 #side .tab.a3 .ub { color: var(--t-on-badge); background: var(--t-badge); }
-#side .tab :is(.more, .fold) { flex: none; font-size: .75rem; color: var(--t-side-dim); }
-#side .tab .fold { padding: 0 .25rem; } #side .tab .fold:hover { color: inherit; }
+#side .tab .more { flex: none; font-size: .75rem; color: var(--t-side-dim); }
+/* the arrow shares the number's column, so dots and names stay in line with the other rows; what takes the click is a square as tall as the row */
+#side .tab .fold { flex: none; width: 1rem; margin-right: -.5rem; color: var(--t-side-dim); } #side .tab .fold + .n { width: auto; min-width: 1rem; }
+#side .tab .fold::before { content: ""; display: block; height: .75rem; background: currentColor;  /* drawn, not ▾: in many fonts that is a speck */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#side .tab .fold.shut::before { transform: rotate(-90deg); }
+#side .tab .fold::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--row); }
 #side .tab .x { display: none; flex: none; padding: 0 .25rem; font-weight: 400; opacity: .7; } #side .tab .x:hover { opacity: 1; }
 /* only with a real hover: on iOS a tap on an element whose :hover shows something is taken as the hover, no click, and a lit row stayed lit */
 @media (hover: hover) {
-  #side .tab:not(.active):hover, #sidebtn:hover { background: var(--hover); }
+  #side .tab:not(.active):hover, #sidebtn:hover { background: var(--hover); } #side .tab .fold:hover { color: inherit; }
   #side .tab:hover .x { display: inline; } #side .tab:hover .ub { display: none; }  /* the × takes the count's place, so the name keeps its room */
 }
 /* /set web_tree_lines on: faint ├ └ from the network's dot to its tabs */
-#side.tree .tab.child::before, #side.tree .tab.child::after { content: ""; position: absolute; left: 2.5rem; pointer-events: none; border: 0 solid color-mix(in srgb, var(--t-side-dim) 45%, transparent); }
+#side.tree .tab.child::before, #side.tree .tab.child::after { content: ""; position: absolute; left: 2.75rem; pointer-events: none; border: 0 solid color-mix(in srgb, var(--t-side-dim) 45%, transparent); }
 #side.tree .tab.child::before { top: -1px; bottom: 0; border-left-width: 1px; }
 #side.tree .tab.child.last::before { bottom: 50%; }
 #side.tree .tab.child::after { top: 50%; width: .5rem; border-top-width: 1px; }
@@ -1607,7 +1613,7 @@ function markNicks(tx, b, l) {
 
 function label(b) { return b.type === "status" ? b.srv : b.name; }
 
-// a folded network (click its ▾ here, or right click its tab in the terminal) lists only its
+// a folded network (click its arrow here, or right click its tab in the terminal) lists only its
 // server tab with "+N" in the color of their activity; Alt+arrows and Alt+A still go through them
 // drag to reorder (/move): a channel or query among its network's tabs, a network (its name or server tab, with all
 // its tabs) among the networks. The list sorts live under the pointer; letting go keeps it, Esc puts it back.
@@ -1731,20 +1737,17 @@ function renderSide() {
     if (srvRow) {  // ● connected, ◐ on its way, ○ disconnected
       const d = document.createElement("span"); d.className = "dot";
       d.textContent = b.state === "connected" ? "●" : b.state === "disconnected" ? "○" : "◐";
-      t.append(n, d, nm);
+      const f = document.createElement("span"); f.className = b.fold ? "fold shut" : "fold";
+      f.title = b.fold ? "Show its channels" : "Hide its channels";
+      f.onclick = e => { e.stopPropagation(); send({t: "fold", buf: id}); };
+      t.append(f, n, d, nm);
     } else t.append(n, nm);
     if (ub && !/^(off|false|no)$/i.test(theme.ub || "")) {
       const u = document.createElement("span"); u.className = "ub"; u.textContent = ub > 999 ? "999+" : ub; u.title = ub + " unread message" + (ub === 1 ? "" : "s");
       t.append(u);
     }
     if (hid && !t.querySelector(".ub")) { const mo = document.createElement("span"); mo.className = "more"; mo.textContent = "+" + hid; t.append(mo); }  // a folded network with unread: the badge says it
-    if (srvRow) {
-      const f = document.createElement("span"); f.className = "fold"; f.textContent = b.fold ? "▸" : "▾";
-      f.title = b.fold ? "Show its channels" : "Hide its channels";
-      f.onclick = e => { e.stopPropagation(); send({t: "fold", buf: id}); };
-      t.append(f);
-    }
-    if (b.type === "channel" || b.type === "query" || (b.type === "status" && !b.home)) {  // the hover ×: asks as the tab menu's Close, and for a disconnected network too (it shows up where the fold arrow was)
+    if (b.type === "channel" || b.type === "query" || (b.type === "status" && !b.home)) {  // the hover ×: asks as the tab menu's Close, and for a disconnected network too
       const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.title = "Close";
       x.onclick = async e => {
         e.stopPropagation();

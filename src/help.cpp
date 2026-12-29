@@ -375,7 +375,7 @@ static const std::vector<CmdInfo> CMDS = {
      {"/unsplit"}, "merge"},
     {"fold", "Windows", "", "Hide or show a server's channels in the tab bar",
      "The server's tab shows +N for them, colored like their news; Ctrl+N/P, Ctrl+A and /win still go "
-     "to them. The same as a click on the ▾ next to the network's name in the webchat, and in a server tab's right click menu.",
+     "to them. The same as a click on the arrow in the network's row in the webchat, and in a server tab's right click menu.",
      {"/fold"}},
     {"clear", "Windows", "", "Clear the current tab's scrollback",
      "Only clears what is on screen; logs are untouched.",
