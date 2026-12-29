@@ -74,8 +74,8 @@ jobs:
         env: { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1' }
         run: |
           brew update
-          brew uninstall --force --ignore-dependencies openssl@3
-          brew install --skip-link ${{ matrix.name == 'macos-x86_64' && '--build-from-source' || '' }} openssl@3  # skip: the runner's bin/openssl is a link made by hand, and brew stops at it
+          rm -f "$(brew --prefix)/bin/openssl"  # the runner image's own link to openssl@1.1: brew fails if it can't put its link there
+          brew ${{ matrix.name == 'macos-x86_64' && 'reinstall --build-from-source' || 'upgrade' }} openssl@3  # over the old one: brew's curl needs it to download this
       - if: "!startsWith(matrix.name, 'alpine')"
         run: make ${{ matrix.libs }} && make test ${{ matrix.libs }} ${{ startsWith(matrix.name, 'linux') && 'TEST_FLAGS=-O0' || '' }}  # GCC 11 takes an hour to optimize test.cpp
       - if: runner.os == 'macOS'
