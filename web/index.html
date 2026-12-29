@@ -262,6 +262,8 @@ a.chan, .who { cursor: context-menu; } .who:hover { text-decoration: underline; 
 .l:is(.art, .motd, .names) .tx, #abanner { font-family: var(--grid); }
 html.propfont .l:is(.art, .motd, .names) .tx { font-size: .85em; }  /* beside a proportional font (lounge) a monospaced one of the same size looks much bigger */
 .l.art > :is(.ts, .nk, .tx) { padding-block: 0; line-height: 1; }  /* the banner's block letters (██╗): rows touch, as in the terminal */
+/* its 46 columns (47 for Twitch's: 29em) in the row's room, whatever is beside it: a wrapped row breaks the letters. !important: each layout sets a size of its own */
+.l.art { container-type: inline-size; --gut: calc(var(--nick) + 5.5rem); } .l.art > .tx { font-size: min(var(--art, 1em), (100cqw - var(--gut)) / 29) !important; } html.propfont { --art: .85em; }
 /* a whois: a card in the theme's colors, the terminal's block (whois_rows) with the same fields. --nc: the nick's color */
 .l.whois .nk { visibility: hidden; } .l.whois .tx { padding-block: .375rem; white-space: normal; }
 .wc { max-width: 40rem; overflow: hidden; border: 1px solid var(--t-win-line); border-radius: var(--rad2); background: var(--t-card); color: var(--t-card-fg, var(--fg)); font: .9375rem/1.5 var(--ui); }
@@ -790,6 +792,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   .l .nk { justify-self: start; padding: 0; font-weight: 600; font-size: .9375rem; line-height: 1.375rem; } .l .ts { width: auto; padding: 0; font-size: .75rem; line-height: 1.375rem; }
   .l .tx { padding: 0; border: 0; line-height: 1.45; } .l .em { padding-left: 0; border: 0; }
   .l:is(.k-msg, .k-notice, .k-action):where(:not(.sn)) { margin-top: var(--lgap); } .l + .l.sn > :is(.nk, .ts) { display: none; } .l.sn .tx { padding-top: .125rem; }
+  .l.art { --gut: 1.5rem; } .compact .l.art { --gut: 6rem; }  /* the time, at the right */
   .l:not(.k-msg, .k-notice, .table) { grid-template: "nk tx" / 1.25rem minmax(0, 1fr); } .l:not(.k-msg, .k-notice) .ts { display: none; } .l:not(.k-msg, .k-notice, .k-action, .art, .sn) { margin-top: .25rem; }
   :not(.log) > .k-info .tx, .l:is(.k-join, .k-part, .k-quit, .k-nick, .k-mode, .k-topic, .k-host) .tx { font-size: .8125rem; line-height: 1.375rem; }
   .l.names { grid-template: "tx" / minmax(0, 1fr); } .l.names .nk { display: none; }
