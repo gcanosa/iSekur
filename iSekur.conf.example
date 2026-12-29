@@ -215,12 +215,17 @@ exec_web     = off
 fifo         = off
 fifo_path    =
 
-# Once a day, ask github.com for the latest iSekur release; a newer one shows in /about
-# and lights the webchat's ⓘ. With plugins or catalog themes installed it also fetches
+# Once a day, ask github.com for the latest iSekur; a newer one shows in /about
+# and lights the webchat's ⓘ, and /update installs it. With plugins or catalog themes installed it also fetches
 # their lists (from raw.githubusercontent.com), and the console tab says once when one has a
-# newer version: nothing is updated until you run /plugin update or /theme update. The requests
+# newer version: nothing is updated until you run /update, /plugin update or /theme update. The requests
 # carry nothing about you.
 check_updates = on
+
+# Which iSekur the check above and /update look for. stable: the releases. nightly: a build made
+# every night from the newest code, to test what the next release will have; it passed the tests,
+# and may still have bugs. Back to stable: you keep the nightly you have until the next release.
+update_channel = stable
 
 # Away by yourself when idle or detached: the autoaway plugin (/plugin install autoaway).
 # Plugins keep their settings in [plugin.<name>] sections: /help plugin

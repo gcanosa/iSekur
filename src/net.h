@@ -102,9 +102,8 @@ int listen_tcp(const std::string& bind, int port, std::string& err);
 std::vector<int> listen_all(const std::vector<std::string>& binds, int port, std::string& err);
 std::string sock_name(int fd);  // "127.0.0.1:6698", "[::1]:6698"
 // blocking, for a thread, both on fetch_once's verified TLS and 10s connect / 15s read timeouts; for iSekur's own fixed hosts, so
-// without the private-address guard https_fetch has. The headers of GET https://host/path (a release's Location), "" on any failure
-std::string https_head(const std::string& host, const std::string& path);
-// GET https://host/path, at most cap bytes of body. true with a 200 and the body in out; false with why in out
+// without the private-address guard https_fetch has. GET https://host/path, redirects followed (a release's files are one away), at most
+// cap bytes of body. true with a 200 and the body in out; false with why in out
 bool https_get(const std::string& host, const std::string& path, size_t cap, std::string& out);
 std::string redirect_url(const std::string& url, const std::string& loc);  // a Location: header, made whole
 // blocking, for a thread: GET an https:// URL for a plugin (isekur.http). Redirects followed (https only), the body cut
@@ -114,7 +113,7 @@ std::string https_fetch_err(const std::string& url);  // "" when the URL itself 
 // post not empty: a POST of it as text/plain (the redirects after it are GETs)
 // headers: the plugin's (isekur.http's User-Agent and Accept), sent on every hop; one that is given replaces ours
 bool https_fetch(std::string& url, size_t cap, int& status, std::string& ctype, std::string& body, std::string& err,
-                 const std::string& post = "", const std::vector<std::pair<std::string, std::string>>* headers = nullptr);
+                 const std::string& post = "", const std::vector<std::pair<std::string, std::string>>* headers = nullptr, bool guard = true);
 // isekur.upload: a multipart/form-data POST of one file (u.field), after u.fields, with u.headers, to an https:// URL. Streamed from
 // the disk, blocking, for a thread; the private-address guard of https_fetch, and https:// only, unless u.guard is false (the tests' own server); redirects not followed.
 // true with the status (any) and up to 64 KB of the answer; false with why in err (no answer within u.wait seconds, the connection closed without one). A host that answers before it has the whole file (413, 412...) is heard: the rest isn't sent. u.sent counts the bytes written, for progress

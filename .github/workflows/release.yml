@@ -2,16 +2,44 @@ name: release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:  # rebuild an existing tag's packages: gh workflow run release -f tag=v0.3
+  schedule:  # the nightly build of main. The second one is for a night that failed: with nothing new since the last nightly it stops at once
+    - cron: '23 2 * * *'
+    - cron: '23 5 * * *'
+  workflow_dispatch:  # rebuild an existing tag's packages: gh workflow run release -f tag=v0.3. No tag: a nightly, now
     inputs:
-      tag: { required: true }
+      tag: { required: false }
 
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+concurrency: release-${{ inputs.tag || github.ref }}
 
-# asset names carry no version, so releases/latest/download/<name> always points at the newest one
+# asset names carry no version, so releases/latest/download/<name> always points at the newest one, and
+# releases/download/nightly/<name> at last night's. build.txt says which build that is, and the packages' sha256: /update reads it
 jobs:
+  what:  # a release (a v* tag), or a nightly: the release "nightly", a prerelease, so it's never the latest one
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.what.outputs.tag }}
+      sha: ${{ steps.what.outputs.sha }}
+      build: ${{ steps.what.outputs.build }}
+      prev: ${{ steps.what.outputs.prev }}
+      go: ${{ steps.what.outputs.go }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, ref: '${{ inputs.tag || github.ref }}' }
+      - id: what
+        env: { TAG: "${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'nightly' }}" }
+        run: |
+          build=$(git describe --tags --match 'v*')
+          go=yes
+          if [ "$TAG" = nightly ]; then
+            last=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/nightly/build.txt" | head -n 1 || true)
+            if [ "$last" = "$build" ]; then go=no; echo "$build is the nightly already"; fi
+          fi
+          prev=$(git describe --tags --match 'v*' --abbrev=0 HEAD^)  # the release before: GitHub's own notes would start at the nightly
+          printf 'tag=%s\nsha=%s\nbuild=%s\nprev=%s\ngo=%s\n' "$TAG" "$(git rev-parse HEAD)" "$build" "$prev" "$go" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: what
+    if: needs.what.outputs.go == 'yes'
     strategy:
       matrix:
         include:
@@ -27,7 +55,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0, ref: '${{ env.TAG }}' }
+        with: { fetch-depth: 0, ref: '${{ needs.what.outputs.sha }}' }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - run: make ${{ matrix.libs }} && make test ${{ matrix.libs }}
@@ -57,6 +85,8 @@ jobs:
   # <root>\bin, so bin\ holds the exe and the DLLs, and the paths compiled in (the themes in /usr/local/share/isekur,
   # OpenSSL's CA bundle) are folders inside the package.
   windows:
+    needs: what
+    if: needs.what.outputs.go == 'yes'
     runs-on: windows-latest
     defaults:
       run:
@@ -65,7 +95,7 @@ jobs:
       - run: git config --global core.autocrlf input
         shell: cmd
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0, ref: '${{ env.TAG }}' }
+        with: { fetch-depth: 0, ref: '${{ needs.what.outputs.sha }}' }
       - uses: cygwin/cygwin-install-action@v4
         with:
           packages: gcc-g++ make libssl-devel openssl ca-certificates zip
@@ -121,16 +151,41 @@ jobs:
         with: { name: windows-x86_64, path: isekur-windows-x86_64.zip }
 
   release:
-    needs: [build, windows]
+    needs: [what, build, windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    env:
+      GH_TOKEN: '${{ github.token }}'
+      TAG: '${{ needs.what.outputs.tag }}'
+      SHA: '${{ needs.what.outputs.sha }}'
+      BUILD: '${{ needs.what.outputs.build }}'
+      PREV: '${{ needs.what.outputs.prev }}'
     steps:
       - uses: actions/checkout@v5
-        with: { ref: '${{ env.TAG }}' }
+        with: { ref: '${{ needs.what.outputs.sha }}' }
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
-      - run: git archive --prefix=isekur-${TAG#v}/ -o isekur-src.tar.gz HEAD
       - run: |
-          gh release create "$TAG" --title "iSekur ${TAG#v}" --generate-notes isekur-*.tar.gz isekur-*.zip ||
-            gh release upload "$TAG" --clobber isekur-*.tar.gz isekur-*.zip
-        env: { GH_TOKEN: '${{ github.token }}' }
+          { echo "$BUILD"; sha256sum isekur-linux-x86_64.tar.gz isekur-linux-arm64.tar.gz isekur-macos-arm64.tar.gz isekur-windows-x86_64.zip; } > build.txt
+          cat build.txt
+      - if: needs.what.outputs.tag != 'nightly'
+        run: |
+          git archive --prefix=isekur-${TAG#v}/ -o isekur-src.tar.gz HEAD
+          gh release create "$TAG" --title "iSekur ${TAG#v}" --generate-notes --notes-start-tag "$PREV" isekur-*.tar.gz isekur-*.zip build.txt ||
+            gh release upload "$TAG" --clobber isekur-*.tar.gz isekur-*.zip build.txt
+      # one release, its files replaced every night. build.txt goes last: until then /update sees the old checksums, and refuses the new files
+      # rather than install a half-replaced nightly. The debug symbols stay with the workflow run (90 days), which the notes link to
+      - if: needs.what.outputs.tag == 'nightly'
+        run: |
+          rm isekur-*-debug.tar.gz
+          git push -f origin "$SHA:refs/tags/nightly" || echo "::warning::the nightly tag stays where it was (only GitHub's own source archives come from it)"
+          gh release view nightly > /dev/null 2>&1 ||
+            gh release create nightly --target "$SHA" --prerelease --latest=false --title "Nightly build" --notes ""
+          gh release upload nightly --clobber isekur-*.tar.gz isekur-*.zip
+          gh release upload nightly --clobber build.txt
+          v=${BUILD#v}
+          gh release edit nightly --prerelease --title "Nightly build ${v%-g*} ($(date -u +%F))" --notes "The newest iSekur, built from [${SHA:0:7}](https://github.com/$GITHUB_REPOSITORY/commit/$SHA) and replaced every night there is something new: for testing what the next release will have. It passed the tests on Linux, macOS and Windows, and may still have bugs: [tell us](https://github.com/$GITHUB_REPOSITORY/issues), with the version \`isekur --version\` prints.
+
+          [What changed since ${BUILD%%-*}](https://github.com/$GITHUB_REPOSITORY/compare/${BUILD%%-*}...$SHA) · [Latest release](https://github.com/$GITHUB_REPOSITORY/releases/latest) · [Debug symbols](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          Unpack it and run \`./install.sh ~/.local\`. Then \`/set update_channel nightly\`: iSekur tells you when there is a newer one, and \`/update\` installs it."

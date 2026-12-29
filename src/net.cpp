@@ -515,10 +515,10 @@ std::string redirect_url(const std::string& url, const std::string& loc) {
 }
 
 bool https_fetch(std::string& url, size_t cap, int& status, std::string& ctype, std::string& body, std::string& err, const std::string& post,
-                 const std::vector<std::pair<std::string, std::string>>* headers) {
+                 const std::vector<std::pair<std::string, std::string>>* headers, bool guard) {
     for (int hop = 0; hop < 5; hop++) {
         std::string hdrs;
-        if (!fetch_once(url, cap, status, hdrs, body, err, hop ? "" : post, true, nullptr, headers)) return false;  // a redirect after a POST: a GET (303)
+        if (!fetch_once(url, cap, status, hdrs, body, err, hop ? "" : post, guard, nullptr, headers)) return false;  // a redirect after a POST: a GET (303)
         std::string loc = header(hdrs, "location:");
         if (status / 100 != 3 || loc.empty()) {
             ctype = header(hdrs, "content-type:");
@@ -542,19 +542,13 @@ bool https_upload(Upload& u, int& status, std::string& body, std::string& err) {
     return true;
 }
 
-// iSekur's own fetches (the release check, the plugin catalog): fixed GitHub hosts, so no private-address guard (a split-horizon
+// iSekur's own fetches (its new versions, the plugin and theme catalogs): fixed GitHub hosts, so no private-address guard (a split-horizon
 // DNS may well answer a LAN address for them), but the same timeouts as any other fetch
-std::string https_head(const std::string& host, const std::string& path) {
-    int status = 0;
-    std::string hdrs, body, err;
-    return fetch_once("https://" + host + path, 0, status, hdrs, body, err, "", false) ? hdrs : "";  // cap 0: stops at the headers
-}
-
 bool https_get(const std::string& host, const std::string& path, size_t cap, std::string& out) {
     int status = 0;
-    std::string hdrs, err;
+    std::string url = "https://" + host + path, ctype, err;
     out.clear();
-    if (!fetch_once("https://" + host + path, cap + 1, status, hdrs, out, err, "", false)) { out = err; return false; }
+    if (!https_fetch(url, cap + 1, status, ctype, out, err, "", nullptr, false)) { out = err; return false; }
     if (status != 200) { out = host + ": HTTP " + std::to_string(status); return false; }
     if (out.size() > cap) { out = "too big (over " + std::to_string(cap / 1024) + " KB)"; return false; }
     return true;

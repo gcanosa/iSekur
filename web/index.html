@@ -2503,6 +2503,7 @@ function onMsg(ev) {
     b.classList.toggle("upd", !!m.ver);
     b.title = b.ariaLabel = m.ver ? "About iSekur · " + m.ver + " is out" : "About iSekur";
     const a = $("#aupd"); a.hidden = !m.ver; a.lastChild.textContent = m.ver + " available"; a.title = "Download iSekur " + m.ver;
+    a.href = "https://github.com/gcanosa/iSekur/releases/" + (m.ver.includes("-") ? "tag/nightly" : "latest");  // 0.6.3-34: a nightly build (update_channel)
   } else if (m.t === "lock") {
     lockMsg(m);
   } else if (m.t === "bio_chal") {
@@ -4255,7 +4256,6 @@ function renderAbout(m) {
     else if (/^https:/.test(v)) {
       const a = el("a"); a.href = a.title = v; a.target = "_blank"; a.rel = "noopener";
       a.append(el("b", "", k), el("small", "", v.replace(/^https:\/\/|\/$/g, ""))); links.append(a);
-      if (k === "Download") $("#aupd").href = v;  // the board has its own releases
     } else if (k === "") net.append(el("code", "", v));
     else if (k === "Sponsored" || k === "Support") net.append(say(el("div"), v, i));
     else if (k) { const d = el("dd"); mirc(d, v); meta.append(el("dt", "", k), d); }

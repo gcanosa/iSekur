@@ -14,7 +14,6 @@
 #include "net.h"
 #include "session.h"
 #include "web.h"  // check_password
-#include <thread>
 #include "version.h"
 #include "conf_template.h"
 
@@ -156,48 +155,14 @@ std::vector<std::string> banner_lines(const Theme& t, bool mono, double shine, i
     return out;
 }
 
-// /about: the banner, then who and where. mIRC codes, so the webchat's dialog shows the same
-std::string release_tag(const std::string& head) {
-    std::string low = head;
-    to_lower(low);
-    size_t loc = low.find("\nlocation:");
-    if (loc == std::string::npos) return "";
-    size_t eol = low.find('\r', loc), tag = low.find("/tag/v", loc);
-    if (tag == std::string::npos || tag > eol) return "";
-    std::string v = head.substr(tag + 6, eol - tag - 6);
-    return !v.empty() && v.find_first_not_of("0123456789.") == std::string::npos ? v : "";
-}
-
 bool version_newer(const std::string& a, const std::string& b) {
     auto pa = split(a, '.'), pb = split(b, '.');
     for (size_t i = 0; i < std::max(pa.size(), pb.size()); i++) {
         int x = i < pa.size() ? atoi(pa[i].c_str()) : 0, y = i < pb.size() ? atoi(pb[i].c_str()) : 0;
         if (x != y) return x > y;
     }
-    return false;
-}
-
-void Core::check_update(time_t now) {
-    if (upd && upd->done.load(std::memory_order_acquire)) {
-        std::string v = upd->ver;
-        upd.reset();
-        if (version_newer(v, ISEKUR_VERSION) && v != update_ver) {
-            update_ver = v;
-            info_note(nullptr, "\x02\u2191 A new release is available: iSekur " + v + "\x02 (you have " ISEKUR_VERSION ")");
-            print(nullptr, LK::INFO, "  Update with \x02" "brew upgrade isekur\x02, or download it from https://github.com/gcanosa/iSekur/releases/latest · /about");
-            if (Buffer* a = find(nullptr, "*about")) if (a == active) about(nullptr);
-            notify(Ev::UPDATE, nullptr);
-        }
-    }
-    if (upd || now < upd_at || !opt_on(nullptr, "check_updates", true)) return;
-    upd_at = now + 86400;
-    plugin_updates_check();
-    theme_updates_check();
-    upd = std::make_shared<UpdateCheck>();
-    std::thread([u = upd] {
-        u->ver = release_tag(https_head("github.com", "/gcanosa/iSekur/releases/latest"));
-        u->done.store(true, std::memory_order_release);
-    }).detach();
+    auto n = [](const std::string& v) { size_t d = v.find('-'); return d == std::string::npos ? 0 : atoi(v.c_str() + d + 1); };
+    return n(a) > n(b);
 }
 
 void Core::updates_note(const std::string& path, const std::string& what, const std::vector<std::pair<std::string, std::string>>& ups, const std::string& cmd) {
@@ -214,6 +179,7 @@ void Core::updates_note(const std::string& path, const std::string& what, const 
     std::ofstream(path, std::ios::binary) << all;
 }
 
+// /about: the banner, then who and where. mIRC codes, so the webchat's dialog shows the same
 std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std::vector<int>* typed, const std::string& update) {
     auto out = banner_lines(t, false, shine, web && t.lay("window", "") == "win95" ? 1 : -1);  // the webchat's win95 About: gray
     const char* k = "\x03" "14";  // labels gray, values in the text color
@@ -226,7 +192,7 @@ std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std
                           std::string(k) + "Website    \x0f" "https://gcanosa.github.io/isekur-site/",
                           std::string(k) + "Source     \x0f" "https://github.com/gcanosa/iSekur",
                           std::string(k) + "Download   \x0f" "https://github.com/gcanosa/iSekur/releases/latest",
-                          update.empty() ? std::string("\x01") : std::string(k) + "Update     \x0f\x02iSekur " + update + " is out\x02  brew upgrade isekur, or the Download link",
+                          update.empty() ? std::string("\x01") : std::string(k) + "Update     \x0f\x02iSekur " + update + " is out\x02  /update",
                           std::string(k) + "License    \x0f" "GPL-3.0-or-later: use it, change it, share it",
                           std::string(""),
                           std::string(k) + "Sponsored  \x0f\x02" "irc.sekurnet.org\x02  the network iSekur calls home",
@@ -600,7 +566,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"lock", "Security", 'g'}, {"lock_password_hash", "Security", 'g'}, {"lock_idle", "Security", 'g'}, {"lock_grace", "Security", 'g'}, {"lock_web_grace", "Security", 'g'}, {"lock_prompt_timeout", "Security", 'g'}, {"lock_biometric", "Security", 'g'},
     {"exec_timeout", "Security", 'g'}, {"exec_web", "Security", 'g'},
     {"fifo", "Session", 'g'}, {"fifo_path", "Session", 'g'},
-    {"check_updates", "Updates", 'g'},
+    {"check_updates", "Updates", 'g'}, {"update_channel", "Updates", 'g'},
 };
 const std::vector<KeyInfo>& setting_keys() { return KEYS; }
 int keep_days(const std::string& v) {
@@ -711,7 +677,7 @@ static const std::map<std::string, std::vector<std::string>> CHOICES = {
     {"cursor", {"blink", "block", "off"}}, {"timestamp_align", {"left", "right"}}, {"timestamp_hover", {"off", "web", "term", "both"}},
     {"web_font", WEB_FONTS}, {"tab_bar_position", {"top", "left", "right"}}, {"nicklist_side", {"right", "left"}}, {"colors", {"auto", "truecolor", "256"}},
     {"join_filter", {"off", "smart", "all"}}, {"activity", {"all", "messages", "highlights"}}, {"ip_version", {"auto", "4", "6"}},
-    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}};
+    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}, {"update_channel", {"stable", "nightly"}}};
 
 // what key in [sec] takes when that is a few words: v is its value (or default), lowercased. Empty: a number or free text
 static std::vector<std::string> choices_of(const std::string& sec, const std::string& k, const std::string& v) {
@@ -2599,7 +2565,8 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (plugin_depth && (cmd == "exec" || cmd == "sh")) { plug_print(b, LK::ERROR, "/" + cmd + " can't be run by a plugin"); return; }  // the sandbox: no programs
     if (plugin_depth && cmd == "upload") { plug_print(b, LK::ERROR, "/upload can't be run by a plugin"); return; }  // the sandbox: a plugin never names a file of yours
     if (cmd == "upload") { upload_cmd(b, args); return; }
-    if (plugin_depth && (cmd == "backup" || cmd == "restore")) { plug_print(b, LK::ERROR, "/" + cmd + " can't be run by a plugin"); return; }  // the sandbox: a plugin never reads or replaces the config
+    if (plugin_depth && (cmd == "backup" || cmd == "restore" || cmd == "update")) { plug_print(b, LK::ERROR, "/" + cmd + " can't be run by a plugin"); return; }  // the sandbox: a plugin never reads or replaces the config, nor the program
+    if (cmd == "update") { update_start(b); return; }
     if (cmd == "backup" || cmd == "restore") {  // about iSekur itself, not a network or a channel: its boxes and every line it says are in the CMD tab, wherever it was typed (and you are taken there: select moves the webchat too)
         Buffer* home = bufs.front().get();
         select(home);
@@ -2698,7 +2665,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         std::string err;
         bool saved_now = false;
         // written now, like /autojoin auto: it must still be on after a restart. A server not saved yet keeps it unsaved
-        if ((key == "autojoin_sync" || key == "snotice_format") && !cfg_path.empty() && !unsaved[sec].count("host")) {
+        if ((key == "autojoin_sync" || key == "snotice_format" || key == "update_channel") && !cfg_path.empty() && !unsaved[sec].count("host")) {
             if (ini_save(cfg_path, Ini{{sec, {{key, val}}}}, err)) {
                 saved_now = true, unsaved[sec].erase(key), set_was[sec].erase(key);
                 if (unsaved[sec].empty()) unsaved.erase(sec);

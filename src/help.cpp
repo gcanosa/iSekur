@@ -631,6 +631,12 @@ static const std::vector<CmdInfo> CMDS = {
      "Opens the *about tab: the version, the author, where to get iSekur, its sponsored network "
      "irc.sekurnet.org and the support channel #iSekur there. The webchat shows it in a dialog (the i button, bottom left).",
      {"/about"}},
+    {"update", "Session", "", "Install the newest iSekur",
+     "Downloads the newest release, or the newest nightly build with /set update_channel nightly, checks its sha256, tries it and puts it in "
+     "place of this one; /restart then starts it. The one you had stays next to it as isekur.old. It works for a package installed "
+     "in ~/.local (./install.sh ~/.local). iSekur never runs as root, so for one in /usr/local, and for Homebrew, Windows or your own build, it says "
+     "what to type instead. Nothing is ever installed by itself: once a day the console tab says when there is a new one (check_updates).",
+     {"/update", "/set update_channel nightly", "/set update_channel stable"}},
     {"help", "Session", "[command]", "This help",
      "Without arguments lists every command. With a command name shows details and examples. "
      "Tab completes command names here and after \"/\". New here? /guide walks you through the first steps.",
@@ -1336,7 +1342,8 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/checkconf") "    lists what's wrong in the config file",
         "  " G_CMD("/rawlog") "       shows every line to and from this server",
         "  " G_CMD("/reload") "       reads the config file again",
-        "  " G_CMD("/restart") "      quits and starts again, say after an upgrade",
+        "  " G_CMD("/update") "       installs the newest iSekur, or says how",
+        "  " G_CMD("/restart") "      quits and starts again, say after an update",
         "",
         G_HEAD("Backups, and moving"),
         "  " G_CMD("/backup") "              your setup in one file, locked with a passphrase",

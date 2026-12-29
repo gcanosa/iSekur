@@ -307,6 +307,15 @@ in the same folder. To move to another computer, install iSekur there, start it 
 .B /restart
 after a restore applies everything.
 .BR /ignore " [-pcntidjkx] [-w] [-r] [-u time] [nick|mask [0-9]], " /unignore " mask, " /hilight " [add|del] word, " /grep " [-all] text, " /clear ", " /quit " (this tab's server), " /exit " [-y] (close iSekur; with a lock password set, it asks for it).
+.B /update
+installs the newest iSekur, when it is a package in
+.I ~/.local
+.RB ( "install.sh ~/.local" ),
+and says how to otherwise:
+.B /restart
+starts it. With
+.B /set update_channel nightly
+it is the build made every night from the newest code, to test the next release.
 .BR /reply " nick text, " /react " emoji [nick], " /redact ", " /spoiler " text, " /reveal " [nick], " /notify " [add|del] nick, " /setname ", " /avatar " [https://address|off|nick]" ,
 .BR /register " [email] and " /verify " use IRCv3 where the server has it.
 .B /dcc get

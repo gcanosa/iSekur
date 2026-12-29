@@ -549,11 +549,7 @@ struct UsageAt { std::vector<std::pair<size_t, size_t>> at; std::vector<std::str
 UsageAt usage_at(const std::string& usage, const std::string& args);
 
 // ---- core ------------------------------------------------------------------
-// check_updates: the latest release's version, read on a thread; `done` publishes `ver`
-struct UpdateCheck {
-    std::string ver;
-    std::atomic<bool> done{false};
-};
+struct UpdateJob;  // src/update.cpp
 enum class Ev { LINE, BUFFER, CLOSE, THEME, CLEAR, FOCUS, NOTE, BELL, SPLIT, LOCK, UPDATE, EMBED, SCREEN, SPEAK, BANS, RADIO, PWIN, TINT, COPY, CHOICE, THEMES, SENT, POPUP, FLASH };  // FLASH: a word for the status bar (b is null, l->text); TINT: the theme goes to the webchat again and its lines stay: the shown tint or web_font_step (b is null); CLEAR: b->lines was emptied (the webchat reloads them); FOCUS: the webchat shows b too; NOTE: a popup in the webchat (l: nick = title, text); BELL: ring() (b is null; l non-null: the soft one); SPLIT: the terminal's /split changed (b is null); LOCK: locked or lock_msg changed (b is null); EMBED: l got a plugin's embed; SCREEN: a screensaver came or went (b is null); SPEAK: a plugin's text for the webchat to say aloud (b is null, l->text); BANS: the ban list window's list changed (b is its channel's tab); RADIO: the radio started, changed state or stopped (b is null); THEMES: the theme catalog or the installed themes changed (b is null; l non-null: a result to say, l->nick its title when it failed); PWIN: a plugin's window opened, changed or closed (b is null); COPY: a plugin's text for the webchat's clipboard (b is null, l->text); CHOICE: a plugin's question came, was answered or went (b is null); SENT: a line was added to b->sent (l->text)
 
 struct Core {
@@ -972,10 +968,15 @@ struct Core {
     std::vector<std::pair<std::string, std::string>> tab_menu(Buffer* b) const;  // a channel tab's
     void about(Buffer* from);
     Buffer* about_tab() const;  // the *about tab while the terminal shows it whole, for its animation: ask again after anything that can close a tab
-    std::string update_ver;  // a newer release than this one, once check_updates found it (UPDATE: it changed)
-    std::shared_ptr<UpdateCheck> upd;  // while a check runs
+    // src/update.cpp: check_updates, update_channel and /update
+    std::string update_ver;  // a newer release or nightly ("0.6.3-34": 34 commits after 0.6.3) than this one, once a check found it (UPDATE: it changed)
+    std::string upd_got;     // the one /update installed: it runs after a /restart
+    std::shared_ptr<UpdateJob> upd;  // while a check or an /update runs
+    bool upd_nightly = false;  // the channel the last check looked in
     time_t upd_at = 0;  // the next check
     void check_update(time_t now);  // tick(): starts one a day, takes in a finished one
+    void update_start(Buffer* b);   // b: /update's tab, it also installs; null: the daily check, only tells
+    void update_done(const UpdateJob& j);
     void remember_nick(Server* s, const std::string& nick);  // last_nick, kept in the config for the next start
     int typing_quiet(bool on);  // /typing on|off: quiet mode with it in the channel tabs; returns how many changed  // /about: the *about tab; main.cpp sweeps its banner while it's shown
     long long about_t0 = 0;
@@ -1106,8 +1107,9 @@ std::vector<std::string> banner_lines(const Theme& t, bool mono = false, double 
 std::vector<std::string> twitch_banner();  // twitch.cpp: a Twitch server tab's banner
 void twitch_login(Server* s);  // PASS + Twitch CAPs on connect
 bool twitch_user(Buffer* b, const Msg& m, Line& l);  // a message's Twitch tags; true: nick list changed
-std::string release_tag(const std::string& head);  // "0.6" from a HEAD reply's Location: …/releases/tag/v0.6
-bool version_newer(const std::string& a, const std::string& b);  // a > b, dotted numbers
+bool version_newer(const std::string& a, const std::string& b);  // a > b, dotted numbers, then commits: 0.6.3-34 > 0.6.3-9 > 0.6.3
+std::string build_version(const std::string& build);  // git describe's "v0.6.3-34-g705cbbb" -> "0.6.3-34"; "" if it isn't one
+std::string update_package();  // the release package for this system ("isekur-linux-x86_64"), "" when there is none
 std::vector<std::string> about_lines(const Theme& t, double shine = -99, bool web = false, std::vector<int>* typed = nullptr, const std::string& update = "");  // /about: the banner + version, author, links
 std::string login_name();  // the default nick: $USER, the account's name, or "isekur"
 std::string fresh_config();  // the compiled-in template as a first config file

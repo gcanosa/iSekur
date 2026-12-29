@@ -291,10 +291,6 @@ int main() {
     assert(irc_parse("ping", m) && m.cmd == "PING");
     assert(irc_lower("Nick[A]\\~") == "nick{a}|^");
 
-    assert(release_tag("HTTP/1.1 302 Found\r\nLocation: https://github.com/gcanosa/iSekur/releases/tag/v0.6\r\n\r\n") == "0.6");
-    assert(release_tag("HTTP/1.1 302 Found\r\nlocation: https://github.com/x/releases/tag/v1.10.2\r\nServer: gh\r\n\r\n") == "1.10.2");
-    assert(release_tag("HTTP/1.1 302 Found\r\nLocation: https://github.com/x/releases\r\n\r\n").empty());
-    assert(release_tag("").empty());
     assert(lock_key("1.2.3.4") == "1.2.3.4" && lock_key("::ffff:1.2.3.4") == "1.2.3.4" && lock_key("junk") == "junk");
     assert(lock_key("2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64" && lock_key("2001:db8:1:3::1") == "2001:db8:1:3::/64" && lock_key("fe80::1%en0") == "fe80::/64");
     assert(redirect_url("https://a.b/x/y?q=1", "https://c.d/z") == "https://c.d/z" && redirect_url("https://a.b/x", "//c.d/z") == "https://c.d/z");
@@ -302,6 +298,93 @@ int main() {
     assert(redirect_url("https://a.b/x", "/login?next=https://a.b/x") == "https://a.b/login?next=https://a.b/x");  // a path, not a URL
     assert(version_newer("0.10", "0.9") && version_newer("0.6", "0.5") && version_newer("1.0", "0.9.9") && version_newer("0.5.1", "0.5"));
     assert(!version_newer("0.5", "0.5") && !version_newer("0.4", "0.5") && !version_newer("", "0.5"));
+    assert(version_newer("0.6.3-34", "0.6.3-9") && version_newer("0.6.3-1", "0.6.3") && version_newer("0.6.4", "0.6.3-99") && version_newer("0.6.4-1", "0.6.3-2"));
+    assert(!version_newer("0.6.3-9", "0.6.3-9") && !version_newer("0.6.3", "0.6.3-1") && !version_newer("0.6.3-50", "0.6.4"));
+    assert(build_version("v0.6.3-34-g705cbbb") == "0.6.3-34" && build_version("v0.6.4") == "0.6.4" && build_version("v0.6.3-34-g705cbbb-dirty") == "0.6.3-34");
+    for (const char* bad : {"", "705cbbb", "nightly-3-g705cbbb", "v", "v1.", "v0.6.4 x", "v0.6.4\r", "<html>", "v0.6.3-34-gxyz"}) assert(build_version(bad).empty());
+
+    {  // /update and the daily check, on a made-up release in a folder: the packages are small shell scripts
+        char d[] = "/tmp/isekur-update-XXXXXX";
+        assert(mkdtemp(d));
+        std::string dir = std::filesystem::canonical(d).string(), oldhome = getenv("HOME") ? getenv("HOME") : "", pkg = update_package(), bin = dir + "/home/.local/bin/isekur";
+        auto put = [](const std::string& p, const std::string& s) { std::filesystem::create_directories(std::filesystem::path(p).parent_path()); std::ofstream(p, std::ios::binary) << s; };
+        auto get = [](const std::string& p) { std::stringstream ss; ss << std::ifstream(p, std::ios::binary).rdbuf(); return ss.str(); };
+        auto sh = [](const std::string& c) { assert(system(c.c_str()) == 0); };
+        std::string script = "#!/bin/sh\necho 'iSekur 99.0 (BUILD)'\n";
+        // a build in the folder of a channel; its package says it is `says`
+        auto publish = [&](const std::string& chan, const std::string& build, const std::string& says, bool sum_ok = true) {
+            std::string to = dir + "/rel/" + chan + "/", s = script;
+            s.replace(s.find("BUILD"), 5, says);
+            put(to + "build.txt", build + "\n");
+            if (pkg.empty()) return;
+            put(dir + "/" + pkg + "/isekur", s), put(dir + "/" + pkg + "/isekur.1", "man"), put(dir + "/" + pkg + "/themes/new.theme", "[theme]\n");
+            for (const char* f : {"iSekur.conf.example", "README.md", "LICENSE"}) put(dir + "/" + pkg + "/" + f, f);
+            put(dir + "/" + pkg + "/install.sh", get(".github/install.sh"));
+            sh("cd " + dir + " && chmod 755 " + pkg + "/isekur && tar czf rel/" + chan + "/" + pkg + ".tar.gz " + pkg);
+            put(to + "build.txt", build + "\n" + std::string(64, 'a') + "  isekur-other.tar.gz\n" + (sum_ok ? sha256_of(get(to + pkg + ".tar.gz")) : std::string(64, 'b')) + "  " + pkg + ".tar.gz\n");
+        };
+        setenv("HOME", (dir + "/home").c_str(), 1);
+        setenv("ISEKUR_UPDATE_URL", ("file://" + dir + "/rel/").c_str(), 1);
+        put(bin, "old one"), sh("chmod 755 " + bin), std::filesystem::create_directories(dir + "/home/.local/share/isekur/themes");
+        Core uc;
+        uc.cfg_path = dir + "/isekur.conf", put(uc.cfg_path, "[general]\ncheck_updates = off\n");
+        uc.cfg["general"]["check_updates"] = "off";
+        uc.self = bin;
+        Buffer* ub = uc.open(nullptr, BT::QUERY, "*t");
+        auto con = [&] { return uc.bufs.front()->lines.empty() ? std::string() : uc.bufs.front()->lines.back().text; };
+        auto wait = [&] { for (int i = 0; i < 1000 && uc.upd; i++) usleep(10000), uc.check_update(time(nullptr)); assert(!uc.upd); };
+        auto update = [&] { uc.exec(ub, "/update"), wait(); return ub->lines.back().text; };
+        auto has = [](const std::string& s, const char* w) { return s.find(w) != std::string::npos; };
+        // nothing published, or something that isn't a build
+        assert(has(update(), "Can't look for updates") && ub->lines.back().kind == LK::ERROR);
+        put(dir + "/rel/latest/download/build.txt", "<html>\n");
+        assert(has(update(), "doesn't name a build"));
+        // the release before this one: this build is newer. A plugin can't start it
+        publish("latest/download", "v0.1", "v0.1");
+        assert(has(update(), "newer than the last release (0.1)") && get(bin) == "old one" && uc.update_ver.empty());
+        // the daily check only tells, once; the channel picks what it looks for, is written at once, and a change looks again
+        publish("latest/download", "v99.0", "v99.0"), publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234");
+        uc.cfg["general"]["check_updates"] = "on", uc.upd_at = 0;
+        size_t at = uc.bufs.front()->lines.size();
+        uc.check_update(time(nullptr)), wait();
+        assert(uc.update_ver == "99.0" && get(bin) == "old one" && uc.bufs.front()->lines.size() == at + 2 && has(con(), "releases/tag/v99.0"));
+        uc.check_update(time(nullptr)), assert(!uc.upd);
+        uc.exec(ub, "/set update_channel weekly"), assert(uc.opt(nullptr, "update_channel", "stable") == "stable");
+        uc.exec(ub, "/set update_channel nightly");
+        assert(has(get(uc.cfg_path), "nightly") && uc.unsaved.empty());
+        uc.check_update(time(nullptr)), wait();
+        assert(uc.update_ver == "99.0-7" && has(con(), "...abc1234") && get(bin) == "old one");
+        uc.cfg["general"]["check_updates"] = "off";
+        if (pkg.empty()) assert(has(update(), "no package for this system") && get(bin) == "old one");
+        else {
+            // what can't be right is never installed: another sha256, a program that doesn't run or is another build
+            publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234", false);
+            assert(has(update(), "nothing was changed") && get(bin) == "old one");
+            publish("download/nightly", "v99.0-7-gabc1234", "v98.0");
+            assert(has(update(), "doesn't run here") && get(bin) == "old one");
+            // installed: the old one kept, the themes too, nothing left behind; a second /update knows
+            publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234");
+            update();
+            assert(has(con(), "iSekur 99.0-7 is installed: /restart") && has(get(bin), "v99.0-7-gabc1234") && access(bin.c_str(), X_OK) == 0 && get(bin + ".old") == "old one");
+            assert(access((dir + "/home/.local/share/isekur/themes/new.theme").c_str(), F_OK) == 0);
+            int n = 0;
+            for (auto& e : std::filesystem::directory_iterator(dir + "/home/.local/bin")) n += !e.path().empty();
+            assert(n == 2);
+            assert(has(update(), "installed already: /restart"));
+            // where it can't write, or isn't a package: what to type
+            uc.upd_got.clear();
+            uc.self = dir + "/" + pkg + "/isekur";
+            assert(has(update(), "To update: curl -fL ") && has(ub->lines.back().text, "install.sh ~/.local"));
+            put(dir + "/Cellar/isekur/1/bin/isekur", ""), uc.self = dir + "/Cellar/isekur/1/bin/isekur";
+            assert(has(update(), "Homebrew only has the releases"));
+            uc.exec(ub, "/set update_channel stable");
+            assert(has(update(), "To update: brew upgrade isekur"));
+            put(dir + "/src/src/core.cpp", ""), put(dir + "/src/isekur", ""), uc.self = dir + "/src/isekur";
+            assert(has(update(), "To update: git pull && make"));
+        }
+        unsetenv("ISEKUR_UPDATE_URL"), setenv("HOME", oldhome.c_str(), 1);
+        std::filesystem::remove_all(dir);
+    }
 
     {  // the day separator's day: ends at the local midnight, where the next one starts
         Day d = day_of(1704164645), n = day_of(d.end);
