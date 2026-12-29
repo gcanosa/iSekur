@@ -355,7 +355,12 @@ int main() {
         uc.check_update(time(nullptr)), wait();
         assert(uc.update_ver == "99.0-7" && has(con(), "...abc1234") && get(bin) == "old one");
         uc.cfg["general"]["check_updates"] = "off";
-        if (pkg.empty()) assert(has(update(), "no package for this system") && get(bin) == "old one");
+#ifdef __CYGWIN__  // it has a package, but a running .exe can't be replaced: the link to it
+        const char* by_hand = "isekur-windows-x86_64.zip and unpack it";
+#else
+        const char* by_hand = "no package for this system";
+#endif
+        if (pkg.empty()) assert(has(update(), by_hand) && get(bin) == "old one");
         else {
             // what can't be right is never installed: another sha256, a program that doesn't run or is another build
             publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234", false);
