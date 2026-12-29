@@ -2427,7 +2427,7 @@ int main() {
             bool ok = true;
             // pumped on an event only, like the main loop: a connect still in progress has SO_ERROR 0, which pump() reads as
             // connected (Windows takes seconds to refuse one on loopback, so the refused IPv6 try looked open there)
-            for (int i = 0; i < 1500 && ok && c.st != Conn::OPEN; i++) {
+            for (int i = 0; i < 6000 && ok && c.st != Conn::OPEN; i++) {  // a minute: a CI machine's DNS took over 15 s to say there is no such host
                 pollfd pf{c.fd, c.events(), 0};
                 poll(&pf, 1, 10);
                 if (pf.revents) ok = c.pump(pf.revents, in);
