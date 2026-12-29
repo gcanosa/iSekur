@@ -1999,7 +1999,7 @@ void Core::handle(Server* s, const Msg& m) {
         // a plugin sees a private message as one, wherever it is shown: what it answers must not go to the channel
         if (!replay && plugin_emit("message", s, ctx ? whisper : b->name, {{"nick", who}, {"text", text}, {"self", self}, {"hilight", hl},
                                                            {"notice", notice}, {"action", kind == LK::ACTION},
-                                                           {"id", std::to_string(lid)}, {"opened", opened}})) {
+                                                           {"id", std::to_string(lid)}, {"opened", opened}, {"saved", on_disk(s)}})) {
             if (opened) close(b);
             return;
         }

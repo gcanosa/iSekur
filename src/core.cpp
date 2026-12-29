@@ -1582,7 +1582,7 @@ void Core::hilight_out(Buffer* b, const std::string& target, bool priv) {
     // unlike "message", a reply to you counts and what a plugin hid isn't here
     if (plugin_emit("highlight", s, target, {{"nick", l.nick}, {"text", l.said.empty() ? l.text : l.said}, {"notice", l.kind == LK::NOTICE},
                                              {"action", l.kind == LK::ACTION}, {"private", priv},
-                                             {"saved", !l.nolog && (opt_on(s, "log", false) || opt_on(s, "keep_history", true))}})) return;
+                                             {"saved", !l.nolog && on_disk(s)}})) return;
     if (!opt_on(s, "hilight_window", true)) return;
     l.text = where + l.text;
     add(bufs.front().get(), std::move(l));

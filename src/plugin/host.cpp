@@ -251,7 +251,7 @@ bool Core::plugin_run(Buffer* b, const std::string& cmd, const std::string& args
         else lua_pushnil(L);
         lua_pushstring(L, b->name.c_str());
         if (call(p.get(), 3, 1)) {
-            if (lua_isstring(L, -1)) plug_print(b, LK::ERROR, lua_tostring(L, -1));  // a returned string: an error to show (usage...)
+            if (lua_isstring(L, -1)) plug_print(b, LK::ERROR, lua_tostring(L, -1), p->name);  // a returned string, in the tab it was typed in: an error to show (usage...)
             lua_pop(L, 1);
         }
         reap(*this);

@@ -6610,6 +6610,96 @@ print("loaded")
             assert(!tab() && cmd_has("[" + net + "/#chan] me: gone"));
             if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);
         }
+        {  // urls (API 22, "message"'s saved): every link in its own tab, with a number, the ones you keep past /clear and `days`
+            pc.exec(ph, "/plugin install urls");
+            wait_catalog();
+            assert(said("urls " + ver["urls"] + " installed and on"));
+            auto in = [&](const std::string& l) { assert(irc_parse(l, pm)), pc.handle(ps, pm); };
+            auto tab = [&] { return pc.find(nullptr, "*urls"); };
+            auto tick = [&] { pc.plugin_emit("tick", nullptr, ""); };
+            auto row = [&](int back) { auto& l = tab()->lines[tab()->lines.size() - 1 - (size_t)back]; return l.nick + "|" + mirc_strip(l.text); };
+            std::string net = ps->cfg.name, data = pdir + "/urls.data";
+            pc.select(pchan), tick();
+            assert(tab() && tab()->lines.empty() && !tab()->topic.empty() && pc.active == pchan);
+            in(":bob!u@h PRIVMSG #chan :no link, http:// and xhttps://glued.example neither");
+            assert(tab()->lines.empty());
+            in(":bob!u@h PRIVMSG #chan :look (see \x02https://irc.sekurnet.org/a_(b)\x02). and \x03" "04,01http://x.example/?q=1&r=2\x03, or www.example.org!");
+            assert(tab()->lines.size() == 4 && tab()->lines[0].kind == LK::INFO && mirc_strip(tab()->lines[0].text) == fmt_time(time(nullptr), "%Y-%m-%d"));  // the day, once
+            assert(row(2) == "bob|1 [" + net + "/#chan] https://irc.sekurnet.org/a_(b)" && row(1) == "bob|2 [" + net + "/#chan] http://x.example/?q=1&r=2");
+            assert(row(0) == "bob|3 [" + net + "/#chan] https://www.example.org" && tab()->lines[3].ts && !tab()->activity && !tab()->unread && pc.active == pchan);
+            in(":carol!u@h PRIVMSG #chan :https://www.example.org"), in(":bot!u@h NOTICE #chan :feed: https://n.example/1");  // again there: once
+            assert(tab()->lines.size() == 5 && row(0) == "bot|4 [" + net + "/#chan] https://n.example/1");
+            in(":carol!u@h PRIVMSG me :https://www.example.org"), in(":srv.example NOTICE me :https://rules.example/"), in(":carol!u@h NOTICE me :https://ad.example/");
+            assert(tab()->lines.size() == 6 && row(0) == "carol|5 [" + net + "/carol] https://www.example.org");  // private: another place
+            pc.add(pchan, Line{time(nullptr), LK::MSG, "me", "mine https://old.example/", true}), pchan->lines.back().msgid = "ur1";
+            in("@+draft/reply=ur1 :bob!u@h PRIVMSG #chan :no link in this answer");
+            assert(tab()->lines.size() == 6);
+            pc.exec(ph, "/plugin set urls private off"), in(":carol!u@h PRIVMSG me :https://psst.example/"), pc.exec(ph, "/plugin set urls private");
+            pc.exec(ph, "/plugin disable urls " + net + "/#chan"), in(":bob!u@h PRIVMSG #chan :https://off.example/"), pc.exec(ph, "/plugin enable urls " + net + "/#chan");
+            assert(tab()->lines.size() == 6);
+            {  // a message pmguard holds isn't shown, so neither is its link
+                pc.exec(ph, "/plugin install pmguard");
+                wait_catalog();
+                in(":spam!u@h PRIVMSG me :https://spam.example/");
+                assert(!pc.find(ps, "spam") && tab()->lines.size() == 6);
+                pc.exec(ph, "/plugin remove pmguard");
+            }
+            // keep: a star, past /clear
+            pc.exec(pchan, "/urls keep 99");
+            assert(last(pchan).find("No link 99 in *urls") != std::string::npos);
+            pc.exec(pchan, "/urls keep");
+            assert(last(pchan).find("Usage: /urls") != std::string::npos);
+            pc.exec(pchan, "/urls keep 2");
+            assert(last(pchan).find("★2 kept: http://x.example/?q=1&r=2") != std::string::npos && row(0) == "|★2 kept: http://x.example/?q=1&r=2");
+            pc.exec(pchan, "/urls");
+            assert(pc.active == tab());
+            pc.exec(pchan, "/clear"), tick();
+            assert(tab()->lines.size() == 7);  // another tab's
+            pc.exec(tab(), "/clear");
+            in(":bob!u@h PRIVMSG #chan :https://at.example/once");  // before the tick puts back the one you keep: not twice
+            tick(), tick();
+            assert(tab()->lines.size() == 3 && row(1) == "bob|★2 [" + net + "/#chan] http://x.example/?q=1&r=2" && row(0) == "bob|3 [" + net + "/#chan] https://at.example/once");
+            // on disk, and back after a restart; a network that keeps nothing isn't written, unless you keep the link
+            auto rows = [&] { std::ifstream f(data); std::string l; int n = 0; while (std::getline(f, l)) n++; return n; };
+            auto restart = [&](std::function<void(std::string&)> edit = nullptr) {
+                pc.close(tab()), pc.exec(ph, "/plugin reload urls");  // writes the file
+                if (edit) {
+                    pc.exec(ph, "/plugin disable urls");
+                    std::ifstream f(data, std::ios::binary);
+                    std::string d(std::istreambuf_iterator<char>(f), {});
+                    edit(d), std::ofstream(data, std::ios::binary) << d;
+                    pc.exec(ph, "/plugin enable urls"), pc.exec(ph, "/plugin reload urls");
+                }
+                tick();
+            };
+            pc.cfg["server." + net]["keep_history"] = "off";
+            in(":bob!u@h PRIVMSG #chan :https://off.example/record https://off.example/kept"), pc.exec(tab(), "/urls keep 5");
+            pc.cfg["server." + net].erase("keep_history");
+            assert(row(2) == "bob|4 [" + net + "/#chan] https://off.example/record");
+            restart();
+            struct stat st;
+            assert(rows() == 3 && stat(data.c_str(), &st) == 0 && (st.st_mode & 077) == 0);
+            assert(tab()->lines.size() == 4 && row(1) == "bob|3 [" + net + "/#chan] https://at.example/once" && row(0) == "bob|★5 [" + net + "/#chan] https://off.example/kept");
+            // days: number 3, said three days ago, goes; the ones you keep stay, under their own day
+            time_t old = time(nullptr) - 3 * 86400;
+            auto age = [&](std::string& d) {
+                for (size_t p = 0; (p = d.find('\t', p)) != std::string::npos;) p++, d.replace(p, d.find("\\n", p) - p, std::to_string(old));
+            };
+            restart(age);
+            assert(tab()->lines.size() == 4 && tab()->lines[1].ts == old && mirc_strip(tab()->lines[0].text) == fmt_time(old, "%Y-%m-%d"));
+            pc.exec(ph, "/plugin set urls days 2"), restart(age);
+            assert(tab()->lines.size() == 3 && row(1).find("★2 ") != std::string::npos && row(0).find("★5 ") != std::string::npos);
+            pc.exec(ph, "/plugin set urls days -1"), in(":bob!u@h PRIVMSG #chan :https://ram.example/");
+            assert(tab()->lines.size() == 5 && row(0) == "bob|6 [" + net + "/#chan] https://ram.example/" && row(1) == "|" + fmt_time(time(nullptr), "%Y-%m-%d"));  // today's line under its own day
+            restart();
+            assert(rows() == 2 && tab()->lines.size() == 3);
+            pc.exec(tab(), "/urls keep 2"), pc.exec(tab(), "/urls keep 5"), pc.exec(tab(), "/clear"), tick();
+            assert(tab()->lines.empty());
+            pc.close(tab()), pc.exec(ph, "/plugin remove urls"), pc.select(pchan);
+            assert(access(data.c_str(), F_OK) != 0 && !tab());
+            for (const char* n : {"carol", "spam"})
+                if (Buffer* q = pc.find(ps, n)) pc.close(q);
+        }
         {  // popup (API 21, isekur.popup): a highlight as a desktop notification, a box, both or neither
             pc.exec(ph, "/plugin install popup");
             wait_catalog();
