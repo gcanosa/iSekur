@@ -72,7 +72,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - if: runner.os == 'macOS'  # the current OpenSSL, not the one the runner came with: it's linked in. Homebrew has none built for Intel anymore
         env: { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1' }
-        run: brew update && brew ${{ matrix.name == 'macos-x86_64' && 'reinstall --build-from-source' || 'upgrade' }} openssl@3
+        run: |
+          brew update
+          brew unlink openssl@1.1 || true  # /usr/local/bin/openssl is its, and brew fails if it can't link the new one there
+          brew ${{ matrix.name == 'macos-x86_64' && 'reinstall --build-from-source' || 'upgrade' }} openssl@3
       - if: "!startsWith(matrix.name, 'alpine')"
         run: make ${{ matrix.libs }} && make test ${{ matrix.libs }} ${{ startsWith(matrix.name, 'linux') && 'TEST_FLAGS=-O0' || '' }}  # GCC 11 takes an hour to optimize test.cpp
       - if: runner.os == 'macOS'
