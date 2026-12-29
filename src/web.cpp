@@ -1437,7 +1437,7 @@ std::string Web::pwin_json() {
     };
     const Core::PWin& w = c.pwin;
     return std::string("{\"t\":\"pwin\",\"open\":") + (w.open ? "true" : "false") + ",\"title\":" + json_str(w.title) + ",\"display\":" + arr(w.display) +
-           ",\"items\":" + arr(w.items) + ",\"buttons\":" + arr(w.buttons) + ",\"icons\":" + arr(w.icons) + ",\"sel\":" + std::to_string(w.sel) + ",\"mark\":" + std::to_string(w.mark) + ",\"star\":" + std::to_string(w.star) + ",\"reels\":" + std::to_string(w.reels) + ",\"sky\":" + std::to_string(w.sky) + ",\"slider\":" + std::to_string(w.slider) + ",\"smax\":" + std::to_string(w.slider_max) + ",\"sstep\":" + std::to_string(w.slider_step) + ",\"sicon\":" + json_str(w.slider_icon) + ",\"tabs\":" + arr(w.tabs) + ",\"tab\":" + std::to_string(w.tab) + ",\"subs\":" + arr(w.subs) + ",\"search\":" + json_str(w.search) + ",\"query\":" + json_str(w.query) + ",\"list\":" + json_str(w.list) + "}";
+           ",\"items\":" + arr(w.items) + ",\"buttons\":" + arr(w.buttons) + ",\"icons\":" + arr(w.icons) + ",\"sel\":" + std::to_string(w.sel) + ",\"mark\":" + std::to_string(w.mark) + ",\"star\":" + std::to_string(w.star) + ",\"reels\":" + std::to_string(w.reels) + ",\"sky\":" + std::to_string(w.sky) + ",\"slider\":" + std::to_string(w.slider) + ",\"smax\":" + std::to_string(w.slider_max) + ",\"sstep\":" + std::to_string(w.slider_step) + ",\"sicon\":" + json_str(w.slider_icon) + ",\"tabs\":" + arr(w.tabs) + ",\"tab\":" + std::to_string(w.tab) + ",\"subs\":" + arr(w.subs) + ",\"links\":" + arr(w.links) + ",\"search\":" + json_str(w.search) + ",\"query\":" + json_str(w.query) + ",\"list\":" + json_str(w.list) + "}";
 }
 
 void Web::broadcast(const std::string& json) {

@@ -262,6 +262,7 @@ private:
     void choice_mouse(int mod, int k, int x, int y);
     void draw_pwin(int W, int H);
     std::vector<int> pwin_vis() const;  // the rows (1-based) the filter lets through
+    void pwin_do(const std::string& action, int bt = 0);
     void pwin_key(int k, uint32_t ch);
     void pwin_mouse(int k, int x, int y);
     void draw_plugins(int W, int H);

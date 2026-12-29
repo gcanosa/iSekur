@@ -201,6 +201,8 @@ bool Core::plugin_hooks(const char* ev, const Server* s, const std::string& targ
 bool Core::plugin_emit(const char* ev, const Server* s, const std::string& target, const PArgs& args, std::string* text,
                        std::vector<std::pair<std::string, std::string>>* menu) {
     if (plugins.empty()) return false;
+    struct On { int& n; int by; ~On() { n -= by; } } on{emitting, strcmp(ev, "tick") && strcmp(ev, "command")};
+    emitting += on.by;
     bool hide = false;
     auto list = plugins;  // kept alive, whatever a handler does
     for (auto& p : list) {
@@ -230,6 +232,15 @@ bool Core::plugin_emit(const char* ev, const Server* s, const std::string& targe
     }
     reap(*this);
     return hide;
+}
+
+void Core::plugins_later() {
+    struct Depth { int& n; ~Depth() { n--; } };
+    for (auto& f : std::exchange(later, {})) {  // what these ask for in turn waits for the next pass
+        Depth d{++plugin_depth};  // still a plugin's: exec refuses what it refuses a plugin
+        f();
+    }
+    reap(*this);
 }
 
 std::vector<std::array<std::string, 3>> Core::plugin_commands() const {

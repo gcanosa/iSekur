@@ -5424,10 +5424,12 @@ for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, () => { if
 $("#dpw-range").onchange = pwSlide;
 $("#dpw-tabs").onclick = e => { const b = e.target.closest("button"); if (b) send({t: "pwin", buf: active, a: "tab", i: +b.dataset.i}); };
 $("#dpw-list").onclick = e => { const r = e.target.closest(".r"); if (r) pwCur = +r.dataset.i, pwMark(); };  // only the classes change
-$("#dpw-list").ondblclick = e => { if (e.target.closest(".r")) send({t: "pwin", buf: active, a: "pick", i: pwCur}); };
+const pwOpen = () => { const u = (pwin.links || [])[pwCur - 1]; if (okUrl(u)) extLink("", u).click(); };  // the row's link (API 22), in the click itself: later a browser blocks it as a popup
+$("#dpw-list").ondblclick = e => { if (e.target.closest(".r")) pwOpen(), send({t: "pwin", buf: active, a: "pick", i: pwCur}); };
 $("#dpw-btns").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (radBlocked && b.dataset.b === "1" && pwCur === pwin.mark) { if (rad.paused) radStart(); return; }  // Play on what's already playing: only the sound here starts, no retuning
+  if (b.dataset.b === "1") pwOpen();
   send({t: "pwin", buf: active, a: "button", i: pwCur, b: +b.dataset.b});
 };
 dpw.addEventListener("keydown", e => {
@@ -5440,7 +5442,7 @@ dpw.addEventListener("keydown", e => {
     if (/^[1-9]$/.test(e.key) && +e.key <= pwin.tabs.length) { e.preventDefault(); send({t: "pwin", buf: active, a: "tab", i: +e.key}); return; }
   }
   if (d && pwin) { e.preventDefault(); const vis = pwVis(), at = vis.indexOf(pwCur); if (vis.length) pwCur = vis[Math.max(0, Math.min(vis.length - 1, (at < 0 ? 0 : at) + d))]; pwMark(); }
-  else if (e.key === "Enter" && pwCur && !e.target.closest("button")) { e.preventDefault(); send({t: "pwin", buf: active, a: "pick", i: pwCur}); }
+  else if (e.key === "Enter" && pwCur && !e.target.closest("button")) { e.preventDefault(); pwOpen(); send({t: "pwin", buf: active, a: "pick", i: pwCur}); }
 });
 
 function say(text, lang) {

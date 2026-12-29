@@ -675,6 +675,7 @@ int main(int argc, char** argv) {
             else if (!bnc.start(err)) c.print(to, LK::ERROR, "BNC not started: " + err);
             else c.info_note(to, "BNC on " + bnc.url), c.run_log("BNC on " + bnc.url);
         }
+        guard("what plugins asked for", [&] { c.plugins_later(); });
         c.drain();
 
         time_t now = time(nullptr);

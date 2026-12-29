@@ -3630,7 +3630,7 @@ void Tui::draw_pwin(int W, int H) {
         } else {
             Style ph = fs;
             ph.fg = readable(dim.fg, fs.bg), ph.attr = 0;
-            text(pu.x0 + 3, fy, xm - 1, pu.q.empty() ? "/ " + (w.search.empty() ? std::string("search stations: press / or click here") : w.search + ": press /") : f, pu.q.empty() ? ph : fs, false);
+            text(pu.x0 + 3, fy, xm - 1, pu.q.empty() ? "/ " + (w.search.empty() ? std::string("filter the list: press / or click here") : w.search + ": press /") : f, pu.q.empty() ? ph : fs, false);
         }
     }
     for (int i = 0; i < pu.rows && pu.top + i < n; i++) {
@@ -3671,6 +3671,14 @@ void Tui::draw_pwin(int W, int H) {
          std::string(tr ? "↑↓ Enter · Tab tabs" : "↑↓ Enter picks") + (sr ? (tr ? " · ←→ vol" : " · ←→ volume") : "") + (fr ? (srch ? " · / search" : " · / filter") : "") + (keys.empty() ? "" : " · " + keys) + " · Esc", dim, false);
 }
 
+// Enter, or a button (bt, 1-based), on the row the cursor is on: the plugin is told. Enter and the first button open its link, if it has one
+void Tui::pwin_do(const std::string& action, int bt) {
+    bool opens = bt <= 1 && pu.cur > 0 && (size_t)pu.cur <= c.pwin.links.size();
+    std::string u = opens ? c.pwin.links[(size_t)pu.cur - 1] : "";  // before the plugin changes the rows
+    c.pwin_act(action, pu.cur, bt);
+    if (!u.empty()) open_link(u);
+}
+
 void Tui::pwin_key(int k, uint32_t ch) {
     const Core::PWin& w = c.pwin;
     auto vis = pwin_vis();
@@ -3703,7 +3711,7 @@ void Tui::pwin_key(int k, uint32_t ch) {
     else if (k == TB_KEY_PGUP) go(at - std::max(1, pu.rows));
     else if (w.slider >= 0 && (k == TB_KEY_ARROW_LEFT || k == TB_KEY_ARROW_RIGHT || ch == '+' || ch == '=' || ch == '-'))
         c.pwin_act("slider", w.slider + (k == TB_KEY_ARROW_RIGHT || ch == '+' || ch == '=' ? 1 : -1) * w.slider_step);
-    else if (k == TB_KEY_ENTER) { if (pu.cur) c.pwin_act("pick", pu.cur); }
+    else if (k == TB_KEY_ENTER) { if (pu.cur) pwin_do("pick"); }
     else if (k == TB_KEY_TAB && !w.tabs.empty()) c.pwin_act("tab", w.tab % (int)w.tabs.size() + 1);
     else if (bs && !w.tabs.empty()) c.pwin_act("back", 0);  // one level up, for a plugin that has levels
     else if (ch >= '1' && ch <= '9' && (int)(ch - '0') <= (int)w.tabs.size()) c.pwin_act("tab", (int)(ch - '0'));
@@ -3711,7 +3719,7 @@ void Tui::pwin_key(int k, uint32_t ch) {
     else if (ch) {  // a button's first letter
         for (size_t i = 0; i < w.buttons.size(); i++) {
             std::u32string u = from_utf8(w.buttons[i]);
-            if (!u.empty() && (char32_t)tolower((int)u[0]) == (char32_t)tolower((int)ch)) { c.pwin_act("button", pu.cur, (int)i + 1); break; }
+            if (!u.empty() && (char32_t)tolower((int)u[0]) == (char32_t)tolower((int)ch)) { pwin_do("button", (int)i + 1); break; }
         }
     }
 }
@@ -3734,7 +3742,7 @@ void Tui::pwin_mouse(int k, int x, int y) {
     if (y == pu.fy && x > pu.x0 && x < pu.x0 + pu.w - 1) { pu.filtering = true; return; }  // the filter field
     if (y == pu.btn_y) {
         for (size_t i = 0; i < pu.bx.size(); i++)
-            if (x >= pu.bx[i].first && x <= pu.bx[i].second) { c.pwin_act("button", pu.cur, (int)i + 1); return; }
+            if (x >= pu.bx[i].first && x <= pu.bx[i].second) { pwin_do("button", (int)i + 1); return; }
         return;
     }
     auto vis = pwin_vis();

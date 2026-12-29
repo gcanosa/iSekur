@@ -282,6 +282,10 @@ static int l_window(lua_State* L) {
     w.sel = row("sel"), w.mark = row("mark"), w.star = row("star");
     w.tabs = str_list(L, 1, "tabs", 6, 16), w.subs = str_list(L, 1, "subs", 300, 120);
     w.subs.resize(w.subs.empty() ? 0 : w.items.size());  // one for each row, none when there are none
+    w.links = str_list(L, 1, "links", 300, 2001);
+    w.links.resize(w.links.empty() ? 0 : w.items.size());
+    for (auto& u : w.links)  // web addresses only, and whole: it goes to a browser
+        if (u.size() > 2000 || (u.rfind("http://", 0) != 0 && u.rfind("https://", 0) != 0) || u.find_first_of(" <>\"") != std::string::npos) u.clear();
     lua_getfield(L, 1, "tab");
     w.tab = w.tabs.empty() || !lua_isnumber(L, -1) ? 0 : (int)std::clamp<lua_Number>(lua_tonumber(L, -1), 0, (lua_Number)w.tabs.size());
     lua_pop(L, 1);
@@ -485,8 +489,8 @@ Core::FoldCfg Core::fold_cfg(const Buffer* b) const {
     return f;
 }
 
-// tab{topic, nick, text, action, notice, focus, time}: the plugin's own tab, "*" + its name: opened when it isn't there (you stay
-// where you are, unless focus) and, with text, a line added. tab(): whether it is open. The user closes it like any other
+// tab{topic, nick, text, action, notice, focus, time, clear}: the plugin's own tab, "*" + its name: opened when it isn't there (you stay
+// where you are, unless focus), emptied first with clear and, with text, a line added. tab(): whether it is open. The user closes it like any other
 static int l_tab(lua_State* L) {
     Core& c = *self(L)->c;
     std::string name = "*" + self(L)->name;
@@ -502,6 +506,7 @@ static int l_tab(lua_State* L) {
     auto yes = [&](const char* k) { lua_getfield(L, 1, k); bool v = lua_toboolean(L, -1); lua_pop(L, 1); return v; };
     Buffer* b = c.open(nullptr, BT::QUERY, name);
     if (std::string t = str("topic"); !t.empty() && t != b->topic) b->topic = t, c.dirty = true, c.notify(Ev::BUFFER, b);
+    if (yes("clear")) b->lines.clear(), b->scroll = 0, c.dirty = true, c.notify(Ev::CLEAR, b);  // as /clear does
     if (std::string t = str("text"); !t.empty()) {
         std::string nick = str("nick");
         LK k = yes("action") ? LK::ACTION : yes("notice") ? LK::NOTICE : nick.empty() ? LK::INFO : LK::MSG;
@@ -510,8 +515,14 @@ static int l_tab(lua_State* L) {
         lua_pop(L, 1);
         bool was = c.quiet_add;
         c.quiet_add = was || at < now;  // an old line doesn't type itself out
-        c.add(b, Line{at, k, nick, t, false, false, true});  // not a highlight: the line it copies has rung already
+        Line l{at, k, nick, t, false, false, true};  // not a highlight: the line it copies has rung already
+        std::string id = std::to_string(l.id = ++c.line_seq);
+        c.add(b, l);
         c.quiet_add = was;
+        if (yes("focus")) c.select(b);
+        static bool telling = false;  // a handler that adds a line to its own tab isn't told of that one, or it would never end
+        if (!telling) telling = true, c.plugin_emit("tab", nullptr, name, {{"nick", nick}, {"text", t}, {"id", id}}), telling = false;  // last: a handler may close the tab
+        return 0;
     }
     if (yes("focus")) c.select(b);
     return 0;

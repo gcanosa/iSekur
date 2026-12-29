@@ -76,26 +76,48 @@ static int l_set(lua_State* L) {
     if (!p->c->cfg_path.empty() && !ini_save(p->c->cfg_path, Ini{{sec, {{key, val}}}}, err)) luaL_error(L, "%s", err.c_str());
     return 0;
 }
+// now, or, in an event, once it is over (Core::later): the network is looked up again then, it may be gone
+static void soon(lua_State* L, const std::string& srv, std::function<void(Core&, Server*)> f) {
+    Core& c = *self(L)->c;
+    auto run = [&c, srv, f] {
+        for (auto& s : c.servers)
+            if (s->cfg.name == srv) return f(c, s.get());
+        if (srv.empty()) f(c, nullptr);
+    };
+    if (c.emitting) c.later.push_back(run);
+    else run();
+}
 static int l_say(lua_State* L) {
-    Server* s = live_srv(L, 1);
-    std::string t = one_line(str_arg(L, 2));
-    for (auto& line : split(str_arg(L, 3), '\n')) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty()) continue;
-        if (Buffer* b = self(L)->c->find(s, t)) self(L)->c->say(b, line);
-        else s->send("PRIVMSG " + t + " :" + line);
-    }
+    std::string srv = live_srv(L, 1)->cfg.name, t = one_line(str_arg(L, 2)), text = str_arg(L, 3);
+    soon(L, srv, [t, text](Core& c, Server* s) {
+        if (s->state != SS::CONNECTED) return;
+        for (auto& line : split(text, '\n')) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty()) continue;
+            if (Buffer* b = c.find(s, t)) c.say(b, line);
+            else s->send("PRIVMSG " + t + " :" + line);
+        }
+    });
     return 0;
 }
-static int l_send(lua_State* L) { live_srv(L, 1)->send(one_line(str_arg(L, 2))); return 0; }
+static int l_send(lua_State* L) {
+    std::string srv = live_srv(L, 1)->cfg.name, line = one_line(str_arg(L, 2));
+    soon(L, srv, [line](Core&, Server* s) { if (s->state == SS::CONNECTED) s->send(line); });
+    return 0;
+}
 static int l_print(lua_State* L) {  // print(srv, target, text, note): note true adds the INFO badge
     Buffer* b = tab(L, 1, 2);
     self(L)->c->plug_print(b, LK::INFO, str_arg(L, 3), self(L)->name, lua_toboolean(L, 4) ? 'i' : 'p');
     return 0;
 }
 static int l_exec(lua_State* L) {  // exec(srv, target, "/command ...") as if typed in that tab
-    Buffer* b = tab(L, 1, 2);
-    if (b) self(L)->c->exec(b, one_line(str_arg(L, 3)));
+    Server* sv = srv_arg(L, 1);
+    std::string t = opt_str(L, 2), cmd = one_line(str_arg(L, 3));
+    soon(L, sv ? sv->cfg.name : "", [t, cmd](Core& c, Server* s) {
+        Buffer* b = !s || t.empty() ? nullptr : c.find(s, t);
+        if (!b && (s || !c.bufs.empty())) b = s ? s->status : c.bufs.front().get();
+        if (b) c.exec(b, cmd);
+    });
     return 0;
 }
 
@@ -189,6 +211,7 @@ static int l_date(lua_State* L) {  // date(t, fmt): strftime in local time; fmt 
     lua_pushlstring(L, out.data(), out.size());
     return 1;
 }
+static int l_strip(lua_State* L) { return lua_pushstring(L, mirc_strip(str_arg(L, 1)).c_str()), 1; }  // strip(text): without colors and formatting
 static int l_is_chan(lua_State* L) {  // is_chan(srv, name): a channel by that network's CHANTYPES
     Server* s = srv_arg(L, 1);
     lua_pushboolean(L, s ? s->is_chan(str_arg(L, 2)) : !str_arg(L, 2).empty() && (str_arg(L, 2)[0] == '#' || str_arg(L, 2)[0] == '&'));
@@ -432,7 +455,7 @@ static void upload_poll(Core& c) {
 static int l_embed(lua_State* L) {
     Core& c = *self(L)->c;
     Server* s = srv_arg(L, 1);
-    Buffer* b = s ? c.find(s, str_arg(L, 2)) : nullptr;
+    Buffer* b = c.find(s, str_arg(L, 2));  // no network: a plugin's tab, "*" and its name
     unsigned long long id = strtoull(luaL_checkstring(L, 3), nullptr, 10);
     luaL_checktype(L, 4, LUA_TTABLE);
     std::map<std::string, std::string> kv;  // keys sorted: the same table, the same JSON
@@ -454,9 +477,8 @@ static int l_embed(lua_State* L) {
     Line* l = nullptr;
     if (b && id)
         for (auto it = b->lines.rbegin(); it != b->lines.rend() && !l; ++it) if (it->id == id) l = &*it;
-    if (!l && b && id && id == c.line_seq && o.size() <= 4096) {  // from its message event: the line isn't added yet
-        auto& [pid, pend] = c.embed_pend;
-        if (pid != id) pid = id, pend.clear();
+    if (!l && b && id && id == c.embed_pend.first && o.size() <= 4096) {  // from its message event: the line isn't added yet
+        auto& pend = c.embed_pend.second;
         if (pend.size() + o.size() > 16384) return lua_pushboolean(L, 0), 1;
         pend += (pend.empty() ? "" : ",") + o;
         return lua_pushboolean(L, 1), 1;
@@ -606,7 +628,7 @@ const luaL_Reg plug::api_core[] = {
     {"on", l_on}, {"command", l_command}, {"setting", l_setting}, {"opt", l_opt}, {"set", l_set},
     {"say", l_say}, {"send", l_send}, {"print", l_print}, {"exec", l_exec}, {"store_get", l_store_get},
     {"store_set", l_store_set}, {"store_keys", l_store_keys}, {"store_save", l_store_save}, {"active", l_active}, {"date", l_date},
-    {"is_chan", l_is_chan}, {"servers", l_servers}, {"channels", l_channels}, {"away", l_away},
+    {"strip", l_strip}, {"is_chan", l_is_chan}, {"servers", l_servers}, {"channels", l_channels}, {"away", l_away},
     {"attached", l_attached}, {"idle", l_idle}, {"sent", l_sent}, {"detached_for", l_detached_for}, {"time", l_time},
     {"me", l_me}, {"nick", l_nick}, {"rank", l_rank}, {"http", l_http}, {"json_decode", l_json_decode}, {"upload", l_upload}, {"share", l_share}, {"embed", l_embed}, {"proxy", l_proxy},
     {nullptr, nullptr}};

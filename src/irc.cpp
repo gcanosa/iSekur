@@ -1395,7 +1395,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (in_split) { if (!hide_jpq) in_split->who[b->name].push_back(m.nick); }
         else line(b, LK::JOIN, m.nick, event_text(m, ch, false, &theme));
         notify(Ev::BUFFER, b);
-        plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"self", false}});
+        plugin_emit("join", s, ch, {{"nick", m.nick}, {"host", host_of(m)}, {"account", b->nicks[s->lower(m.nick)].account}, {"self", false}});
         return;
     }
     if (cmd == "PART" || cmd == "KICK") {
@@ -1996,13 +1996,18 @@ void Core::handle(Server* s, const Msg& m) {
         if (b->typing.erase(s->lower(who))) notify(Ev::BUFFER, b);  // a message ends their typing; the webchat only knows if told
         // a handler that returns true hides the line (ponytail: own lines only reach plugins with echo-message)
         unsigned long long lid = replay ? 0 : ++line_seq;  // e.id: what isekur.embed points at
+        if (lid) embed_pend = {lid, ""};
         // a plugin sees a private message as one, wherever it is shown: what it answers must not go to the channel
-        if (!replay && plugin_emit("message", s, ctx ? whisper : b->name, {{"nick", who}, {"text", text}, {"self", self}, {"hilight", hl},
+        std::string mark, acct;  // mark: "highlight", from a handler: this one is a highlight too
+        if (auto a = m.tags.find("account"); a != m.tags.end()) acct = a->second;
+        else if (auto ne = b->nicks.find(s->lower(who)); !s->caps.count("account-tag") && ne != b->nicks.end()) acct = ne->second.account;
+        if (!replay && plugin_emit("message", s, ctx ? whisper : b->name, {{"nick", who}, {"host", host_of(m)}, {"account", acct}, {"text", text}, {"self", self}, {"hilight", hl},
                                                            {"notice", notice}, {"action", kind == LK::ACTION},
-                                                           {"id", std::to_string(lid)}, {"opened", opened}, {"saved", on_disk(s)}})) {
+                                                           {"id", std::to_string(lid)}, {"opened", opened}, {"saved", on_disk(s)}}, &mark)) {
             if (opened) close(b);
             return;
         }
+        hl = hl || (mark == "highlight" && !self && !muted(b));
         std::string rid = tagv("reply");
         if (!rid.empty()) {  // +draft/reply: "↪ alice: “what they said”" before the text
             Line* t = by_msgid(b, rid);

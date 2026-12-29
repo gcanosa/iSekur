@@ -2481,7 +2481,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         return;
     }
     if (in.empty()) return;
-    last_input = time(nullptr);
+    if (!plugin_depth) last_input = time(nullptr);  // a plugin's isn't you: you can still go away
     if (in[0] != '/' || in.rfind("//", 0) == 0) {
         if (b->srv && b->name == "*channels") { list_filter(b, in); return; }  // typed in the /list table: it filters it
         say(b, in[0] == '/' ? in.substr(1) : in);
@@ -2514,6 +2514,7 @@ void Core::exec(Buffer* b, const std::string& input) {
 
     // what you type (not what plugins run): a handler returning true takes the command over
     if (!plugin_depth && plugin_emit("command", s, b->name, {{"name", cmd}, {"args", args}})) return;
+    if (index_of(b) < 0) return;  // and may have closed the tab
     if (cmd == "plugin" || cmd == "plugins") { plugin_cmd(b, cmd == "plugins" ? "" : args); return; }
     if (!find_command(cmd) && plugin_run(b, cmd, args)) return;  // a plugin's command; iSekur's own always win
     if (std::string body = find_command(cmd) ? "" : ini_get(cfg, "aliases", cmd); !body.empty()) {  // /alias: its commands, here

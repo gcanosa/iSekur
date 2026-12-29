@@ -765,9 +765,10 @@ struct Core {
         std::vector<std::string> tabs, subs;
         int tab = 0;
         std::string search, query;
+        std::vector<std::string> links;  // API 22: each row's address, "" none. Enter, a double click and the first button open it where you are: only you can, never the plugin
         std::string list;  // names what the rows are (a tab, a folder): when it changes the cursor goes to `sel` and the list scrolls to the top
         bool open = false;
-        bool same(const PWin& o) const { return by == o.by && title == o.title && display == o.display && items == o.items && buttons == o.buttons && icons == o.icons && sel == o.sel && mark == o.mark && star == o.star && reels == o.reels && slider == o.slider && slider_max == o.slider_max && slider_step == o.slider_step && slider_icon == o.slider_icon && sky == o.sky && tabs == o.tabs && subs == o.subs && tab == o.tab && search == o.search && query == o.query && list == o.list && open == o.open; }
+        bool same(const PWin& o) const { return by == o.by && title == o.title && display == o.display && items == o.items && buttons == o.buttons && icons == o.icons && sel == o.sel && mark == o.mark && star == o.star && reels == o.reels && slider == o.slider && slider_max == o.slider_max && slider_step == o.slider_step && slider_icon == o.slider_icon && sky == o.sky && tabs == o.tabs && subs == o.subs && links == o.links && tab == o.tab && search == o.search && query == o.query && list == o.list && open == o.open; }
     } pwin;
     // files the user gave iSekur (API 16, src/plugin/drop.cpp): dragged or pasted into the webchat, /upload <file>, a path dropped on the terminal.
     // A plugin's `drop` event gets an id and isekur.upload(id, ...) sends the file: it never sees where it is. A webchat's land in
@@ -1028,6 +1029,11 @@ struct Core {
     bool plugin_run(Buffer* b, const std::string& cmd, const std::string& args);  // a plugin's /command; false: none has it
     std::vector<std::array<std::string, 3>> plugin_commands() const;  // {command, usage, plugin} of the plugins that are on, for the suggestions
     // ev to every plugin on in s/target (s null: every loaded one); true: a handler returned true (hide the line)
+    // what plugins ask for while an event is on (isekur.say, send, exec) waits until it is over: a /close there would take the tab
+    // from under the message being shown, and an answer would come before its line. Not in "tick" and "command": nothing is halfway
+    int emitting = 0;
+    std::vector<std::function<void()>> later;
+    void plugins_later();  // the main loop, after the servers' lines
     bool plugin_emit(const char* ev, const Server* s, const std::string& target, const PArgs& args = {}, std::string* text = nullptr,
                      std::vector<std::pair<std::string, std::string>>* menu = nullptr);  // text: a handler returning a string replaces it (show); menu: the {label, command} pairs handlers return (nickmenu)
     bool plugin_hooks(const char* ev, const Server* s, const std::string& target);  // a plugin on there handles ev

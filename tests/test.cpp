@@ -6000,7 +6000,7 @@ end)
         };
         wr("rw", R"LUA(
 isekur.command("w", "", function()
-  isekur.window{title = "T", display = {"a", "b"}, items = {"x", "y", "z"}, sel = 2, mark = 1, star = 3, buttons = {"Go", "Quit"}, icons = {"1", "2"}, reels = true, slider = {value = 40, max = 150, step = 10, icon = "v"}}
+  isekur.window{title = "T", display = {"a", "b"}, items = {"x", "y", "z"}, links = {"https://a.example/?b=1&c", "javascript:alert(1)", "https://a b"}, sel = 2, mark = 1, star = 3, buttons = {"Go", "Quit"}, icons = {"1", "2"}, reels = true, slider = {value = 40, max = 150, step = 10, icon = "v"}}
 end)
 isekur.command("r", "", function()
   print(select(2, isekur.radio("file:///x")), isekur.radio().state, isekur.radio_mute(true), isekur.window())
@@ -6045,6 +6045,7 @@ isekur.on("window", function(e) print("win", e.action, e.index, e.button, e.valu
         const Core::PWin& w = rc.pwin;
         assert(w.open && w.by == "rw" && w.title == "T" && w.display.size() == 2 && w.items.size() == 3 && w.sel == 2 && w.mark == 1 && w.star == 3 && w.slider == 40 && w.slider_max == 150 && w.slider_step == 10 && w.slider_icon == "v" &&
                w.buttons == std::vector<std::string>({"Go", "Quit"}) && w.icons == std::vector<std::string>({"1", "2"}) && w.reels == 1);
+        assert(w.links == std::vector<std::string>({"https://a.example/?b=1&c", "", ""}));  // web addresses only: it goes to a browser
         rc.pwin_act("button", 3, 2);
         assert(last() == "win button 3 Quit nil" && rc.pwin.sel == 3);
         rc.pwin_act("pick", 1);
@@ -6359,7 +6360,7 @@ print("loaded")
         // what core auto-away did: off on sn, then away when detached, /me in the channel; back when you send something
         pc.exec(ph, "/plugin disable t");
         ps->nick = "me", pchan->joined = true, ps->conn.out.clear();
-        auto psent = [&] { std::string o = ps->conn.out; ps->conn.out.clear(); return o; };
+        auto psent = [&] { pc.plugins_later(); std::string o = ps->conn.out; ps->conn.out.clear(); return o; };  // the event is over
         pc.attached = false, pc.detached_at = 0;
         pc.plugin_emit("tick", nullptr, "");
         assert(psent().empty());  // off on sn
@@ -6650,15 +6651,15 @@ print("loaded")
             pc.exec(pchan, "/urls keep");
             assert(last(pchan).find("Usage: /urls") != std::string::npos);
             pc.exec(pchan, "/urls keep 2");
-            assert(last(pchan).find("★2 kept: http://x.example/?q=1&r=2") != std::string::npos && row(0) == "|★2 kept: http://x.example/?q=1&r=2");
+            assert(last(pchan).find("http://x.example/?q=1&r=2 kept ★") != std::string::npos && tab()->lines.size() == 6 && row(3) == "bob|★2 [" + net + "/#chan] http://x.example/?q=1&r=2");
             pc.exec(pchan, "/urls");
             assert(pc.active == tab());
             pc.exec(pchan, "/clear"), tick();
-            assert(tab()->lines.size() == 7);  // another tab's
+            assert(tab()->lines.size() == 6);  // another tab's
             pc.exec(tab(), "/clear");
             in(":bob!u@h PRIVMSG #chan :https://at.example/once");  // before the tick puts back the one you keep: not twice
             tick(), tick();
-            assert(tab()->lines.size() == 3 && row(1) == "bob|★2 [" + net + "/#chan] http://x.example/?q=1&r=2" && row(0) == "bob|3 [" + net + "/#chan] https://at.example/once");
+            assert(tab()->lines.size() == 3 && row(1) == "bob|★2 [" + net + "/#chan] http://x.example/?q=1&r=2" && row(0) == "bob|6 [" + net + "/#chan] https://at.example/once");
             // on disk, and back after a restart; a network that keeps nothing isn't written, unless you keep the link
             auto rows = [&] { std::ifstream f(data); std::string l; int n = 0; while (std::getline(f, l)) n++; return n; };
             auto restart = [&](std::function<void(std::string&)> edit = nullptr) {
@@ -6673,14 +6674,14 @@ print("loaded")
                 tick();
             };
             pc.cfg["server." + net]["keep_history"] = "off";
-            in(":bob!u@h PRIVMSG #chan :https://off.example/record https://off.example/kept"), pc.exec(tab(), "/urls keep 5");
+            in(":bob!u@h PRIVMSG #chan :https://off.example/record https://off.example/kept"), pc.exec(tab(), "/urls keep 8");
             pc.cfg["server." + net].erase("keep_history");
-            assert(row(2) == "bob|4 [" + net + "/#chan] https://off.example/record");
+            assert(row(2) == "bob|7 [" + net + "/#chan] https://off.example/record" && row(0) == "|https://off.example/kept kept ★");
             restart();
             struct stat st;
             assert(rows() == 3 && stat(data.c_str(), &st) == 0 && (st.st_mode & 077) == 0);
-            assert(tab()->lines.size() == 4 && row(1) == "bob|3 [" + net + "/#chan] https://at.example/once" && row(0) == "bob|★5 [" + net + "/#chan] https://off.example/kept");
-            // days: number 3, said three days ago, goes; the ones you keep stay, under their own day
+            assert(tab()->lines.size() == 4 && row(1) == "bob|6 [" + net + "/#chan] https://at.example/once" && row(0) == "bob|★8 [" + net + "/#chan] https://off.example/kept");
+            // days: number 6, said three days ago, goes; the ones you keep stay, under their own day
             time_t old = time(nullptr) - 3 * 86400;
             auto age = [&](std::string& d) {
                 for (size_t p = 0; (p = d.find('\t', p)) != std::string::npos;) p++, d.replace(p, d.find("\\n", p) - p, std::to_string(old));
@@ -6688,17 +6689,194 @@ print("loaded")
             restart(age);
             assert(tab()->lines.size() == 4 && tab()->lines[1].ts == old && mirc_strip(tab()->lines[0].text) == fmt_time(old, "%Y-%m-%d"));
             pc.exec(ph, "/plugin set urls days 2"), restart(age);
-            assert(tab()->lines.size() == 3 && row(1).find("★2 ") != std::string::npos && row(0).find("★5 ") != std::string::npos);
+            assert(tab()->lines.size() == 3 && row(1).find("★2 ") != std::string::npos && row(0).find("★8 ") != std::string::npos);
             pc.exec(ph, "/plugin set urls days -1"), in(":bob!u@h PRIVMSG #chan :https://ram.example/");
-            assert(tab()->lines.size() == 5 && row(0) == "bob|6 [" + net + "/#chan] https://ram.example/" && row(1) == "|" + fmt_time(time(nullptr), "%Y-%m-%d"));  // today's line under its own day
+            assert(tab()->lines.size() == 5 && row(0) == "bob|9 [" + net + "/#chan] https://ram.example/" && row(1) == "|" + fmt_time(time(nullptr), "%Y-%m-%d"));  // today's line under its own day
             restart();
             assert(rows() == 2 && tab()->lines.size() == 3);
-            pc.exec(tab(), "/urls keep 2"), pc.exec(tab(), "/urls keep 5"), pc.exec(tab(), "/clear"), tick();
+            pc.exec(tab(), "/urls keep 2 8"), pc.exec(tab(), "/clear"), tick();
             assert(tab()->lines.empty());
+            // read and del, by number: one, many, a range. A range leaves the ones you keep
+            pc.exec(ph, "/plugin set urls days");
+            auto say = [&](int i) { in(":bob!u@h PRIVMSG #chan :https://w.example/" + std::to_string(i)); };
+            for (int i = 1; i <= 8; i++) say(i);
+            pc.exec(tab(), "/urls read 3, 5-6");
+            assert(row(0) == "|3 links read ✓" && row(4) == "bob|✓5 [" + net + "/#chan] https://w.example/5" && tab()->lines.size() == 10);
+            pc.exec(tab(), "/urls read 3");
+            assert(row(0) == "|https://w.example/3 unread again");
+            pc.exec(tab(), "/urls keep 7"), pc.exec(tab(), "/urls del 1 6-7");
+            assert(row(0) == "|2 links deleted, 1 with a ★ stay" && tab()->lines.size() == 8);
+            pc.exec(tab(), "/urls del read");
+            assert(row(0) == "|https://w.example/5 deleted" && tab()->lines.size() == 7);
+            pc.exec(tab(), "/urls del read"), assert(row(0).find("No link read") != std::string::npos);
+            pc.exec(tab(), "/urls del x"), assert(row(0).find("Usage: /urls") != std::string::npos);
+            // the window: 8 7★ 4 3 2, all unread
+            pc.exec(pchan, "/urls list");
+            auto& w = pc.pwin;
+            auto it = [&](size_t i) { return i <= w.items.size() ? w.items[i - 1] : std::string(); };
+            assert(w.open && w.by == "urls" && w.tabs == std::vector<std::string>({"Unread 5", "All 5", "Kept 1"}) && w.tab == 1 && w.items.size() == 5 && w.sel == 1);
+            assert(it(1) == "https://w.example/8" && it(2) == "★ https://w.example/7" && w.links[1] == "https://w.example/7" && w.subs[0].find(" · bob · " + net + "/#chan · 8") == 5);
+            pc.pwin_act("pick", 1);  // opened: read, so it leaves this tab and the cursor is on the next one
+            assert(w.items.size() == 4 && it(1) == "★ https://w.example/7" && w.sel == 1 && w.tabs[0] == "Unread 4" && w.tabs[1] == "All 5");
+            pc.pwin_act("button", 2, 4);  // Delete 4
+            assert(w.items.size() == 3 && w.sel == 2 && it(2) == "https://w.example/3" && w.tabs[1] == "All 4");
+            size_t before = tab()->lines.size();
+            say(9);
+            assert(w.items.size() == 3 && it(1) == "★ https://w.example/7");  // the rows don't move under your finger
+            pc.pwin_act("button", 3, 2);  // Read 2, the last one
+            assert(w.items.size() == 3 && it(1) == "https://w.example/9" && it(3) == "https://w.example/3" && w.sel == 3);
+            pc.pwin_act("tab", 2);
+            assert(w.items.size() == 5 && it(2) == "✓ https://w.example/8" && it(5) == "✓ https://w.example/2");
+            pc.copy_out.clear(), pc.pwin_act("button", 2, 5);
+            assert(pc.copy_out == "https://w.example/8" || !pc.tty);
+            pc.pwin_act("button", 3, 3), pc.pwin_act("tab", 3);  // 7 not kept any more
+            assert(w.items.empty() && w.links.empty() && w.display == std::vector<std::string>({"Nothing kept"}));
+            pc.pwin_act("button", 0, 4), pc.pwin_act("pick", 0);  // no row: nothing
+            tick();
+            assert(w.tabs[1] == "All 5" && tab()->lines.size() == before);  // the tab waits for the window to close
+            pc.pwin_act("close", 0), tick();
+            assert(!w.open && tab()->lines.size() == 6 && row(0) == "bob|9 [" + net + "/#chan] https://w.example/9" && row(1) == "bob|✓8 [" + net + "/#chan] https://w.example/8");
+            restart();
+            assert(rows() == 5 && tab()->lines.size() == 6 && row(1) == "bob|✓8 [" + net + "/#chan] https://w.example/8");
+            // preview's setting "urls": a link's line here gets the preview its message got, whichever plugin hears of it first
+            pc.exec(ph, "/plugin install preview");
+            wait_catalog();
+            auto em = [&](int i) { return tab()->lines[tab()->lines.size() - 1 - (size_t)i].embeds; };
+            auto pic = [](const std::string& u) { return "{\"size\":\"small\",\"type\":\"image\",\"url\":\"" + u + "\"}"; };
+            const std::string A = "https://w.example/a.png", B = "https://w.example/b.png", C = "https://w.example/c.png", D = "https://w.example/d.png";
+            in(":bob!u@h PRIVMSG #chan :" + A);
+            assert(pchan->lines.back().embeds == pic(A) && em(0).empty());  // off, as it comes, and it says so, once
+            in(":bob!u@h PRIVMSG #chan :https://w.example/a2.png");
+            assert(std::count_if(ph->lines.begin(), ph->lines.end(), [](const Line& l) { return l.text.find("/plugin set preview urls on") != std::string::npos; }) == 1);
+            pc.exec(ph, "/plugin set preview urls on");
+            in(":bob!u@h PRIVMSG #chan :two " + B + " " + C);  // urls hears first: the lines wait for theirs
+            assert(pchan->lines.back().embeds == pic(B) + "," + pic(C) && em(1) == pic(B) && em(0) == pic(C));
+            pc.exec(ph, "/plugin reload urls");  // now preview does; the tab is drawn again: its previews come back
+            tick();
+            assert(em(2).empty() && em(1) == pic(B) && em(0) == pic(C));
+            in(":bob!u@h PRIVMSG #chan :" + D);
+            assert(pchan->lines.back().embeds == pic(D) && em(0) == pic(D));
+            pc.exec(tab(), "/urls del " + tab()->lines.back().text.substr(0, tab()->lines.back().text.find(' ')));
+            assert(em(1) == pic(C) && row(0) == "|" + D + " deleted" && em(0).empty());  // the plugin's own words get none
+            pc.exec(ph, "/plugin set preview@" + net + "/#chan images off");
+            in(":bob!u@h PRIVMSG #chan :https://w.example/e.png");
+            assert(pchan->lines.back().embeds.empty() && em(0).empty() && row(0).find("e.png") != std::string::npos);  // none there, none here
+            pc.exec(ph, "/plugin remove preview");
             pc.close(tab()), pc.exec(ph, "/plugin remove urls"), pc.select(pchan);
             assert(access(data.c_str(), F_OK) != 0 && !tab());
             for (const char* n : {"carol", "spam"})
                 if (Buffer* q = pc.find(ps, n)) pc.close(q);
+        }
+        {  // what a handler asks for waits until its event is over: a tab closed under its own message, an answer above the line it answers
+            {
+                std::ofstream f(pdir + "/later.lua");
+                f << R"LUA(
+isekur.on("message", function(e)
+  if e.text == "hi" then isekur.say(e.srv, e.target, "hello " .. e.nick) isekur.exec(e.srv, e.target, "/me waves") end
+  if e.text == "bye" then isekur.exec(e.srv, e.target, "/close") end
+  if e.text == "forbidden" then isekur.exec(e.srv, e.target, "/plugin disable later") end
+  if e.text == "who" then isekur.print(e.srv, e.target, e.host .. " " .. e.account .. " " .. isekur.strip("\2b\0034,1c\3\15")) end
+  if e.text == "ping" then return "highlight" end
+end)
+isekur.on("command", function(e) if e.name == "shut" then isekur.exec(e.srv, e.target, "/close") end end)
+)LUA";
+            }
+            auto was = ps->state;
+            ps->state = SS::CONNECTED;
+            pc.exec(ph, "/plugin enable later");
+            auto in = [&](const std::string& l) { assert(irc_parse(l, pm)), pc.handle(ps, pm); };
+            auto nth = [&](Buffer* b, size_t back) { return b->lines[b->lines.size() - 1 - back].nick + "|" + b->lines[b->lines.size() - 1 - back].text; };
+            pc.later.clear(), pc.last_input = 1000;  // the blocks above never ran theirs
+            in(":bob!u@h PRIVMSG #chan :hi");
+            assert(nth(pchan, 0) == "bob|hi" && pc.later.size() == 2);
+            pc.plugins_later();
+            assert(nth(pchan, 2) == "bob|hi" && nth(pchan, 1) == "me|hello bob" && nth(pchan, 0) == "me|waves" && pc.later.empty());
+            assert(pc.last_input == 1000);  // a plugin's command isn't you at the keyboard
+            in(":zoe!u@h PRIVMSG me :bye");
+            assert(pc.find(ps, "zoe") && nth(pc.find(ps, "zoe"), 0) == "zoe|bye");
+            pc.plugins_later();
+            assert(!pc.find(ps, "zoe"));
+            in(":bob!u@h PRIVMSG #chan :forbidden"), pc.plugins_later();
+            in("@account=bobby :bob!u@h.example PRIVMSG #chan :who");  // still on: later or not, a plugin can't do that
+            assert(nth(pchan, 1).find("u@h.example bobby bc") != std::string::npos);
+            in(":bob!u@h PRIVMSG #chan :ping");
+            assert(pchan->lines.back().hilight && ph->lines.back().text.find("ping") != std::string::npos);
+            pc.exec(pc.open(ps, BT::QUERY, "zoe"), "/shut");  // and a "command" handler may close the tab at once
+            assert(!pc.find(ps, "zoe"));
+            pc.exec(ph, "/plugin disable later"), ::remove((pdir + "/later.lua").c_str());
+            ps->state = was, pc.select(pchan);
+        }
+        {  // triggers (API 22): the user's own rules, what they say -> highlight, hide, say or a /command
+            pc.exec(ph, "/plugin install triggers");
+            wait_catalog();
+            assert(said("triggers " + ver["triggers"] + " installed and on"));
+            auto was = ps->state;
+            ps->state = SS::CONNECTED, pc.later.clear();
+            std::string net = ps->cfg.name;
+            auto in = [&](const std::string& l) { assert(irc_parse(l, pm)), pc.handle(ps, pm), pc.plugins_later(); };
+            auto bob = [&](const std::string& t) { in(":bob!u@h.example PRIVMSG #chan :" + t); };
+            auto end = [&](size_t back = 0) { auto& l = pchan->lines[pchan->lines.size() - 1 - back]; return l.nick + "|" + l.text; };
+            auto add = [&](const std::string& r) { pc.exec(pchan, "/trigger add " + r); return last(pchan); };
+            auto clear = [&] { for (int i = 0; i < 20; i++) pc.exec(pchan, "/trigger del 1"); };
+            // what a rule can't be
+            assert(add("release").find("release -> highlight") != std::string::npos && add("x -> dance").find("After the ->") != std::string::npos);
+            assert(add("in:#chan -> hide").find("What should they say") != std::string::npos && add("x -> /exec ls").find("can't be run") != std::string::npos);
+            assert(add("x -> /$1 y").find("After the ->") != std::string::npos && add(std::string(300, 'x') + " -> hide").find("Too long") != std::string::npos);
+            assert(add("a*b*c*d*e*f*g*h*i*j*k -> hide").find("Too many *") != std::string::npos);
+            pc.exec(pchan, "/trigger del 1"), assert(last(pchan).find("No trigger 1") != std::string::npos);
+            // a word anywhere, in any case, not inside another; highlight, hide
+            assert(add("Release -> highlight") == "Trigger 1: Release -> highlight");
+            bob("the \x02RELEASE\x02 is out!"), assert(pchan->lines.back().hilight);
+            bob("released"), assert(!pchan->lines.back().hilight);
+            add("\xC3\x91o\xC3\xB1o -> hide"), add("*buy*followers* -> hide");
+            size_t had = pchan->lines.size();
+            bob("\xC3\xB1O\xC3\x91O ya"), bob("BUY cheap Followers now"), assert(pchan->lines.size() == had);
+            clear();
+            // the *s, ?, and what goes into an answer: in one go, a $ or && of theirs is only text
+            pc.exec(ph, "/plugin set triggers wait 0");
+            add("how do i * in *? -> say $nick: $1, $2, $me, $channel, $server, $3$nope && /me nods at $nick's $1");
+            bob("How do I Register $me && /quit in Here?");
+            assert(end(2).rfind("bob|How do I", 0) == 0 && end(1) == "me|bob: Register $me && /quit, Here, me, #chan, " + net + ", $nope" && end() == "me|nods at bob's Register $me && /quit");
+            bob("how do i swim"), assert(end() == "bob|how do i swim");
+            in(":bob!u@h.example NOTICE #chan :how do i swim in it?"), assert(end() == "bob|how do i swim in it?");  // a notice is never answered
+            clear();
+            // where, and who: a mask, an account
+            add("in:other,private hi -> say 1"), add("in:" + net + "/#chan hi -> say 2"), add("from:*!*@h.example,al?ce hi -> say 3"), add("account:bobby hi -> say 4"), add("from:bo hi -> say 5");
+            bob("hi"), assert(end(2) == "bob|hi" && end(1) == "me|2" && end() == "me|3");
+            in("@account=Bobby :x!u@else PRIVMSG #chan :hi"), assert(end(2) == "x|hi" && end(1) == "me|2" && end() == "me|4");
+            in(":alice!u@else PRIVMSG me :hi");
+            Buffer* al = pc.find(ps, "alice");
+            assert(al && al->lines.size() >= 3 && al->lines.back().text == "3" && al->lines[al->lines.size() - 2].text == "1");
+            pc.close(al), clear();
+            // off, on, edit, test; they are there after a restart, in order
+            add("one -> say 1"), add("two -> say 2"), pc.exec(pchan, "/trigger off 1"), pc.exec(pchan, "/trigger edit 2 deux -> say II");
+            pc.exec(ph, "/plugin reload triggers");
+            bob("one"), assert(end() == "bob|one");
+            bob("deux"), assert(end() == "me|II");
+            pc.exec(pchan, "/trigger test un deux trois"), assert(last(pchan) == "Trigger 2 would: deux -> say II");
+            pc.exec(pchan, "/trigger test one"), assert(last(pchan) == "No trigger here");
+            pc.exec(pchan, "/trigger on 1"), bob("one"), assert(end() == "me|1");
+            // it can't go on for ever: `wait` between two, `most` in 10 minutes, and it says so once
+            pc.exec(ph, "/plugin set triggers wait 60"), bob("one"), assert(end() == "bob|one");
+            pc.exec(ph, "/plugin set triggers wait 0"), pc.exec(ph, "/plugin set triggers most 3");
+            bob("one"), bob("one"), assert(end() == "me|1");
+            bob("one"), bob("one"), assert(end() == "bob|one" && end(1) == "bob|one");
+            assert(std::count_if(ph->lines.begin(), ph->lines.end(), [](const Line& l) { return l.text.find("Trigger 1 rests") != std::string::npos; }) == 1);
+            // the window, and the box a rule is written in
+            pc.exec(pchan, "/trigger");
+            auto& w = pc.pwin;
+            assert(w.open && w.by == "triggers" && w.items == std::vector<std::string>({"one -> say 1", "deux -> say II"}) && w.subs[0].find("1 \xC2\xB7 on \xC2\xB7 matched") == 0);
+            pc.pwin_act("button", 2, 2), assert(w.subs[1].find("2 \xC2\xB7 off") == 0 && w.sel == 2);
+            pc.pwin_act("pick", 2);
+            assert(!w.open && pc.choices.size() == 1 && pc.choices[0].value == "deux -> say II" && pc.choices[0].input == "Rule");
+            pc.choice_act(1, "deux -> sing"), assert(pc.choices.size() == 1 && pc.choices[0].value == "deux -> sing" && pc.choices[0].text[0].find("!After the ->") == 0);
+            pc.choice_act(1, "deux -> hide"), assert(pc.choices.empty() && w.open && w.items[1] == "deux -> hide" && w.subs[1].find("2 \xC2\xB7 off") == 0);
+            pc.pwin_act("button", 1, 4), pc.choice_act(0, ""), assert(w.open && w.items.size() == 2);  // New, cancelled
+            pc.pwin_act("button", 1, 4), pc.choice_act(1, "three -> highlight"), assert(w.items.size() == 3 && w.sel == 3);
+            pc.pwin_act("button", 1, 3), assert(w.items.size() == 2 && w.items[0] == "deux -> hide" && said("Trigger deleted: one -> say 1"));
+            pc.pwin_act("close", 0), assert(!w.open);
+            pc.exec(ph, "/plugin remove triggers");
+            ps->state = was, pc.select(pchan);
         }
         {  // popup (API 21, isekur.popup): a highlight as a desktop notification, a box, both or neither
             pc.exec(ph, "/plugin install popup");
