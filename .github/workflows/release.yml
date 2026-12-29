@@ -71,7 +71,7 @@ jobs:
       - if: startsWith(matrix.name, 'linux')
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - if: "!startsWith(matrix.name, 'alpine')"
-        run: make ${{ matrix.libs }} && make test ${{ matrix.libs }}
+        run: make ${{ matrix.libs }} && make test ${{ matrix.libs }} ${{ startsWith(matrix.name, 'linux') && 'TEST_FLAGS=-O0' || '' }}  # GCC 11 takes an hour to optimize test.cpp
       - if: startsWith(matrix.name, 'alpine')  # in a container, as the runner's own uid (ci.yml says why); git: the build id
         run: |
           docker run --rm -e UID_=$(id -u) -e ISEKUR_NIGHTLY -v "$PWD:/w" -w /w alpine:latest sh -c '
