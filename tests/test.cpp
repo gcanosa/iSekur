@@ -387,6 +387,16 @@ int main() {
             put(dir + "/src/src/core.cpp", ""), put(dir + "/src/isekur", ""), uc.self = dir + "/src/isekur";
             assert(has(update(), "To update: git pull && make"));
         }
+        // what a build calls itself, and where it says so; this one is a release or your own, whichever the source is
+        assert(build_label("v0.6.3-34-g705cbbb", true) == "NIGHTLY" && build_label("v0.6.3-34-g705cbbb-dirty", false) == "DEV");
+        assert(build_label("v0.6.3", true).empty() && build_label("v0.6.3-dirty", false).empty() && build_label("3821ce1", false).empty() && build_label("", false).empty());
+        auto about = [&](bool offer) { std::string o; for (auto& l : about_lines(uc.theme, -99, true, nullptr, "", offer)) o += l + "\n"; return o; };
+        assert(has(about(false), "/bug") && !has(about(false), "Testing") && has(about(true), "/set update_channel nightly") == build_label().empty());
+        assert(has(about(false), ("\x16 " + build_label() + " \x16").c_str()) == !build_label().empty());
+        uc.exec(ub, "/set update_channel nightly"), assert(!uc.nightly_offer());
+        uc.exec(ub, "/set update_channel stable"), assert(uc.nightly_offer() == (build_label().empty() && !pkg.empty()) || pkg.empty());
+        at = ub->lines.size(), uc.exec(ub, "/bug");
+        assert(ub->lines.size() == at + 2 + (build_label() == "NIGHTLY") && has(ub->lines[at].text, "issues/new?template=bug.yml") && has(ub->lines[at + 1].text, version_string().c_str()));
         unsetenv("ISEKUR_UPDATE_URL"), setenv("HOME", oldhome.c_str(), 1);
         std::filesystem::remove_all(dir);
     }

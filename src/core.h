@@ -936,7 +936,7 @@ struct Core {
     void hilight_out(Buffer* b, const std::string& target, bool priv);  // the highlight just added to b: to the plugins, else a copy in the first window
     void print(Buffer* b, LK k, const std::string& text);
     void did(Buffer* b, const std::string& text);  // a command's "it's done": the console and the status bar, not the chat
-    void info_note(Buffer* b, const std::string& text);
+    void info_note(Buffer* b, const std::string& text, const char* badge = "INFO");
     // the run log (<config>.log, or stdout/stderr with --foreground): one timestamped line, colors stripped. Off with the
     // terminal driven here, where stderr is the screen. Gets start/stop, connects, attaches and the console's errors
     bool run_log_on = false;
@@ -977,6 +977,8 @@ struct Core {
     void check_update(time_t now);  // tick(): starts one a day, takes in a finished one
     void update_start(Buffer* b);   // b: /update's tab, it also installs; null: the daily check, only tells
     void update_done(const UpdateJob& j);
+    bool nightly_offer() const;     // a release, and there is a nightly for this system: /about and /update mention it
+    void bug(Buffer* b);            // /bug
     void remember_nick(Server* s, const std::string& nick);  // last_nick, kept in the config for the next start
     int typing_quiet(bool on);  // /typing on|off: quiet mode with it in the channel tabs; returns how many changed  // /about: the *about tab; main.cpp sweeps its banner while it's shown
     long long about_t0 = 0;
@@ -1109,8 +1111,11 @@ void twitch_login(Server* s);  // PASS + Twitch CAPs on connect
 bool twitch_user(Buffer* b, const Msg& m, Line& l);  // a message's Twitch tags; true: nick list changed
 bool version_newer(const std::string& a, const std::string& b);  // a > b, dotted numbers, then commits: 0.6.3-34 > 0.6.3-9 > 0.6.3
 std::string build_version(const std::string& build);  // git describe's "v0.6.3-34-g705cbbb" -> "0.6.3-34"; "" if it isn't one
+std::string own_version();  // this one's
+std::string build_label(const std::string& build, bool nightly);  // "NIGHTLY" or "DEV" for a build newer than its release, "" for a release
+std::string build_label();  // this one's
 std::string update_package();  // the release package for this system ("isekur-linux-x86_64"), "" when there is none
-std::vector<std::string> about_lines(const Theme& t, double shine = -99, bool web = false, std::vector<int>* typed = nullptr, const std::string& update = "");  // /about: the banner + version, author, links
+std::vector<std::string> about_lines(const Theme& t, double shine = -99, bool web = false, std::vector<int>* typed = nullptr, const std::string& update = "", bool offer = false);  // /about: the banner + version, author, links; offer: to test the nightly
 std::string login_name();  // the default nick: $USER, the account's name, or "isekur"
 std::string fresh_config();  // the compiled-in template as a first config file
 std::string default_config_path();  // $XDG_CONFIG_HOME or ~/.config, /isekur/isekur.conf

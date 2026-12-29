@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in iSekur doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for helping! This page is public: leave out passwords, private chats and anything else you wouldn't show."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Type /bug in iSekur and copy its second line. If it doesn't start: the first line of isekur --version, and your system."
+      placeholder: "iSekur 0.6.3 (v0.6.3-34-g3821ce1) nightly · Linux 6.12/x86_64 · OpenSSL 3.5.1"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open ...
+        2. Type ...
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      placeholder: "the terminal (Ghostty, inside tmux), or the webchat (Safari on an iPhone)"
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: "A screenshot, your theme and plugins, the IRC network. If iSekur crashed: the end of isekur.crash, next to your isekur.conf. Look through it first, it can name your channels."

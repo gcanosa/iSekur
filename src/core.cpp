@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
+#include <openssl/crypto.h>
 #include <sys/utsname.h>
 #include "core.h"
 #include "net.h"
@@ -64,6 +65,9 @@ void Core::load_config() {
         print(home, LK::INFO, "No config at " + cfg_path +
                                   " - see iSekur.conf.example. Try /server irc.sekurnet.org 6697 -tls -name sekurnet -save");
     print(home, LK::INFO, "Welcome to " + version_string() + ". /help lists commands.");
+    if (std::string l = build_label(); !l.empty())
+        info_note(home, std::string(l == "DEV" ? "Your own build of the source, newer than" : "A test build with what's coming after") +
+                            " iSekur " ISEKUR_VERSION ": it may have bugs. Found one? \x02/bug\x02 says how to report it", l.c_str());
     print(home, LK::INFO, "\x03" "01,09" "\x02" " NEW HERE? " "\x0f" " Type " "\x03" "11" "\x02" "/guide" "\x0f"
                           " for a quick tour of the first steps and features");
     if (no_themes) {  // else it just looks plain and nobody says why
@@ -180,11 +184,12 @@ void Core::updates_note(const std::string& path, const std::string& what, const 
 }
 
 // /about: the banner, then who and where. mIRC codes, so the webchat's dialog shows the same
-std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std::vector<int>* typed, const std::string& update) {
+std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std::vector<int>* typed, const std::string& update, bool offer) {
     auto out = banner_lines(t, false, shine, web && t.lay("window", "") == "win95" ? 1 : -1);  // the webchat's win95 About: gray
     const char* k = "\x03" "14";  // labels gray, values in the text color
+    const std::string label = build_label(), none = "\x01";  // none: no such line
     for (std::string l : {std::string(""),
-                          std::string("\x02iSekur " ISEKUR_VERSION "\x02  a colorful terminal IRC client with a built-in webchat"),
+                          "\x02iSekur " + (label.empty() ? ISEKUR_VERSION "\x02" : own_version() + "\x02  \x16 " + label + " \x16") + "  a colorful terminal IRC client with a built-in webchat",
                           std::string(k) + "multi-server · IRCv3 · TLS + SASL · E2E channels and queries · detach and attach",
                           std::string(""),
                           std::string(k) + "Author     \x0f" "Gerardo Canosa",
@@ -192,7 +197,11 @@ std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std
                           std::string(k) + "Website    \x0f" "https://gcanosa.github.io/isekur-site/",
                           std::string(k) + "Source     \x0f" "https://github.com/gcanosa/iSekur",
                           std::string(k) + "Download   \x0f" "https://github.com/gcanosa/iSekur/releases/latest",
-                          update.empty() ? std::string("\x01") : std::string(k) + "Update     \x0f\x02iSekur " + update + " is out\x02  /update",
+                          update.empty() ? none : std::string(k) + "Update     \x0f\x02iSekur " + update + " is out\x02  /update",
+                          label == "NIGHTLY" ? std::string(k) + "Nightly    \x0f" "a test build of " ISEKUR_DATE ": thanks for testing!"
+                          : label == "DEV"   ? std::string(k) + "Dev        \x0f" "your own build, of the source of " ISEKUR_DATE
+                          : offer            ? std::string(k) + "Testing    \x0f" "try what's next and help find bugs: /set update_channel nightly" : none,
+                          std::string(k) + "Bugs       \x0f" "/bug says how to report one",
                           std::string(k) + "License    \x0f" "GPL-3.0-or-later: use it, change it, share it",
                           std::string(""),
                           std::string(k) + "Sponsored  \x0f\x02" "irc.sekurnet.org\x02  the network iSekur calls home",
@@ -200,7 +209,7 @@ std::vector<std::string> about_lines(const Theme& t, double shine, bool web, std
                           std::string(k) + "           \x0f" "/server irc.sekurnet.org 6697 -tls -name sekurnet, then /join #iSekur",
                           std::string(""),
                           std::string(k) + (web ? "/help lists the commands · Esc closes this" : "/help lists the commands · Ctrl+W closes this tab")})
-        if (l != "\x01") out.push_back(l);  // \x01: no update line
+        if (l != none) out.push_back(l);
     if (typed) {
         typed->clear();
         for (size_t i = 0; i < out.size(); i++)
@@ -321,7 +330,7 @@ void Core::about(Buffer* from) {
     Buffer* b = open(nullptr, BT::QUERY, "*about");
     b->lines.clear(), b->scroll = b->unread = 0;
     notify(Ev::CLEAR, b);
-    about_full = about_lines(theme, -99, false, &about_typed, update_ver);
+    about_full = about_lines(theme, -99, false, &about_typed, update_ver, nightly_offer());
     for (size_t i = 0; i < about_full.size(); i++) {
         bool typing = tty && std::find(about_typed.begin(), about_typed.end(), (int)i) != about_typed.end();
         add(b, Line{time(nullptr), LK::INFO, "", typing ? "" : about_full[i], false, false, true});  // main.cpp types them out
@@ -1275,11 +1284,22 @@ std::string version_string() {
     return build.empty() || build == "v" ISEKUR_VERSION ? v : v + " (" + build + ")";
 }
 
+static std::string os_string() {
+    utsname u{};
+    return uname(&u) == 0 ? std::string(u.sysname) + " " + u.release + "/" + u.machine : "unknown OS";
+}
+
+// /bug only says where and what to paste: nothing is sent
+void Core::bug(Buffer* b) {
+    std::string l = build_label();
+    print(b, LK::INFO, "\x02Report a bug:\x02 https://github.com/gcanosa/iSekur/issues/new?template=bug.yml or ask in #iSekur on irc.sekurnet.org");
+    print(b, LK::INFO, "  Copy this into it: " + version_string() + (l.empty() ? "" : " " + irc_lower(l)) + " \u00b7 " + os_string() + " \u00b7 " + OpenSSL_version(OPENSSL_VERSION));
+    if (l == "NIGHTLY") print(b, LK::INFO, "  Back to the releases, from the next one on: /set update_channel stable");
+}
+
 // irssi/BitchX style: client, version, where it runs, a tagline and a link
 std::string ctcp_version() {
-    utsname u{};
-    std::string os = uname(&u) == 0 ? std::string(u.sysname) + " " + u.release + "/" + u.machine : "unknown OS";
-    return version_string() + " :: " + os +
+    return version_string() + " :: " + os_string() +
            " :: modern, secure, lightweight & powerful IRCv3 client :: https://gcanosa.github.io/isekur-site/";
 }
 
@@ -1916,9 +1936,9 @@ void Core::did(Buffer* b, const std::string& text) {
     notify(Ev::FLASH, nullptr, &l);
 }
 
-void Core::info_note(Buffer* b, const std::string& text) {
+void Core::info_note(Buffer* b, const std::string& text, const char* badge) {
     Line l{time(nullptr), LK::INFO, "", text};
-    l.badge = "INFO", l.badge_kind = 'i';
+    l.badge = badge, l.badge_kind = 'i';
     add(b ? b : bufs.front().get(), l);
 }
 
@@ -2567,6 +2587,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (cmd == "upload") { upload_cmd(b, args); return; }
     if (plugin_depth && (cmd == "backup" || cmd == "restore" || cmd == "update")) { plug_print(b, LK::ERROR, "/" + cmd + " can't be run by a plugin"); return; }  // the sandbox: a plugin never reads or replaces the config, nor the program
     if (cmd == "update") { update_start(b); return; }
+    if (cmd == "bug") { bug(b); return; }
     if (cmd == "backup" || cmd == "restore") {  // about iSekur itself, not a network or a channel: its boxes and every line it says are in the CMD tab, wherever it was typed (and you are taken there: select moves the webchat too)
         Buffer* home = bufs.front().get();
         select(home);

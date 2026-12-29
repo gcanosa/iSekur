@@ -637,6 +637,10 @@ static const std::vector<CmdInfo> CMDS = {
      "in ~/.local (./install.sh ~/.local). iSekur never runs as root, so for one in /usr/local, and for Homebrew, Windows or your own build, it says "
      "what to type instead. Nothing is ever installed by itself: once a day the console tab says when there is a new one (check_updates).",
      {"/update", "/set update_channel nightly", "/set update_channel stable"}},
+    {"bug", "Session", "", "How to report a bug",
+     "Shows where to report a bug in iSekur (a form on GitHub, or #iSekur on irc.sekurnet.org) and a line to copy into it: the version, "
+     "the system and OpenSSL. It sends nothing. Builds that aren't a release, the nightly one or your own, say so at the start and in /about.",
+     {"/bug"}},
     {"help", "Session", "[command]", "This help",
      "Without arguments lists every command. With a command name shows details and examples. "
      "Tab completes command names here and after \"/\". New here? /guide walks you through the first steps.",
@@ -1344,6 +1348,7 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/reload") "       reads the config file again",
         "  " G_CMD("/update") "       installs the newest iSekur, or says how",
         "  " G_CMD("/restart") "      quits and starts again, say after an update",
+        "  " G_CMD("/bug") "          says how to report a bug",
         "",
         G_HEAD("Backups, and moving"),
         "  " G_CMD("/backup") "              your setup in one file, locked with a passphrase",

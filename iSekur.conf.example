@@ -224,7 +224,8 @@ check_updates = on
 
 # Which iSekur the check above and /update look for. stable: the releases. nightly: a build made
 # every night from the newest code, to test what the next release will have; it passed the tests,
-# and may still have bugs. Back to stable: you keep the nightly you have until the next release.
+# and may still have bugs: running it and reporting them (/bug) helps the project. Back to stable: you
+# keep the nightly you have until the next release.
 update_channel = stable
 
 # Away by yourself when idle or detached: the autoaway plugin (/plugin install autoaway).

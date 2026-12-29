@@ -37,8 +37,14 @@ std::string build_version(const std::string& build) {
     return build.size() < 80 && std::regex_match(build, m, re) ? m[1].str() : "";
 }
 
+// what a build that isn't a release calls itself: made by release.yml's nightly, or by you from a newer source
+std::string build_label(const std::string& build, bool nightly) {
+    return build_version(build).find('-') == std::string::npos ? "" : nightly ? "NIGHTLY" : "DEV";
+}
+std::string build_label() { return build_label(ISEKUR_BUILD, ISEKUR_NIGHTLY); }
+
 // this iSekur's own; built with no git around (the source package) it only knows the release
-static std::string own_version() {
+std::string own_version() {
     std::string v = build_version(ISEKUR_BUILD);
     return v.empty() ? ISEKUR_VERSION : v;
 }
@@ -172,6 +178,13 @@ void Core::update_start(Buffer* b) {
     }).detach();
 }
 
+bool Core::nightly_offer() const {
+#ifndef __CYGWIN__  // it has one, that /update can't install
+    if (update_package().empty()) return false;
+#endif
+    return build_label().empty() && opt(nullptr, "update_channel", "stable") != "nightly";
+}
+
 void Core::update_done(const UpdateJob& j) {
     std::string v = build_version(j.build), mine = own_version(), what = j.nightly ? "nightly build" : "release";
     if (version_newer(v, mine) && v != update_ver) {
@@ -195,7 +208,7 @@ void Core::update_done(const UpdateJob& j) {
     } else if (!upd_got.empty() && !version_newer(v, upd_got)) print(b, LK::INFO, "iSekur " + upd_got + " is installed already: /restart starts it");
     else if (version_newer(v, mine)) print(b, LK::INFO, "iSekur " + v + " is out (you have " + mine + "). To update: " + j.how);
     else if (version_newer(mine, v)) print(b, LK::INFO, "You have iSekur " + mine + ", newer than the last " + what + " (" + v + "): /update gets the next one once it's out");
-    else print(b, LK::INFO, "You have the newest " + what + ": iSekur " + v);
+    else print(b, LK::INFO, "You have the newest " + what + ": iSekur " + v + (nightly_offer() ? ". Want to test what's next? /set update_channel nightly" : ""));
 }
 
 void Core::check_update(time_t now) {

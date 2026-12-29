@@ -2211,6 +2211,7 @@ void Tui::draw_settings(int W, int H) {
                        : plist ? "\u2191\u2193: move · Enter e: edit · a: add · d: delete · [ ]: up/down · p: preset · s: save · Esc \u2190: back"
                        : sw.editing     ? "Enter: set it · Esc: cancel · empty = the default" + (hr && !hr->unit.empty() ? " · in " + hr->unit : "")
                        : hr && hr->key == "perform" && sw.focus == 1 ? "Enter: its commands · p: a preset (X, Q, eggdrop, IdleRPG) · s: save · q: close"
+                       : hr && hr->key == "update_channel" && sw.focus == 1 ? "nightly: test builds, they may have bugs and /bug reports one · Space: next choice · s: save · q: close"
                        : sw.searching ? "type to search · Enter or \u2193: to the list · Esc: clear it"
                        : on_srv ? "c: connect · l: login · r: rename · x: delete · n: new server · e Enter: edit · s: save · q: close"
                        : sw.focus == 0 ? "\u2191\u2193: category · \u2192 Tab Enter: its keys · n: new server · /: search · q Esc: close"

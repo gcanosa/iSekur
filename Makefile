@@ -133,10 +133,11 @@ build/shipped_themes.h: $(wildcard themes/*.theme) themes | build
 	{ printf 'static const char* const SHIPPED_THEMES[] = {'; for f in themes/*.theme; do n=$${f#themes/}; printf '"%s",' "$${n%.theme}"; done; printf '};\n'; } > $@
 
 # git build id (e.g. v0.2-4-g686b410-dirty) for --version and CTCP VERSION, counted from the last
-# release (v*: the nightly build has a tag too); the file is only rewritten when it changes, so it doesn't force rebuilds
+# release (v*: the nightly build has a tag too), its commit's day, and whether release.yml is making the nightly (its
+# ISEKUR_NIGHTLY); the file is only rewritten when it changes, so it doesn't force rebuilds
 build/core.o build/update.o: build/version.h
 build/version.h: FORCE | build
-	@printf '#define ISEKUR_BUILD "%s"\n' "$$(git describe --tags --match 'v*' --always --dirty 2>/dev/null)" > $@.tmp
+	@printf '#define ISEKUR_BUILD "%s"\n#define ISEKUR_DATE "%s"\n#define ISEKUR_NIGHTLY %s\n' "$$(git describe --tags --match 'v*' --always --dirty 2>/dev/null)" "$$(git log -1 --format=%cs 2>/dev/null)" $(if $(ISEKUR_NIGHTLY),1,0) > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
 FORCE:
 

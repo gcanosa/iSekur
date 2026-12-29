@@ -934,7 +934,7 @@ void Web::ws_frames(Client& cl) {
         else if (m["t"] == "about") {  // the /about dialog
             std::vector<int> typed;
             std::string o = "{\"t\":\"about\",\"lines\":[";
-            for (auto& l : about_lines(c.theme, -99, true, &typed, c.update_ver)) o += std::string(o.back() == '[' ? "" : ",") + json_str(l);
+            for (auto& l : about_lines(c.theme, -99, true, &typed, c.update_ver, c.nightly_offer())) o += std::string(o.back() == '[' ? "" : ",") + json_str(l);
             o += "],\"typed\":[";
             for (int i : typed) o += std::string(o.back() == '[' ? "" : ",") + std::to_string(i);
             cl.conn.out += ws_frame(o + "]}");
