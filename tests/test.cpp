@@ -2508,7 +2508,9 @@ int main() {
                 assert(via("localhost", "::1", err, local) && local == "::1");
                 // a vhost name with both families, only the server's IPv4 listening: the IPv6 try is refused, the IPv4 one goes through
                 close(l6), l6 = -1;
-                assert(via("localhost", "localhost", err, local) && local == "127.0.0.1");
+                // Tried twice: once in thousands of runs Linux gives the IPv6 try the very port it connects to, free now, and it connects to itself
+                auto over4 = [&] { return via("localhost", "localhost", err, local) && local == "127.0.0.1"; };
+                assert(over4() || over4());
             }
             if (l6 >= 0) close(l6);
         }
