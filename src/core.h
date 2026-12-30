@@ -975,7 +975,7 @@ struct Core {
     bool upd_nightly = false;  // the channel the last check looked in
     time_t upd_at = 0;  // the next check
     void check_update(time_t now);  // tick(): starts one a day, takes in a finished one
-    void update_start(Buffer* b);   // b: /update's tab, it also installs; null: the daily check, only tells
+    void update_start(Buffer* b, bool yes = false);  // b: /update's tab, it also installs (yes: an older release too); null: the daily check, only tells
     void update_done(const UpdateJob& j);
     bool nightly_offer() const;     // a release, and there is a nightly for this system: /about and /update mention it
     void bug(Buffer* b);            // /bug

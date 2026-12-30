@@ -1294,7 +1294,7 @@ void Core::bug(Buffer* b) {
     std::string l = build_label();
     print(b, LK::INFO, "\x02Report a bug:\x02 https://github.com/gcanosa/iSekur/issues/new?template=bug.yml or ask in #iSekur on irc.sekurnet.org");
     print(b, LK::INFO, "  Copy this into it: " + version_string() + (l.empty() ? "" : " " + irc_lower(l)) + " \u00b7 " + os_string() + " \u00b7 " + OpenSSL_version(OPENSSL_VERSION));
-    if (l == "NIGHTLY") print(b, LK::INFO, "  Back to the releases, from the next one on: /set update_channel stable");
+    if (l == "NIGHTLY") print(b, LK::INFO, "  Back to the releases: /set update_channel stable, then /update");
 }
 
 // irssi/BitchX style: client, version, where it runs, a tagline and a link
@@ -2586,7 +2586,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     if (plugin_depth && cmd == "upload") { plug_print(b, LK::ERROR, "/upload can't be run by a plugin"); return; }  // the sandbox: a plugin never names a file of yours
     if (cmd == "upload") { upload_cmd(b, args); return; }
     if (plugin_depth && (cmd == "backup" || cmd == "restore" || cmd == "update")) { plug_print(b, LK::ERROR, "/" + cmd + " can't be run by a plugin"); return; }  // the sandbox: a plugin never reads or replaces the config, nor the program
-    if (cmd == "update") { update_start(b); return; }
+    if (cmd == "update") { update_start(b, args == "-y"); return; }
     if (cmd == "bug") { bug(b); return; }
     if (cmd == "backup" || cmd == "restore") {  // about iSekur itself, not a network or a channel: its boxes and every line it says are in the CMD tab, wherever it was typed (and you are taken there: select moves the webchat too)
         Buffer* home = bufs.front().get();

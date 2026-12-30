@@ -23,11 +23,11 @@
 #include "version.h"  // ISEKUR_BUILD
 
 struct UpdateJob {  // on a thread; `done` publishes what it found
-    bool nightly = false;
+    bool nightly = false, yes = false;    // yes: /update -y, go back to the last release from a newer build
     int buf = 0;                          // /update's tab; 0: the daily check, which only tells
     std::string url, have, prefix, how;   // have: the version there is already; prefix: where to install; how: what to type instead
     std::string build, err;
-    bool installed = false;
+    bool installed = false, back = false;  // back: this build is newer than the last release, and there is a way back to it
     std::atomic<bool> done{false};
 };
 
@@ -91,22 +91,24 @@ static std::string package_in(const std::string& list, std::string& sum) {
 }
 
 // the prefix /update can install a package in: iSekur runs as <prefix>/bin/isekur, one of the two install.sh knows, and you can write there
-// (iSekur never runs as root, so /usr/local is rarely one). Else "", and how says what to type ({pkg}: the package, once build.txt has named it)
+// (iSekur never runs as root, so /usr/local is rarely one). Else "", and how says what to type ({pkg}: the package, {tag}: the release, once build.txt has named them)
 static std::string update_prefix(const std::string& self, const std::string& url, bool nightly, std::string& how) {
     std::error_code ec;
     std::string real = std::filesystem::canonical(self, ec).string(), sys = update_system();
     std::string dir = real.substr(0, real.rfind('/') + 1);
+    // from the source a release is its tag, main is the newest code. Not fetch --tags: it fails once the nightly tag has moved
+    const std::string get = nightly ? "git checkout main && git pull" : "git fetch origin tag {tag} && git checkout {tag}";
     if (real.find("/Cellar/") != std::string::npos) {
         how = !nightly ? "brew upgrade isekur" : "Homebrew only has the releases. For the nightly builds: brew uninstall isekur && " +
               (sys.empty() ? "build it from the source" : "curl -fL " + url + "{pkg}.tar.gz | tar xz && {pkg}/install.sh ~/.local");
         return "";
     }
-    if (!dir.empty() && access((dir + "src/core.cpp").c_str(), F_OK) == 0) { how = "git pull && make, in " + dir; return ""; }
+    if (!dir.empty() && access((dir + "src/core.cpp").c_str(), F_OK) == 0) { how = get + " && make, in " + dir; return ""; }
 #ifdef __CYGWIN__
     how = "download " + url + "{pkg}.zip and unpack it in place of this one, with iSekur closed";
     return "";
 #endif
-    if (sys.empty()) { how = "there is no package for this system: git pull && make && sudo make install, in your copy of the source (gmake on the BSDs)"; return ""; }
+    if (sys.empty()) { how = "there is no package for this system: " + get + " && make && sudo make install, in your copy of the source (gmake on the BSDs)"; return ""; }
     const char* h = getenv("HOME");
     std::string home = h && *h ? std::filesystem::canonical(std::string(h) + "/.local", ec).string() : "";
     for (const std::string& p : {home, std::string("/usr/local")}) {
@@ -170,19 +172,23 @@ static void update_run(UpdateJob& j) {
     size_t nl = txt.find('\n');
     std::string v = build_version(j.build = txt.substr(0, nl));
     if (v.empty()) { j.build.clear(), j.err = j.url + "build.txt doesn't name a build"; return; }
-    if (!version_newer(v, j.have)) return;
+    const bool newer = version_newer(v, j.have);
+    if (!newer && (j.nightly || !version_newer(j.have, v))) return;
     std::string sum, pkg = nl == std::string::npos ? "" : package_in(txt.substr(nl), sum);
-    if (pkg.empty() && (!j.prefix.empty() || j.how.find("{pkg}") != std::string::npos)) { j.err = "that build has no package for " + update_system(); return; }
-    for (size_t p; (p = j.how.find("{pkg}")) != std::string::npos;) j.how.replace(p, 5, pkg);
-    if (j.prefix.empty()) return;
+    const bool by_pkg = !j.prefix.empty() || j.how.find("{pkg}") != std::string::npos;
+    if (newer && by_pkg && pkg.empty()) { j.err = "that build has no package for " + update_system(); return; }
+    j.back = !newer && (!by_pkg || pkg.find(v) != std::string::npos);  // 0.6.3's package, with no version in its name, only knows /usr/local
+    for (const auto& [k, to] : {std::pair<std::string, std::string>{"{pkg}", pkg}, {"{tag}", j.build}})
+        for (size_t p; (p = j.how.find(k)) != std::string::npos;) j.how.replace(p, k.size(), to);
+    if (j.prefix.empty() || !(newer || (j.back && j.yes))) return;
     j.err = install(j, pkg, sum);
     j.installed = j.err.empty();
 }
 
-void Core::update_start(Buffer* b) {
+void Core::update_start(Buffer* b, bool yes) {
     if (upd && upd->buf) { print(b, LK::INFO, "Still at it: one moment"); return; }
     auto j = std::make_shared<UpdateJob>();
-    j->nightly = upd_nightly = opt(nullptr, "update_channel", "stable") == "nightly";
+    j->yes = yes, j->nightly = upd_nightly = opt(nullptr, "update_channel", "stable") == "nightly";
     j->url = catalog_base("ISEKUR_UPDATE_URL", "https://github.com/gcanosa/iSekur/releases/") + (j->nightly ? "download/nightly/" : "latest/download/");
     j->have = upd_got.empty() ? own_version() : upd_got;
     if (b) {
@@ -222,7 +228,8 @@ void Core::update_done(const UpdateJob& j) {
         did(b, "iSekur " + v + " is installed: /restart starts it. The old one stays as isekur.old");
     } else if (!upd_got.empty() && !version_newer(v, upd_got)) print(b, LK::INFO, "iSekur " + upd_got + " is installed already: /restart starts it");
     else if (version_newer(v, mine)) print(b, LK::INFO, "iSekur " + v + " is out (you have " + mine + "). To update: " + j.how);
-    else if (version_newer(mine, v)) print(b, LK::INFO, "You have iSekur " + mine + ", newer than the last " + what + " (" + v + "): /update gets the next one once it's out");
+    else if (version_newer(mine, v)) print(b, LK::INFO, "You have iSekur " + mine + ", newer than the last " + what + " (" + v + ")" +
+                                                          (j.back ? ". To go back to it now: " + (j.prefix.empty() ? j.how : "/update -y") + ". Or stay:" : ":") + " /update gets the next one once it's out");
     else print(b, LK::INFO, "You have the newest " + what + ": iSekur " + v + (nightly_offer() ? ". Want to test what's next? /set update_channel nightly" : ""));
 }
 

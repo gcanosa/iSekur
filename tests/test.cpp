@@ -346,6 +346,19 @@ int main() {
         // the release before this one: this build is newer. A plugin can't start it
         publish("latest/download", "v0.1", "v0.1");
         assert(has(update(), "newer than the last release (0.1)") && get(bin) == "old one" && uc.update_ver.empty());
+        assert(has(ub->lines.back().text, "To go back to it now: /update -y. Or stay: /update gets") == (!sys.empty() && !win));
+        if (!sys.empty() && !win) {  // back to it only when asked. Not to one named as 0.6.3's, that only installs in /usr/local, nor to an older nightly
+            publish("latest/download", "v0.1", "v0.1", true, true);
+            uc.exec(ub, "/update -y"), wait();
+            assert(has(ub->lines.back().text, "release (0.1): /update gets the next one") && get(bin) == "old one");
+            publish("latest/download", "v0.1", "v0.1"), publish("download/nightly", "v0.1-2-gabc1234", "v0.1-2-gabc1234");
+            uc.cfg["general"]["update_channel"] = "nightly", uc.exec(ub, "/update -y"), wait();
+            assert(has(ub->lines.back().text, "nightly build (0.1-2): /update gets the next one") && get(bin) == "old one");
+            uc.cfg["general"]["update_channel"] = "stable", uc.exec(ub, "/update -y"), wait();
+            assert(has(con(), "iSekur 0.1 is installed: /restart") && has(get(bin), "(v0.1)") && get(bin + ".old") == "old one" && uc.update_ver.empty());
+            assert(has(update(), "0.1 is installed already"));
+            unlink((bin + ".old").c_str()), put(bin, "old one"), uc.upd_got.clear();
+        }
         // the daily check only tells, once; the channel picks what it looks for, is written at once, and a change looks again
         publish("latest/download", "v99.0", "v99.0"), publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234");
         uc.cfg["general"]["check_updates"] = "on", uc.upd_at = 0;
@@ -390,7 +403,11 @@ int main() {
             uc.exec(ub, "/set update_channel stable");
             assert(has(update(), "To update: brew upgrade isekur"));
             put(dir + "/src/src/core.cpp", ""), put(dir + "/src/isekur", ""), uc.self = dir + "/src/isekur";
-            assert(has(update(), "To update: git pull && make"));
+            assert(has(update(), "To update: git fetch origin tag v99.0 && git checkout v99.0 && make, in "));
+            uc.exec(ub, "/set update_channel nightly");
+            assert(has(update(), "To update: git checkout main && git pull && make, in "));
+            uc.exec(ub, "/set update_channel stable"), publish("latest/download", "v0.1", "v0.1", true, true);
+            assert(has(update(), "To go back to it now: git fetch origin tag v0.1 && git checkout v0.1 && make, in "));
             // a release named as 0.6.3's were, with no version, installs too; one with nothing for this system says so
             put(bin, "old one"), uc.self = bin;
             publish("latest/download", "v99.0", "v99.0", true, true);

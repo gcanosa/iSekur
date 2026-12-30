@@ -315,7 +315,11 @@ and says how to otherwise:
 .B /restart
 starts it. With
 .B /set update_channel nightly
-it is the build made every night from the newest code, to test the next release.
+it is the build made every night from the newest code, to test the next release; after
+.B /set update_channel stable
+you keep it until the next release, and
+.B /update -y
+goes back to the last one at once.
 .B /bug
 says how to report a bug, and what to copy into the report.
 .BR /reply " nick text, " /react " emoji [nick], " /redact ", " /spoiler " text, " /reveal " [nick], " /notify " [add|del] nick, " /setname ", " /avatar " [https://address|off|nick]" ,

@@ -631,12 +631,14 @@ static const std::vector<CmdInfo> CMDS = {
      "Opens the *about tab: the version, the author, where to get iSekur, its sponsored network "
      "irc.sekurnet.org and the support channel #iSekur there. The webchat shows it in a dialog (the i button, bottom left).",
      {"/about"}},
-    {"update", "Session", "", "Install the newest iSekur",
+    {"update", "Session", "[-y]", "Install the newest iSekur",
      "Downloads the newest release, or the newest nightly build with /set update_channel nightly, checks its sha256, tries it and puts it in "
      "place of this one; /restart then starts it. The one you had stays next to it as isekur.old. It works for a package installed "
      "in ~/.local (./install.sh ~/.local). iSekur never runs as root, so for one in /usr/local, and for Homebrew, Windows or your own build, it says "
-     "what to type instead. Nothing is ever installed by itself: once a day the console tab says when there is a new one (check_updates).",
-     {"/update", "/set update_channel nightly", "/set update_channel stable"}},
+     "what to type instead. Nothing is ever installed by itself: once a day the console tab says when there is a new one (check_updates). "
+     "Back from the nightly builds with /set update_channel stable: you keep the one you have until the next release, or go back to the last one "
+     "at once with /update -y.",
+     {"/update", "/update -y", "/set update_channel nightly", "/set update_channel stable"}},
     {"bug", "Session", "", "How to report a bug",
      "Shows where to report a bug in iSekur (a form on GitHub, or #iSekur on irc.sekurnet.org) and a line to copy into it: the version, "
      "the system and OpenSSL. It sends nothing. Builds that aren't a release, the nightly one or your own, say so at the start and in /about.",
