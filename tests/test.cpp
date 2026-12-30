@@ -54,6 +54,24 @@ static void stuck(int) {
 
 // [keys]: what a config does to the terminal's bindings, two keys in a row, and /keys writing it
 struct TuiTest {
+    // Alt+0: the console, and there, back to where it was opened from; that one closed meanwhile: stays
+    static void console_key(Core& core, Buffer* chan) {
+        Tui tui(core);
+        tui.load_keys();
+        auto alt = [&](char ch) { tui.key(TB_MOD_ALT, 0, (uint32_t)ch); };
+        Buffer *home = core.bufs.front().get(), *pt = core.open(nullptr, BT::QUERY, "*mine");
+        assert(tui.keymap["M-0"] == "console" && tui.keymap["M-1"] == "tab_1" && tui.keymap["M-9"] == "tab_9");
+        core.select(chan), alt('0');
+        assert(core.active == home);
+        alt('0');
+        assert(core.active == chan);
+        alt('1');
+        assert(core.active == core.by_num("1") && core.active->srv && core.active->type == BT::STATUS);
+        core.select(pt), alt('0'), core.close(pt), alt('0');
+        assert(core.active == home);
+        core.select(chan);
+    }
+
     static void run(Core& core, Buffer* b) {
         using P = std::pair<std::string, std::string>;
         assert(chord_split("C-b>d") == P("C-b", "d") && chord_split("F5") == P("F5", "") && chord_split("M->") == P("M->", ""));
@@ -2252,6 +2270,18 @@ int main() {
         assert(cmd->collapsed && !ts->status->collapsed && core.tab_menu(cmd)[1].first == "Show its tabs");
         core.exec(pt, "/fold");
         assert(!cmd->collapsed);
+        // the numbers: the console 0, the first network 1 whatever is above it, a tab under the console none
+        size_t nb = core.bufs.size();
+        assert(!core.bufs[1]->srv && core.bufs[2]->srv && core.num(cmd) == 0 && core.num(pt) == -1 && core.num(core.bufs[2].get()) == 1 && core.num(core.bufs[nb - 1].get()) == (int)nb - 2);
+        assert(core.num_tag(cmd) == "0:" && core.num_tag(pt).empty() && core.by_num("0") == cmd && core.by_num("1") == core.bufs[2].get());
+        for (auto& t : core.bufs) assert(core.num(t.get()) < 0 || core.by_num(std::to_string(core.num(t.get()))) == t.get());
+        for (const char* bad : {"", "x", "-1", "1x", "99999", "12345678901234567890"}) assert(!core.by_num(bad));
+        core.select(chb);
+        core.exec(chb, "/win"), core.exec(chb, "/win x"), core.exec(chb, "/win 9999");
+        assert(core.active == chb);  // no number, no such tab: stays (not the console, atoi's 0)
+        core.exec(chb, "/win 0");
+        assert(core.active == cmd);
+        core.select(chb);
         core.close(pt);
     }
     // a server tab's menu: reconnect / disconnect while up, fold, close (asks first)
@@ -3459,6 +3489,7 @@ int main() {
     assert(done("/set keys.find_tab C-g", "keys.find_tab = C-g") && done("/set web.port 8443", "web.port = 8443"));
     { long long n = chb->added; core.exec(chb, "/set web.port"); assert(chb->added > n); }
     TuiTest::run(core, chb);
+    TuiTest::console_key(core, chb);
     assert(done("/set plugin.x.foo 1", "plugin.x.foo = 1"));
 
     // our /nick is remembered per server (in the file when the server is saved); /set nick drops it
@@ -4936,6 +4967,13 @@ int main() {
             core.exec(core.bufs[0].get(), "/set input_prompt on");
             assert(more("").find(",\"ip\":1,") != std::string::npos);
             core.cfg["general"].erase("input_prompt"), core.unsaved["general"].erase("input_prompt"), core.set_was.clear();
+        }
+        {  // /set tab_numbers: the same
+            core.exec(core.bufs[0].get(), "/set tab_numbers off");
+            assert(more("").find(",\"tn\":0,") != std::string::npos);
+            core.exec(core.bufs[0].get(), "/set tab_numbers on");
+            assert(more("").find(",\"tn\":1,") != std::string::npos);
+            core.cfg["general"].erase("tab_numbers"), core.unsaved["general"].erase("tab_numbers"), core.set_was.clear();
         }
         for (int i = 0; i < 700; i++) core.add(chb, Line{time(nullptr), LK::INFO, "", "fill " + std::to_string(i)});
         long long base = chb->added - (long long)chb->lines.size(), have = base + (long long)chb->lines.size() - 500;

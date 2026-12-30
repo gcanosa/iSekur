@@ -200,7 +200,7 @@ std::vector<std::pair<std::string, std::string>> Core::arg_names(const Buffer* b
         if (cfg.count("aliases"))
             for (auto& [k, v] : cfg.at("aliases")) if (!v.empty()) out.push_back({k, perform_show(v)});
     } else if (cmd == "win" && !n)
-        for (size_t i = 0; i < bufs.size(); i++) out.push_back({std::to_string(i + 1), bufs[i]->name + (bufs[i]->srv && bufs[i]->type != BT::STATUS ? "  " + bufs[i]->srv->cfg.name : "")});
+        for (auto& t : bufs) { if (int i = num(t.get()); i >= 0) out.push_back({std::to_string(i), t->name + (t->srv && t->type != BT::STATUS ? "  " + t->srv->cfg.name : "")}); }
     else if (cmd == "theme" && is({"update"})) for (auto& t : theme_names()) out.push_back({t, ""});
     else if (cmd == "perform" && is({"preset"})) out = {{"undernet", "X"}, {"quakenet", "Q"}, {"eggdrop", "a bot"}, {"idlerpg", "the IdleRPG bot"}};
     else if (cmd == "hilight" && is({"del"})) for (auto& h : mine("hilight_words")) out.push_back({h, ""});

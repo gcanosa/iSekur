@@ -350,7 +350,7 @@ static std::string buf_label(const Buffer* b) {
 static std::map<std::string, std::string> bar_vars(const Buffer* b, int win) {
     Server* s = b->srv;
     std::string tab = buf_label(b);
-    return {{"time", fmt_time(time(nullptr), "%H:%M")}, {"win", std::to_string(win)}, {"tab", tab},
+    return {{"time", fmt_time(time(nullptr), "%H:%M")}, {"win", win < 0 ? "-" : std::to_string(win)}, {"tab", tab},
             {"chan", b->type == BT::CHANNEL ? tab : ""}, {"query", b->type == BT::QUERY ? tab : ""},
             {"modes", b->modes.empty() ? "" : "+" + b->modes}, {"nick", s ? s->nick : ""},
             {"users", b->type == BT::CHANNEL && !b->nicks.empty() ? std::to_string(b->nicks.size()) : ""},
@@ -1335,7 +1335,8 @@ void Tui::draw() {
     std::vector<int> vis;  // c.bufs index of each label
     std::vector<Style> lsty;  // ...and its style
     std::vector<int> lhid;    // ...and how many tabs its collapse hides
-    int ai = c.index_of(b), av = 0;  // av: the active tab among the labels
+    int av = 0;  // the active tab among the labels
+    const bool nums = c.opt_on(nullptr, "tab_numbers", true);
     for (size_t i = 0; i < c.bufs.size(); i++) {
         Buffer* t = c.bufs[i].get();
         if (t != b && t->type != BT::STATUS && c.head(t)->collapsed) continue;
@@ -1355,7 +1356,7 @@ void Tui::draw() {
         if (t != b && act == 1 && star_tab(t)) s.attr |= A_BOLD;
         if (t->id == tab_drop) s.attr ^= A_REV;
         Row r;
-        cells(r, " " + std::to_string(i + 1) + ":" + buf_label(t) + (c.muted(t) ? " \xf0\x9f\x94\x87" : "") + (e2e_on(t) ? " \xf0\x9f\x94\x92" : "") + (hid ? " +" + std::to_string(hid) : "") + " ", s, false);
+        cells(r, " " + (nums ? c.num_tag(t) : "") + buf_label(t) + (c.muted(t) ? " \xf0\x9f\x94\x87" : "") + (e2e_on(t) ? " \xf0\x9f\x94\x92" : "") + (hid ? " +" + std::to_string(hid) : "") + " ", s, false);
         if (t == b) av = (int)labels.size();
         labels.push_back(r);
         vis.push_back((int)i), lsty.push_back(s), lhid.push_back(hid);
@@ -1397,8 +1398,9 @@ void Tui::draw() {
             bool last = kid && (i + 1 == nt || c.bufs[(size_t)vis[(size_t)i + 1]]->srv != t->srv);
             Style s = lsty[(size_t)i];
             fill(y2, side_x, sx1, s);
-            std::string num = std::to_string(vis[(size_t)i] + 1);
-            int x2 = text(side_x + nw - (int)num.size() + 1, y2, sx1, num + " ", s, false);
+            int no = c.num(t);
+            std::string num = no < 0 ? "" : std::to_string(no);
+            int x2 = nums ? text(side_x + nw - (int)num.size() + 1, y2, sx1, num + " ", s, false) : text(side_x, y2, sx1, " ", s, false);
             if (kid) {
                 Style l2 = lines;
                 on_row(l2, s);
@@ -1480,7 +1482,7 @@ void Tui::draw() {
         if (two) {
             Style hs = focus ? T.get("tab_active") : T.get("tabbar");
             fill(bx.y, bx.x, bx.x + bx.w, hs);
-            text(bx.x + 1, bx.y, bx.x + bx.w, std::to_string(c.index_of(pb) + 1) + ":" + buf_label(pb) + (focus ? "" : "  (F6 / Alt+O / click: focus)"), hs, false);
+            text(bx.x + 1, bx.y, bx.x + bx.w, c.num_tag(pb) + buf_label(pb) + (focus ? "" : "  (F6 / Alt+O / click: focus)"), hs, false);
             bx.y++, bx.h--;
         }
         int nw = nicklist && !zen && pb->type == BT::CHANNEL && bx.w >= 60 ? nlw0 : 0, cwp = bx.w - (nw ? nw + 1 : 0);
@@ -1593,19 +1595,20 @@ void Tui::draw() {
         };
         x = text(x, y, W, " ", ss, false);
         Server* s = b->srv;
+        auto act_name = [&](Buffer* t) { int n = c.num(t); return n < 0 ? t->name : std::to_string(n); };  // in [Act: ...]
         if (auto f = T.formats.find("status"); f != T.formats.end()) {  // the theme's own start of the bar
             Style val = sh;
             val.attr |= ss.attr & A_REV;
             int keep = 0;  // [Act: ...] stays on a narrow screen: the theme's line is cut first
-            for (size_t i = 0; i < c.bufs.size(); i++)
-                if (c.bufs[i]->activity) keep += (int)std::to_string(i + 1).size() + 1;
+            for (auto& t : c.bufs)
+                if (t->activity) keep += (int)act_name(t.get()).size() + 1;
             int end = W - (keep ? keep + 8 : 0);  // "[Act: " "] " and the space after the line
-            for (auto& [t, is_val] : bar_format(f->second, bar_vars(b, ai + 1))) x = text(x, y, end, t, is_val ? val : ss, false);
+            for (auto& [t, is_val] : bar_format(f->second, bar_vars(b, c.num(b)))) x = text(x, y, end, t, is_val ? val : ss, false);
             x = text(x, y, W, " ", ss, false);
         } else {
             seg(fmt_time(time(nullptr), "%H:%M"), sh);
             if (s) seg(s->nick + (s->umodes.empty() ? "" : "(+" + s->umodes + ")"), sh);
-            seg(std::to_string(ai + 1) + ":" + (s && b->type != BT::STATUS ? s->label() + "/" : "") +
+            seg(c.num_tag(b) + (s && b->type != BT::STATUS ? s->label() + "/" : "") +
                     buf_label(b) + (b->modes.empty() ? "" : "(+" + b->modes + ")"),
                 sh);
         }
@@ -1643,7 +1646,7 @@ void Tui::draw() {
         std::string acts;
         std::vector<std::pair<int, int>> act;
         for (size_t i = 0; i < c.bufs.size(); i++)
-            if (c.bufs[i]->activity) act.push_back({(int)i + 1, c.bufs[i]->activity});
+            if (c.bufs[i]->activity) act.push_back({(int)i, c.bufs[i]->activity});
         if (!act.empty()) {
             x = text(x, y, W, "[Act: ", ss, false);
             for (size_t i = 0; i < act.size(); i++) {
@@ -1651,8 +1654,8 @@ void Tui::draw() {
                 on_row(as, ss);
                 if (i) x = text(x, y, W, ",", as, false);
                 int x0 = x;
-                x = text(x, y, W, std::to_string(act[i].first), as, false);
-                hits.push_back({y, x0, x, act[i].first - 1, ""});
+                x = text(x, y, W, act_name(c.bufs[(size_t)act[i].first].get()), as, false);
+                hits.push_back({y, x0, x, act[i].first, ""});
             }
             x = text(x, y, W, "] ", ss, false);
         }
@@ -1795,7 +1798,7 @@ void Tui::draw() {
     std::string prompt = "[" + buf_label(b) + "] ";
     if (auto f = T.formats.find("prompt"); f != T.formats.end()) {  // the theme's own, with a space after it; empty: none
         prompt.clear();
-        for (auto& run : bar_format(f->second, bar_vars(b, c.index_of(b) + 1))) prompt += run.first;
+        for (auto& run : bar_format(f->second, bar_vars(b, c.num(b)))) prompt += run.first;
         if (!prompt.empty()) prompt += ' ';
     }
     if (!c.opt_on(nullptr, "input_prompt", true)) prompt.clear();
@@ -2580,7 +2583,7 @@ static std::string keyspec(int mod, int key, uint32_t ch);
 static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& keymap) {
     static const std::vector<std::pair<const char*, std::vector<std::pair<const char*, const char*>>>> GROUPS = {
         {"Tabs", {{"next_tab", "next tab"}, {"prev_tab", "previous tab"}, {"next_active", "the busiest tab"}, {"mark_all_read", "mark every tab read"},
-                  {"next_server", "next server or console tab"}, {"prev_server", "previous server or console tab"}, {"find_tab", "find a tab by name"},
+                  {"next_server", "next server or console tab"}, {"prev_server", "previous server or console tab"}, {"find_tab", "find a tab by name"}, {"console", "the console (tab 0), and back"},
                   {"other_pane", "the other /split pane"}, {"close_tab", "close the tab"}}},
         {"View", {{"scroll_up", "scroll up half a page"}, {"scroll_down", "scroll down half a page"}, {"toggle_nicklist", "show or hide the nick list"},
                   {"toggle_topic", "show or hide the topic bar"}, {"toggle_tabs", "show or hide the tab list"}, {"toggle_mouse", "mouse on / off"}, {"keys", "this list"}}},
@@ -2591,11 +2594,11 @@ static std::vector<KeyRow> key_rows(const std::map<std::string, std::string>& ke
     std::vector<KeyRow> out;
     for (auto& [g, acts] : GROUPS) {
         out.push_back({g, "", ""});
-        if (std::string(g) == "Tabs") {  // Alt+1..0 in one row; a tab_N bound elsewhere gets its own
-            out.push_back({"", "M-1…0", "go to tab 1 to 10"});
+        if (std::string(g) == "Tabs") {  // Alt+1..9 in one row; a tab_N bound elsewhere gets its own
+            out.push_back({"", "M-1…9", "go to tab 1 to 9"});
             for (int i = 1; i <= 10; i++) {
                 std::string a = "tab_" + std::to_string(i), own;
-                for (auto& sp : split(by[a], ' ')) if (sp != "M-" + std::to_string(i % 10)) own += (own.empty() ? "" : " ") + sp;
+                for (auto& sp : split(by[a], ' ')) if (sp != "M-" + std::to_string(i)) own += (own.empty() ? "" : " ") + sp;
                 if (!own.empty()) out.push_back({"", own, "go to tab " + std::to_string(i), a});
             }
         }
@@ -2892,7 +2895,7 @@ void Tui::draw_find(int W, int H) {
         fill(fw.list_y + i, fw.x0 + 1, x1 - 1, on ? sel : bs);
         std::string where = !b->srv ? "" : b->type == BT::STATUS ? "server" : b->srv->label();
         int wx = x1 - 2 - (int)where.size();
-        text(fw.x0 + 2, fw.list_y + i, wx - 1, (on ? "▸ " : "  ") + std::to_string(c.index_of(b) + 1) + ":" + buf_label(b), st, false);
+        text(fw.x0 + 2, fw.list_y + i, wx - 1, (on ? "▸ " : "  ") + c.num_tag(b) + buf_label(b), st, false);
         Style d = dim;
         on_row(d, on ? sel : bs);
         text(wx, fw.list_y + i, x1 - 2, where, d, false);
@@ -4085,7 +4088,8 @@ void Tui::apply_cfg() {
 
 void Tui::load_keys() {
     keymap.clear();
-    for (int i = 1; i <= 10; i++) keymap["M-" + std::to_string(i % 10)] = "tab_" + std::to_string(i);
+    for (int i = 1; i <= 9; i++) keymap["M-" + std::to_string(i)] = "tab_" + std::to_string(i);
+    keymap["M-0"] = "console";
     keymap["M-Down"] = keymap["C-n"] = "next_tab";
     keymap["M-Up"] = keymap["C-p"] = "prev_tab";
     keymap["M-Right"] = "next_server";
@@ -4228,9 +4232,9 @@ bool Tui::action(const std::string& a) {
     if (a == "next_tab") c.select(at(n + 1));
     else if (a == "prev_tab") c.select(at(n - 1));
     else if (a.rfind("tab_", 0) == 0) {
-        int t = atoi(a.c_str() + 4) - 1;
-        if (t >= 0 && t < sz) c.select(at(t));
-    } else if (a == "next_active") {
+        c.select(c.by_num(a.substr(4)));
+    } else if (a == "console") c.go_console();
+    else if (a == "next_active") {
         Buffer* best = nullptr;
         for (int i = 1; i < sz; i++)
             if (at(n + i)->activity > (best ? best->activity : 0)) best = at(n + i);

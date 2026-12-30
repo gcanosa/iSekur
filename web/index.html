@@ -169,6 +169,9 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
 #side.tree .tab.child::before { top: -1px; bottom: 0; border-left-width: 1px; }
 #side.tree .tab.child.last::before { bottom: 50%; }
 #side.tree .tab.child::after { top: 50%; width: .5rem; border-top-width: 1px; }
+/* /set tab_numbers off: their column goes, and only the arrow's stays */
+#side.nonum .tab .n { width: .75rem; visibility: hidden; } #side.nonum .tab .fold { margin-right: -.25rem; } #side.nonum .tab .fold + .n { display: none; }
+#side.nonum.tree .tab.child::before, #side.nonum.tree .tab.child::after { left: 1.5rem; } #side.nonum > .srv:not(.tab) { padding-left: 1.25rem; }
 /* the tools at its foot */
 #foot { display: flex; align-items: flex-end; justify-content: space-between; gap: .125rem; padding: .375rem .75rem; background: var(--t-panel); }
 #foot button { flex: 0 1 var(--ctl); height: var(--ctl); padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--rad); background: none; color: var(--t-side-dim); }
@@ -1614,6 +1617,10 @@ function markNicks(tx, b, l) {
   }
 }
 
+const isConsole = b => !!b && !!b.home && b.type === "status";
+// the number a tab shows and /win takes (Core::num): the console 0, the first network 1 and so on; null: a tab under the console has none
+function tabNum(id) { const b = bufs.get(id); return !b || b.home ? (isConsole(b) ? 0 : null) : order.filter(x => bufs.has(x) && !bufs.get(x).home).indexOf(id) + 1; }
+const numTag = id => { const n = tabNum(id); return n === null ? "" : n + ":"; }, byNum = n => order.find(x => tabNum(x) === n) ?? null;
 function label(b) { return b.type === "status" ? b.srv : b.name; }
 
 // a folded network (click its arrow here, or right click its tab in the terminal) lists only its
@@ -1730,7 +1737,7 @@ function renderSide() {
       (b.type !== "status" ? " child" : "") + (b.type === "query" && /^\*(snotices|channels|raw)$/.test(b.name) ? " snotices" : "") +
       ((b.type === "channel" && !b.joined) || b.state !== "connected" ? " off" : "");
     t.dataset.id = id, t.dataset.net = b.net;
-    const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
+    const n = document.createElement("span"); n.className = "n"; n.textContent = tabNum(id) ?? "";
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = b.home && b.type === "status" ? "console" : srvRow ? b.srv : b.name + (b.mute ? " 🔇" : "") + (b.e2e ? " 🔒" : "");
     const sg = b.type === "channel" && /^[#&]+/.exec(b.name); if (sg) nm.replaceChildren(el("i", "", sg[0]), nm.textContent.slice(sg[0].length));  // its # is quieter than its name
     if (b.home && b.type === "status") nm.replaceChildren(el("i", "", "["), "console", el("i", "", "]"));  // and so are the console's brackets
@@ -1821,7 +1828,7 @@ function barFormat(tpl, v) {
 }
 function barVars(b) {
   const sv = stat.srv[b.srv], tab = label(b);
-  return {time: new Date().toTimeString().slice(0, 5), win: String(order.indexOf(active) + 1), tab,
+  return {time: new Date().toTimeString().slice(0, 5), win: String(tabNum(active) ?? "-"), tab,
           chan: b.type === "channel" ? tab : "", query: b.type === "query" ? tab : "", modes: b.modes ? "+" + b.modes : "",
           users: b.type === "channel" && b.nicks && b.nicks.length ? String(b.nicks.length) : "",
           nick: b.me || "", umodes: sv && sv[0] ? "+" + sv[0] : "", net: b.me ? b.srv : ""};
@@ -1836,7 +1843,7 @@ function renderStatus() {
   const sv = stat.srv[b.srv], down = b.state === "connected" ? "" : b.state === "disconnected" ? "disconnected" : "connecting";
   const lag = !down && sv && (sv[1] >= 1 || stat.lag) ? sv[1].toFixed(1) + "s" : "", typing = b.typing && b.typing.length ? typingText(b.typing) : "";
   const away = Object.entries(stat.srv).filter(([, v]) => v[2]).map(([n]) => n).join(", ");  // every network you're away on, any tab
-  const acts = order.map((id, i) => [i + 1, id, bufs.get(id)]).filter(([, , x]) => x && x.act), actList = sep => acts.flatMap(([n, id, x], i) => {
+  const acts = order.map(id => [tabNum(id) ?? (bufs.get(id) || {}).name, id, bufs.get(id)]).filter(([, , x]) => x && x.act), actList = sep => acts.flatMap(([n, id, x], i) => {
     const a = el("span", "act a" + x.act, n); a.title = label(x); a.onclick = () => select(id); return i ? [sep, a] : [a]; });
   if (classicTheme()) {
     const seg = (txt, cls) => st.append("[", el("b", cls, txt), "] "), own = (theme.fm || {}).status;
@@ -1846,7 +1853,7 @@ function renderStatus() {
     } else {
       seg(new Date().toTimeString().slice(0, 5));
       if (b.me) seg(b.me + (sv && sv[0] ? "(+" + sv[0] + ")" : ""));
-      seg((order.indexOf(active) + 1) + ":" + (b.me && b.type !== "status" ? b.srv + "/" : "") + label(b) + (b.modes ? "(+" + b.modes + ")" : ""));
+      seg(numTag(active) + (b.me && b.type !== "status" ? b.srv + "/" : "") + label(b) + (b.modes ? "(+" + b.modes + ")" : ""));
     }
     if (down) seg(down, "err"); else if (lag) seg("Lag " + lag);
     if (typing) st.append(typing + " ");
@@ -1998,7 +2005,7 @@ let split = null, splitMode = 0;  // 0 by the window's width, 1 side by side, 2 
 function splitLayout() { $("#app").classList.toggle("stack", splitMode === 2 || (splitMode === 0 && innerWidth < 1300)); }
 addEventListener("resize", splitLayout);
 function renderPane2() {
-  const m = $("#msgs2"), b = bufs.get(split), lab = id => (order.indexOf(id) + 1) + ":" + label(bufs.get(id));
+  const m = $("#msgs2"), b = bufs.get(split), lab = id => numTag(id) + label(bufs.get(id));
   m.textContent = "";
   if (!b) { $("#nicks2").textContent = ""; return; }
   quietClass(m, b.q, b.ef); m.classList.toggle("log", b.type === "status" || !!b.home || b.name[0] === "*");  // not a conversation: its lines are all there is to read
@@ -2053,7 +2060,7 @@ function fontCheck(list) {
   note(get + how, false, true);
 }
 function splitCmd(cmd, a) {
-  const lab = id => (order.indexOf(id) + 1) + ":" + label(bufs.get(id)), how = ["", " side by side", " one over the other"];
+  const lab = id => numTag(id) + label(bufs.get(id)), how = ["", " side by side", " one over the other"];
   // "side", "stack" or "auto" anywhere: the layout; what's left: which tab
   let mode = -1;
   a = a.split(/\s+/).filter(w => { const m = {side: 1, stack: 2, auto: 0}[w.toLowerCase()]; if (m === undefined) return true; mode = m; return false; }).join(" ");
@@ -2065,7 +2072,7 @@ function splitCmd(cmd, a) {
   if (!a) {
     if (split !== null) { note("Split with " + lab(split) + ": F6, Alt+O or a click switches panes, /unsplit closes it"); return; }
     if (order.length > 1) t = order[(order.indexOf(active) + 1) % order.length];
-  } else if (/^\d+$/.test(a)) t = order[+a - 1] ?? null;
+  } else if (/^\d+$/.test(a)) t = byNum(+a);
   else {  // a name: this server's first, then any
     const cur = bufs.get(active), ln = ircLower(a);
     for (const pass of [0, 1]) {
@@ -2132,6 +2139,7 @@ function later(f) {
 const drafts = new Map();  // tab id -> its unsent input line (its history: hists)
 // follow: iSekur moved the session's focus (the terminal, autojoin, another browser); never echoed back, or two quick
 // switches (autojoin's channels on start) cross on the wire and send it back and forth between the tabs for ever
+let consoleFrom = null;  // the tab the console was opened from: Alt+0 there goes back to it
 function select(id, follow) {
   if (!bufs.has(id)) return;
   if (active !== id && bufs.has(active)) send({t: "seen", buf: active});
@@ -2143,8 +2151,9 @@ function select(id, follow) {
     line.value = drafts.get(id) || ""; drafts.delete(id);
     hists.set(active, hist); hist = hists.get(id) || []; hpos = hist.length; renderSugg();
   }
-  active = id;
   const b = bufs.get(id);
+  if (active !== id && isConsole(b)) consoleFrom = active;
+  active = id;
   if (b.act) { b.act = 0; send({t: "read", buf: id}); }
   renderSide(); renderTopic(); renderNicks(); renderMsgs();
   if (!narrow.matches) $("#line").focus();
@@ -2288,6 +2297,7 @@ function applyTheme() {
   if (typeof pwFit === "function") pwFit();
   const tw = parseInt(theme.treew); set("--treew", tw >= 120 && tw <= 600 ? tw + "px" : "");  // /set web_tree_width
   $("#side").classList.toggle("tree", /^(on|true|yes)$/i.test(theme.tree || ""));  // /set web_tree_lines on
+  $("#side").classList.toggle("nonum", theme.tn === 0);  // /set tab_numbers off
   const ah = /^(on|true|yes|1)$/i.test(theme.ah || "");  // /set web_tree_autohide on: folded, slides out at the left edge
   if (ah !== $("#app").classList.contains("ah")) {
     let off = ah; try { off = off || localStorage.getItem("side") === "0"; } catch (e) {}
@@ -3530,7 +3540,7 @@ dtheme.onclose = () => {  // Keep: /set theme (so /save writes it), or install i
 // /keys: the bindings as keycaps by group, from the live keymap (the [keys] section included), then the typing keys
 const KEY_GROUPS = [
   ["Tabs", [["next_tab", "next tab"], ["prev_tab", "previous tab"], ["next_active", "the busiest tab"], ["mark_all_read", "mark every tab read"], ["next_server", "next server or console tab"], ["prev_server", "previous server or console tab"],
-            ["find_tab", "find a tab by name"], ["other_pane", "the other /split pane"], ["close_tab", "close the tab"]]],
+            ["find_tab", "find a tab by name"], ["console", "the console (tab 0), and back"], ["other_pane", "the other /split pane"], ["close_tab", "close the tab"]]],
   ["View", [["scroll_up", "scroll up half a page"], ["scroll_down", "scroll down half a page"], ["toggle_nicklist", "show or hide the nick list"],
             ["toggle_topic", "show or hide the topic bar"], ["toggle_tabs", "show or hide the tab list"], ["font_smaller", "smaller text"], ["font_bigger", "bigger text"], ["copy_input", "copy the line"], ["color_palette", "colors, bold, underline (also C-c)"], ["keys", "this list"]]],
   ["Session", [["lock", "lock the screen now (/lock)"], ["quit", "exit iSekur (asks first)"]]],
@@ -3549,7 +3559,7 @@ function capsOf(sp) {  // "M-Right" -> ["Alt", "→"]
 }
 const keyLabel = sp => chordSplit(sp).filter(Boolean).map(h => capsOf(h).join("+")).join(" then ");
 function keyCaps(sp) {  // the same as <kbd>s
-  return chordSplit(sp).filter(Boolean).map(h => capsOf(h).map(c => "<kbd>" + escH(c) + "</kbd>").join("+")).join(" then ").replace("<kbd>1…0</kbd>", "<kbd>1</kbd>…<kbd>0</kbd>");
+  return chordSplit(sp).filter(Boolean).map(h => capsOf(h).map(c => "<kbd>" + escH(c) + "</kbd>").join("+")).join(" then ").replace("<kbd>1…9</kbd>", "<kbd>1</kbd>…<kbd>9</kbd>");
 }
 function renderKeys() {
   const q = $("#kq").value.trim().toLowerCase(), by = {};
@@ -3557,9 +3567,9 @@ function renderKeys() {
   let h = "";
   for (const [g, acts, fixed] of KEY_GROUPS) {
     const rows = [];
-    if (g === "Tabs") {  // Alt+1..0 in one row; a tab_N bound elsewhere gets its own
-      rows.push([[ "M-1…0" ], "go to tab 1 to 10"]);
-      for (let i = 1; i <= 10; i++) { const own = (by["tab_" + i] || []).filter(s => s !== "M-" + i % 10); if (own.length) rows.push([own, "go to tab " + i, "tab_" + i]); }
+    if (g === "Tabs") {  // Alt+1..9 in one row; a tab_N bound elsewhere gets its own
+      rows.push([[ "M-1…9" ], "go to tab 1 to 9"]);
+      for (let i = 1; i <= 10; i++) { const own = (by["tab_" + i] || []).filter(s => s !== "M-" + i); if (own.length) rows.push([own, "go to tab " + i, "tab_" + i]); }
     }
     for (const [a, d] of acts) rows.push(fixed ? [a.split(" "), d] : [by[a] || [], d, a]);  // an action left without keys stays, to give it one
     const shown = rows.filter(([ks, d]) => !q || (g + " " + d + " " + ks.join(" ")).toLowerCase().includes(q));
@@ -5178,8 +5188,8 @@ $("#input").onsubmit = async e => {
 // Alt+X stand in for Ctrl+W and Ctrl+X, Alt+R and Ctrl+R mark every tab read), plus the [keys] section, in the terminal's spelling ("M-Right")
 const KEYS_DEF = {"M-Down": "next_tab", "M-Up": "prev_tab", "M-Right": "next_server", "M-Left": "prev_server", "M-a": "next_active", "M-r": "mark_all_read", "C-r": "mark_all_read", "D-r": "mark_all_read", "M-x": "next_server", "M-w": "close_tab", "M-c": "copy_input",
   "M-l": "toggle_nicklist", "F2": "toggle_nicklist", "M-t": "toggle_topic", "M-u": "toggle_tabs", "PgUp": "scroll_up", "PgDn": "scroll_down", "F6": "other_pane", "M-o": "other_pane",
-  "C-g": "find_tab", "M-j": "find_tab", "M-q": "quit", "M-s": "lock", "F1": "keys", "M-k": "keys", "M-[": "font_smaller", "M-]": "font_bigger"};
-for (let i = 1; i <= 10; i++) KEYS_DEF["M-" + i % 10] = "tab_" + i;
+  "C-g": "find_tab", "M-j": "find_tab", "M-0": "console", "M-q": "quit", "M-s": "lock", "F1": "keys", "M-k": "keys", "M-[": "font_smaller", "M-]": "font_bigger"};
+for (let i = 1; i <= 9; i++) KEYS_DEF["M-" + i] = "tab_" + i;
 let keymap = {...KEYS_DEF};
 function keyspec(e) {
   const NAMES = {ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", PageUp: "PgUp", PageDown: "PgDn", Escape: "Esc"};
@@ -5223,7 +5233,8 @@ function action(a, d = 1) {  // d -1: next_active looks backward
   else if (a === "mark_all_read") send({t: "readall", buf: active});
   else if (a === "next_tab") select(at(n + 1));
   else if (a === "prev_tab") select(at(n - 1));
-  else if (/^tab_\d+$/.test(a)) { const t = +a.slice(4) - 1; if (t >= 0 && t < sz) select(order[t]); }
+  else if (/^tab_\d+$/.test(a)) select(byNum(+a.slice(4)));
+  else if (a === "console") select(isConsole(bufs.get(active)) ? consoleFrom : byNum(0));
   else if (a === "next_active") {  // the most active of the others, the nearest first
     let best = null;
     for (let i = 1; i < sz; i++) { const b = bufs.get(at(n + d * i)); if (b && b.act > (best ? bufs.get(best).act : 0)) best = at(n + d * i); }

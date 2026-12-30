@@ -130,10 +130,7 @@ void Core::fifo_line(const std::string& raw) {
     Buffer* act = nullptr;  // the active tab, looked up for each line: the one before may have closed it
     // the tab named before the first |: "net/#chan", "net" (its status tab), "#chan" (on the active network), "N" (tab N)
     auto target = [&](const std::string& t) -> Buffer* {
-        if (t.size() < 7 && std::all_of(t.begin(), t.end(), [](unsigned char ch) { return isdigit(ch); })) {
-            int n = atoi(t.c_str());
-            return n >= 1 && n <= (int)bufs.size() ? bufs[(size_t)n - 1].get() : nullptr;
-        }
+        if (t.size() < 7 && std::all_of(t.begin(), t.end(), [](unsigned char ch) { return isdigit(ch); })) return by_num(t);
         auto named = [&](const std::string& name) -> Server* {
             for (auto& sv : servers) if (irc_lower(sv->cfg.name) == irc_lower(name)) return sv.get();
             return nullptr;

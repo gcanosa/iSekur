@@ -29,6 +29,7 @@ avatar_url =                 ; yours: an https:// address of a square picture, {
 scrollback = 2000           ; lines kept in memory per tab (min 100); fewer = less memory
 tab_bar_position =           ; top | left | right: the terminal's tabs as a tree down that side, like the webchat's (empty: the theme's, top)
 tab_bar_width =              ; the terminal's side tab list width in columns, 10-60 (empty: the theme's, 20); a drag on its edge sets it too (webchat: web_tree_width)
+tab_numbers = on             ; off: no numbers in the tab list, the terminal's and the webchat's (Alt+1..9 and /win still go by them, the terminal's status bar shows them)
 nicklist_side = right        ; right | left: the terminal's user list beside the chat
 nicklist_width =             ; its width in columns, 8-40 (empty: the theme's, 18); a drag on its │ sets it too
 
@@ -335,7 +336,7 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 #          scroll_down toggle_nicklist toggle_topic detach toggle_mouse other_pane find_tab
 #          quit (asks first) keys (the key list, F1 M-k) copy_input color_palette (colors, bold, underline)
 #          font_smaller font_bigger (the webchat's text size, web_font_size; not in the terminal)
-#          tab_1 .. tab_10
+#          tab_1 .. tab_10 console
 [aliases]
 ; Your own commands: /alias name /command, or one line each here; && runs several in order.
 ; $1..$9 the words after /name, $1- that word on, $* all, $nick, $channel, $server (/help alias).
@@ -365,7 +366,8 @@ backlog       = 50           ; lines of each tab a client gets when it connects 
 ; tab_7 = M-7
 ; tab_8 = M-8
 ; tab_9 = M-9
-; tab_10 = M-0
+; tab_10 =
+; console = M-0              ; and there, back to the tab you came from
 ; scroll_up = PgUp
 ; scroll_down = PgDn
 ; toggle_nicklist = C-l M-l F2

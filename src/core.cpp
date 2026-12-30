@@ -561,7 +561,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"keep_nick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
-    {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"avatars", "Look", 'b'}, {"avatar_url", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
+    {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"avatars", "Look", 'b'}, {"avatar_url", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"tab_numbers", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
     {"status_info", "Look", 'g'}, {"cpu_levels", "Look", 'g'}, {"mem_levels", "Look", 'g'}, {"input_prompt", "Look", 'g'}, {"mouse", "Look", 'g'}, {"cursor", "Look", 'g'}, {"web_font", "Look", 'g'}, {"web_font_size", "Look", 'g'}, {"web_tree_lines", "Look", 'g'},
     {"web_tree_autohide", "Look", 'g'}, {"web_tree_width", "Look", 'g'}, {"web_unread_badge", "Look", 'g'}, {"web_compact", "Look", 'g'}, {"web_nick_grouping", "Look", 'g'}, {"mobile_gestures", "Look", 'g'}, {"banner_mono", "Look", 'g'}, {"banner_anim", "Look", 'g'}, {"show_guide", "Look", 'g'},
     {"hilight_words", "Messages", 'n'}, {"hilight_window", "Messages", 'b'}, {"bell_notifications", "Messages", 'b'}, {"ignore", "Messages", 'b'}, {"mute", "Messages", 'n'}, {"notify", "Messages", 'n'}, {"activity", "Messages", 'b'}, {"snotice_format", "Messages", 'g'},
@@ -1317,6 +1317,31 @@ int Core::index_of(Buffer* b) const {
     return -1;
 }
 
+int Core::num(const Buffer* b) const {
+    int n = 0;
+    for (auto& p : bufs) {
+        n += p->srv != nullptr;
+        if (p.get() == b) return b->srv ? n : p == bufs.front() ? 0 : -1;
+    }
+    return -1;
+}
+
+Buffer* Core::by_num(const std::string& s) const {
+    if (s.empty() || s.size() > 6 || s.find_first_not_of("0123456789") != std::string::npos || bufs.empty()) return nullptr;
+    int n = atoi(s.c_str());
+    if (!n) return bufs.front().get();
+    for (auto& p : bufs)
+        if (p->srv && !--n) return p.get();
+    return nullptr;
+}
+
+void Core::go_console() {
+    Buffer* home = bufs.front().get();
+    if (active != home) return select(home);
+    for (auto& p : bufs)
+        if (p->id == console_from) return select(p.get());
+}
+
 void Core::hist_read() {
     if (hist_loaded) return;
     hist_loaded = true;
@@ -1465,7 +1490,7 @@ void Core::close(Buffer* b, const std::string& part_msg) {
 
 // /split [N|name|off]: a second pane with another tab, next to the current one
 void Core::split_cmd(Buffer* b, const std::string& args) {
-    auto label = [&](Buffer* t) { return std::to_string(index_of(t) + 1) + ":" + (t->srv && t->type == BT::STATUS ? t->srv->cfg.name : t->name); };
+    auto label = [&](Buffer* t) { return num_tag(t) + (t->srv && t->type == BT::STATUS ? t->srv->cfg.name : t->name); };
     // "side", "stack" or "auto" anywhere: the layout; what's left: which tab
     std::string a;
     int mode = -1;
@@ -1494,8 +1519,7 @@ void Core::split_cmd(Buffer* b, const std::string& args) {
         if (split_buf) { print(b, LK::INFO, "Split with " + label(split_buf) + ": F6 or Alt+O switches panes, /unsplit closes it"); return; }
         if (bufs.size() > 1) t = bufs[(size_t)(index_of(active) + 1) % bufs.size()].get();  // the next tab
     } else if (a.find_first_not_of("0123456789") == std::string::npos) {
-        int n = atoi(a.c_str());
-        if (n >= 1 && n <= (int)bufs.size()) t = bufs[(size_t)n - 1].get();
+        t = by_num(a);
     } else {  // a name: this server's first, then any
         for (int pass = 0; pass < 2 && !t; pass++)
             for (auto& o : bufs)
@@ -1518,6 +1542,7 @@ void Core::mark_all_read() {
 void Core::select(Buffer* b) {
     if (!b) return;
     if (active && active != b && active->unread) active->unread = 0, notify(Ev::BUFFER, active);
+    if (active && active != b && b == bufs.front().get()) console_from = active->id;
     if (b == split_buf) split_buf = active, split_first = !split_first;  // the other pane's tab: focus moves there
     active = b;
     b->activity = 0;
@@ -2731,7 +2756,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         }
         if (sec == "keys" || (sec == "general" && (key == "timestamp_hover" || key == "mouse" || key == "cursor"))) cfg_changed = true;  // the terminal applies them (tui apply_cfg)
         if (sec == "general" && key == "scrollback") max_lines = (size_t)std::max(100, atoi(opt(nullptr, "scrollback", "2000").c_str()));
-        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_", 0) == 0 || key == "mobile_gestures" || key == "input_prompt" || key == "snotice_format")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
+        if (sec == "general" && (key.rfind("timestamp", 0) == 0 || key == "scrollback" || key == "nick_width" || key == "own_nick_color" || key == "complete_suffix" || key.rfind("web_", 0) == 0 || key == "mobile_gestures" || key == "input_prompt" || key == "tab_numbers" || key == "snotice_format")) notify(Ev::THEME, nullptr);  // the webchat redraws its lines with them
         if (sec == "general" && (key == "own_nick_color" || key == "theme")) plugins_reshow();  // what nickcolors painted follows the new colors
         if (key == "log" || key == "log_dir")  // off, or another folder: the next line opens the one there
             for (auto& t : bufs)
@@ -3079,8 +3104,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         return;
     }
     if (cmd == "win" || cmd == "window") {
-        int n = atoi(args.c_str());
-        if (n >= 1 && n <= (int)bufs.size()) select(bufs[(size_t)n - 1].get());
+        select(by_num(args.substr(0, args.find(' '))));
         return;
     }
     if (cmd == "move") {  // /move N: this tab to place N among its server's tabs, a server tab (with its tabs) among the servers

@@ -992,6 +992,11 @@ struct Core {
     void list_filter(Buffer* b, const std::string& text);  // "" shows them all again  // "name", "users" or "" (flip the current one)
     void fold(Buffer* status);  // a server tab: hide or show its channels in the tab bar and the webchat list; the console: its tabs
     Buffer* head(const Buffer* b) const { return b->srv ? b->srv->status : bufs.front().get(); }  // the tab b is listed under: its server's, or the console
+    int num(const Buffer* b) const;               // the number a tab shows and /win takes: the console 0, the first network 1 and so on; -1: a tab under the console has none
+    std::string num_tag(const Buffer* b) const { int n = num(b); return n < 0 ? "" : std::to_string(n) + ":"; }  // "3:", before its name
+    Buffer* by_num(const std::string& n) const;   // null: not a number, or no such tab
+    void go_console();                            // Alt+0: to the console, and there, back to the tab it was opened from
+    int console_from = 0;                         // that tab's id
     bool console_tabs() const { return bufs.size() > 1 && !bufs[1]->srv; }                       // a plugin's, *guide...: open() puts them right after it
 
     void handle(Server* s, const Msg& m);  // irc.cpp

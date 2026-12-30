@@ -349,8 +349,9 @@ static const std::vector<CmdInfo> CMDS = {
 
     // ---- Windows
     {"win", "Windows", "N", "Go to tab N",
-     "Same as Alt+1..9 / Alt+0, but works for tabs past 10.",
-     {"/win 3", "/win 12"}, "window"},
+     "Same as Alt+1..9, but works for tabs past 9. The first network is 1, whatever is above it: the console is 0 (Alt+0, "
+     "which there goes back to the tab you came from), and the tabs under it, a plugin's or *guide, have no number. /set tab_numbers off hides them all in the tab list.",
+     {"/win 3", "/win 12", "/win 0"}, "window"},
     {"move", "Windows", "N", "Move this tab to place N among its server's tabs (a server tab: among the servers)",
      "1 is right after the server tab. In a server tab it moves the server, with all its tabs. Dragging a tab onto "
      "another of its server (a server tab onto another server's), here or in the webchat, does the same. The order is "
@@ -1171,7 +1172,7 @@ static const std::vector<GuidePage> GUIDE = {
     }},
     {"Getting around", {
         G_HEAD("Tabs"),
-        "  " G_KEY("Alt+1") ".." G_KEY("Alt+0") "    go to tab 1-10",
+        "  " G_KEY("Alt+1") ".." G_KEY("Alt+9") "    go to tab 1-9         " G_KEY("Alt+0") " the console, and back",
         "  " G_KEY("Alt+↑") " " G_KEY("Alt+↓") "     previous / next tab (or " G_KEY("Ctrl+P") " " G_KEY("Ctrl+N") ")",
         "  " G_KEY("Alt+←") " " G_KEY("Alt+→") "     previous / next server (or " G_KEY("Ctrl+X") ")",
         "  " G_KEY("Ctrl+A") "          next tab with news    " G_KEY("Ctrl+R") " mark all read",
