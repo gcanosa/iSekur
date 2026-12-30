@@ -122,7 +122,7 @@ static std::string update_prefix(const std::string& self, const std::string& url
 }
 
 // runs argv with no shell and no input: its exit code, what it printed in out
-static int run(const std::vector<std::string>& argv, std::string& out) {
+static int run(std::initializer_list<std::string> argv, std::string& out) {
     std::vector<char*> av;
     for (auto& a : argv) av.push_back(const_cast<char*>(a.c_str()));
     av.push_back(nullptr);
