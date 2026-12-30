@@ -144,8 +144,9 @@ FORCE:
 build:
 	mkdir -p build
 
-# gcc gives up tracking variables in the test's huge main() and says so; skip that tracking up front (clang has no such flag)
-TEST_FLAGS := $(shell $(CXX) -fno-var-tracking-assignments -E -x c++ /dev/null >/dev/null 2>&1 && echo -fno-var-tracking-assignments)
+# the test's own file isn't optimized: its main() is thousands of lines, and that took 80 seconds on a fast Mac, 15 minutes on
+# CI's NetBSD and an hour with GCC 11, against 4 seconds. The program's files in it are built as always
+TEST_FLAGS := -O0
 
 test: build/test
 	./build/test

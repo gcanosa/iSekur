@@ -81,7 +81,7 @@ jobs:
           rm -f "$(brew --prefix)/bin/openssl"  # the runner image's own link to openssl@1.1: brew fails if it can't put its link there
           brew ${{ matrix.name == 'macos-x86_64' && 'reinstall --build-from-source' || 'upgrade' }} openssl@3  # over the old one: brew's curl needs it to download this
       - if: "!startsWith(matrix.name, 'alpine')"
-        run: make ${{ matrix.libs }} && make test ${{ matrix.libs }} ${{ startsWith(matrix.name, 'linux') && 'TEST_FLAGS=-O0' || '' }}  # GCC 11 takes an hour to optimize test.cpp
+        run: make ${{ matrix.libs }} && make test ${{ matrix.libs }}
       - if: runner.os == 'macOS'
         run: |
           want=$(brew info --json=v2 openssl@3 | jq -r '.formulae[0].versions.stable')
