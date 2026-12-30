@@ -131,7 +131,7 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
 #side .tab { position: relative; display: flex; align-items: center; gap: .5rem; height: var(--row); margin-top: 1px; padding-right: .5rem; border-radius: var(--rad); font-size: .9375rem; white-space: nowrap; cursor: pointer; }
 #side .tab .n { flex: none; width: 2rem; text-align: right; font-size: .75rem; font-weight: 400; color: var(--t-side-dim); }
 #side .tab .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#side .tab .nm i { margin-right: .05em; color: var(--t-side-dim); }  /* the # */
+#side .tab .nm i { margin-right: .05em; color: var(--t-side-dim); }  /* the #, the console's [ ] */
 #side .tab:is(.child, .home) .nm { padding-left: 1rem; }  /* a network's row is its server tab: its channels and queries are indented under it */
 #side .tab.home { color: var(--tab_home-fg, var(--info)); } #side .tab.server { color: var(--tab_server-fg, inherit); }
 #side .tab.snotices { color: var(--tab_snotices-fg, inherit); } #side .tab.snotices.a1 { font-weight: 600; }
@@ -1733,6 +1733,7 @@ function renderSide() {
     const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = b.home && b.type === "status" ? "console" : srvRow ? b.srv : b.name + (b.mute ? " 🔇" : "") + (b.e2e ? " 🔒" : "");
     const sg = b.type === "channel" && /^[#&]+/.exec(b.name); if (sg) nm.replaceChildren(el("i", "", sg[0]), nm.textContent.slice(sg[0].length));  // its # is quieter than its name
+    if (b.home && b.type === "status") nm.replaceChildren(el("i", "", "["), "console", el("i", "", "]"));  // and so are the console's brackets
     if (srvRow && b.me) nm.append(el("span", "me", b.me));  // who you are there: shown on a phone, whose status line has no room for it
     // a name cut with … shows whole on hover; the server row's own title already names it
     if (b.type !== "status") nm.onmouseenter = () => nm.title = nm.scrollWidth > nm.clientWidth ? nm.textContent : "";
