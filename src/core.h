@@ -1114,7 +1114,7 @@ std::string build_version(const std::string& build);  // git describe's "v0.6.3-
 std::string own_version();  // this one's
 std::string build_label(const std::string& build, bool nightly);  // "NIGHTLY" or "DEV" for a build newer than its release, "" for a release
 std::string build_label();  // this one's
-std::string update_package();  // the release package for this system ("isekur-linux-x86_64"), "" when there is none
+std::string update_system();  // what the package for this system is called ("linux-x86_64": isekur-0.6.4-linux-x86_64.tar.gz), "" when there is none
 std::vector<std::string> about_lines(const Theme& t, double shine = -99, bool web = false, std::vector<int>* typed = nullptr, const std::string& update = "", bool offer = false);  // /about: the banner + version, author, links; offer: to test the nightly
 std::string login_name();  // the default nick: $USER, the account's name, or "isekur"
 std::string fresh_config();  // the compiled-in template as a first config file

@@ -1,7 +1,7 @@
 // New versions of iSekur itself: the daily check (check_updates) and /update. Both read the build.txt that .github/workflows/release.yml
 // puts next to the packages, in the latest release or, with update_channel = nightly, in the one replaced every night:
 //   v0.6.3-34-g705cbbb                               the build, as git describe names it (a release: v0.6.4)
-//   <sha256>  isekur-linux-x86_64.tar.gz             and the packages
+//   <sha256>  isekur-nightly-0.6.3-34-linux-x86_64.tar.gz    and the packages (a release: isekur-0.6.4-..., 0.6.3: no version at all)
 #include <fcntl.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -55,40 +55,58 @@ static std::string build_ref(const std::string& build) {
     return g == std::string::npos ? build : build.substr(g + 2, build.find('-', g + 2) - g - 2);
 }
 
-std::string update_package() {
-#ifndef __CYGWIN__
+std::string update_system() {
+#ifdef __CYGWIN__
+    return "windows-x86_64";
+#else
     utsname u{};
     if (uname(&u) == 0) {
         std::string s = u.sysname, m = u.machine;
 #ifdef __GLIBC__
-        const std::string linux_pkg = "isekur-linux-";
+        const std::string libc = "linux-";
 #else
-        const std::string linux_pkg = "isekur-alpine-";  // musl
+        const std::string libc = "alpine-";  // musl
 #endif
-        if (s == "Darwin" && (m == "arm64" || m == "x86_64")) return "isekur-macos-" + m;
-        if (s == "Linux" && (m == "x86_64" || m == "aarch64")) return linux_pkg + (m == "x86_64" ? m : "arm64");
+        if (s == "Darwin" && (m == "arm64" || m == "x86_64")) return "macos-" + m;
+        if (s == "Linux" && (m == "x86_64" || m == "aarch64")) return libc + (m == "x86_64" ? m : "arm64");
     }
+    return "";
 #endif
+}
+
+// this system's package in build.txt's list, without its .tar.gz (the folder inside has that name too), and its sha256: "" when there is none
+#ifdef __CYGWIN__
+static const std::string PKG_EXT = ".zip";
+#else
+static const std::string PKG_EXT = ".tar.gz";
+#endif
+static std::string package_in(const std::string& list, std::string& sum) {
+    const std::string end = "-" + update_system() + PKG_EXT;
+    std::istringstream in(list);
+    for (std::string name; in >> sum >> name;)
+        if (sum.size() == 64 && name.rfind("isekur", 0) == 0 && name.size() >= 6 + end.size() && name.compare(name.size() - end.size(), end.size(), end) == 0 &&
+            name.find('/') == std::string::npos)
+            return name.substr(0, name.size() - PKG_EXT.size());
     return "";
 }
 
 // the prefix /update can install a package in: iSekur runs as <prefix>/bin/isekur, one of the two install.sh knows, and you can write there
-// (iSekur never runs as root, so /usr/local is rarely one). Else "", and how says what to type
+// (iSekur never runs as root, so /usr/local is rarely one). Else "", and how says what to type ({pkg}: the package, once build.txt has named it)
 static std::string update_prefix(const std::string& self, const std::string& url, bool nightly, std::string& how) {
     std::error_code ec;
-    std::string real = std::filesystem::canonical(self, ec).string(), pkg = update_package();
+    std::string real = std::filesystem::canonical(self, ec).string(), sys = update_system();
     std::string dir = real.substr(0, real.rfind('/') + 1);
     if (real.find("/Cellar/") != std::string::npos) {
         how = !nightly ? "brew upgrade isekur" : "Homebrew only has the releases. For the nightly builds: brew uninstall isekur && " +
-              (pkg.empty() ? "build it from the source" : "curl -fL " + url + pkg + ".tar.gz | tar xz && " + pkg + "/install.sh ~/.local");
+              (sys.empty() ? "build it from the source" : "curl -fL " + url + "{pkg}.tar.gz | tar xz && {pkg}/install.sh ~/.local");
         return "";
     }
     if (!dir.empty() && access((dir + "src/core.cpp").c_str(), F_OK) == 0) { how = "git pull && make, in " + dir; return ""; }
 #ifdef __CYGWIN__
-    how = "download " + url + "isekur-windows-x86_64.zip and unpack it over this one, with iSekur closed";
+    how = "download " + url + "{pkg}.zip and unpack it in place of this one, with iSekur closed";
     return "";
 #endif
-    if (pkg.empty()) { how = "there is no package for this system: git pull && make && sudo make install, in your copy of the source (gmake on the BSDs)"; return ""; }
+    if (sys.empty()) { how = "there is no package for this system: git pull && make && sudo make install, in your copy of the source (gmake on the BSDs)"; return ""; }
     const char* h = getenv("HOME");
     std::string home = h && *h ? std::filesystem::canonical(std::string(h) + "/.local", ec).string() : "";
     for (const std::string& p : {home, std::string("/usr/local")}) {
@@ -97,8 +115,7 @@ static std::string update_prefix(const std::string& self, const std::string& url
         for (const char* d : {"/bin", "/share/isekur", "/share/isekur/themes"}) can &= access((p + d).c_str(), W_OK) == 0 || (access((p + d).c_str(), F_OK) != 0 && access((p + "/share").c_str(), W_OK) == 0);
         if (can) return p;
     }
-    std::string get = "curl -fL " + url + pkg + ".tar.gz | tar xz && ";
-    how = get + "sudo " + pkg + "/install.sh  (or " + pkg + "/install.sh ~/.local, with no sudo: from then on /update does it by itself)";
+    how = "curl -fL " + url + "{pkg}.tar.gz | tar xz && sudo {pkg}/install.sh  (or {pkg}/install.sh ~/.local, with no sudo: from then on /update does it by itself)";
     return "";
 }
 
@@ -128,11 +145,8 @@ static int run(const std::vector<std::string>& argv, std::string& out) {
 }
 
 // the package, checked against its sha256, unpacked beside the program and tried before anything is replaced: "" or what went wrong
-static std::string install(const UpdateJob& j, const std::string& sums) {
-    std::string pkg = update_package(), file = pkg + ".tar.gz", sum, name, body, out, bin = j.prefix + "/bin/isekur";
-    std::istringstream in(sums);
-    while (in >> sum >> name && name != file) {}
-    if (name != file || sum.size() != 64) return "that build has no " + file;
+static std::string install(const UpdateJob& j, const std::string& pkg, const std::string& sum) {
+    std::string file = pkg + PKG_EXT, body, out, bin = j.prefix + "/bin/isekur";
     if (!catalog_fetch(j.url, file, 64 << 20, body, "ISEKUR_UPDATE_URL")) return body;
     if (sha256_of(body) != sum) return file + " is not the one build.txt lists (a new one may be going up right now): nothing was changed, try again in a few minutes";
     std::string dir = j.prefix + "/bin/.isekur-update-XXXXXX";
@@ -156,8 +170,12 @@ static void update_run(UpdateJob& j) {
     size_t nl = txt.find('\n');
     std::string v = build_version(j.build = txt.substr(0, nl));
     if (v.empty()) { j.build.clear(), j.err = j.url + "build.txt doesn't name a build"; return; }
-    if (j.prefix.empty() || nl == std::string::npos || !version_newer(v, j.have)) return;
-    j.err = install(j, txt.substr(nl));
+    if (!version_newer(v, j.have)) return;
+    std::string sum, pkg = nl == std::string::npos ? "" : package_in(txt.substr(nl), sum);
+    if (pkg.empty() && (!j.prefix.empty() || j.how.find("{pkg}") != std::string::npos)) { j.err = "that build has no package for " + update_system(); return; }
+    for (size_t p; (p = j.how.find("{pkg}")) != std::string::npos;) j.how.replace(p, 5, pkg);
+    if (j.prefix.empty()) return;
+    j.err = install(j, pkg, sum);
     j.installed = j.err.empty();
 }
 
@@ -179,10 +197,7 @@ void Core::update_start(Buffer* b) {
 }
 
 bool Core::nightly_offer() const {
-#ifndef __CYGWIN__  // it has one, that /update can't install
-    if (update_package().empty()) return false;
-#endif
-    return build_label().empty() && opt(nullptr, "update_channel", "stable") != "nightly";
+    return !update_system().empty() && build_label().empty() && opt(nullptr, "update_channel", "stable") != "nightly";
 }
 
 void Core::update_done(const UpdateJob& j) {

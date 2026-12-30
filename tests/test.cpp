@@ -306,22 +306,26 @@ int main() {
     {  // /update and the daily check, on a made-up release in a folder: the packages are small shell scripts
         char d[] = "/tmp/isekur-update-XXXXXX";
         assert(mkdtemp(d));
-        std::string dir = std::filesystem::canonical(d).string(), oldhome = getenv("HOME") ? getenv("HOME") : "", pkg = update_package(), bin = dir + "/home/.local/bin/isekur";
+        std::string dir = std::filesystem::canonical(d).string(), oldhome = getenv("HOME") ? getenv("HOME") : "", sys = update_system(), pkg, bin = dir + "/home/.local/bin/isekur";
+        const bool win = sys == "windows-x86_64";
         auto put = [](const std::string& p, const std::string& s) { std::filesystem::create_directories(std::filesystem::path(p).parent_path()); std::ofstream(p, std::ios::binary) << s; };
         auto get = [](const std::string& p) { std::stringstream ss; ss << std::ifstream(p, std::ios::binary).rdbuf(); return ss.str(); };
         auto sh = [](const std::string& c) { assert(system(c.c_str()) == 0); };
         std::string script = "#!/bin/sh\necho 'iSekur 99.0 (BUILD)'\n";
-        // a build in the folder of a channel; its package says it is `says`
-        auto publish = [&](const std::string& chan, const std::string& build, const std::string& says, bool sum_ok = true) {
+        // a build in the folder of a channel; its package says it is `says`. plain: named as 0.6.3's, with no version
+        auto publish = [&](const std::string& chan, const std::string& build, const std::string& says, bool sum_ok = true, bool plain = false) {
             std::string to = dir + "/rel/" + chan + "/", s = script;
             s.replace(s.find("BUILD"), 5, says);
-            put(to + "build.txt", build + "\n");
-            if (pkg.empty()) return;
+            pkg = "isekur-" + (plain ? "" : (chan == "download/nightly" ? "nightly-" : "") + build_version(build) + "-") + sys;
+            put(to + "build.txt", build + "\n" + (win ? std::string(64, 'c') + "  " + pkg + ".zip\n" : ""));
+            if (sys.empty() || win) return;
             put(dir + "/" + pkg + "/isekur", s), put(dir + "/" + pkg + "/isekur.1", "man"), put(dir + "/" + pkg + "/themes/new.theme", "[theme]\n");
             for (const char* f : {"iSekur.conf.example", "README.md", "LICENSE"}) put(dir + "/" + pkg + "/" + f, f);
             put(dir + "/" + pkg + "/install.sh", get(".github/install.sh"));
             sh("cd " + dir + " && chmod 755 " + pkg + "/isekur && tar czf rel/" + chan + "/" + pkg + ".tar.gz " + pkg);
-            put(to + "build.txt", build + "\n" + std::string(64, 'a') + "  isekur-other.tar.gz\n" + (sum_ok ? sha256_of(get(to + pkg + ".tar.gz")) : std::string(64, 'b')) + "  " + pkg + ".tar.gz\n");
+            std::string other;  // none of these is it
+            for (const std::string& f : {std::string("isekur-1.0-other.tar.gz"), "isekur-1.0-" + sys + "-debug.tar.gz", "isekur/../../1.0-" + sys + ".tar.gz", "x-1.0-" + sys + ".tar.gz"}) other += std::string(64, 'a') + "  " + f + "\n";
+            put(to + "build.txt", build + "\n" + other + (sum_ok ? sha256_of(get(to + pkg + ".tar.gz")) : std::string(64, 'b')) + "  " + pkg + ".tar.gz\n");
         };
         setenv("HOME", (dir + "/home").c_str(), 1);
         setenv("ISEKUR_UPDATE_URL", ("file://" + dir + "/rel/").c_str(), 1);
@@ -356,11 +360,11 @@ int main() {
         assert(uc.update_ver == "99.0-7" && has(con(), "...abc1234") && get(bin) == "old one");
         uc.cfg["general"]["check_updates"] = "off";
 #ifdef __CYGWIN__  // it has a package, but a running .exe can't be replaced: the link to it
-        const char* by_hand = "isekur-windows-x86_64.zip and unpack it";
+        const char* by_hand = "download/nightly/isekur-nightly-99.0-7-windows-x86_64.zip and unpack it";
 #else
         const char* by_hand = "no package for this system";
 #endif
-        if (pkg.empty()) assert(has(update(), by_hand) && get(bin) == "old one");
+        if (sys.empty() || win) assert(has(update(), by_hand) && get(bin) == "old one");
         else {
             // what can't be right is never installed: another sha256, a program that doesn't run or is another build
             publish("download/nightly", "v99.0-7-gabc1234", "v99.0-7-gabc1234", false);
@@ -379,13 +383,20 @@ int main() {
             // where it can't write, or isn't a package: what to type
             uc.upd_got.clear();
             uc.self = dir + "/" + pkg + "/isekur";
-            assert(has(update(), "To update: curl -fL ") && has(ub->lines.back().text, "install.sh ~/.local"));
+            assert(has(update(), ("To update: curl -fL file://" + dir + "/rel/download/nightly/isekur-nightly-99.0-7-" + sys + ".tar.gz | tar xz && sudo isekur-nightly-99.0-7-" + sys + "/install.sh ").c_str()));
+            assert(has(ub->lines.back().text, ("(or isekur-nightly-99.0-7-" + sys + "/install.sh ~/.local").c_str()) && !has(ub->lines.back().text, "{pkg}"));
             put(dir + "/Cellar/isekur/1/bin/isekur", ""), uc.self = dir + "/Cellar/isekur/1/bin/isekur";
-            assert(has(update(), "Homebrew only has the releases"));
+            assert(has(update(), "Homebrew only has the releases") && has(ub->lines.back().text, ("isekur-nightly-99.0-7-" + sys + "/install.sh").c_str()));
             uc.exec(ub, "/set update_channel stable");
             assert(has(update(), "To update: brew upgrade isekur"));
             put(dir + "/src/src/core.cpp", ""), put(dir + "/src/isekur", ""), uc.self = dir + "/src/isekur";
             assert(has(update(), "To update: git pull && make"));
+            // a release named as 0.6.3's were, with no version, installs too; one with nothing for this system says so
+            put(bin, "old one"), uc.self = bin;
+            publish("latest/download", "v99.0", "v99.0", true, true);
+            assert(pkg == "isekur-" + sys && (update(), has(con(), "iSekur 99.0 is installed: /restart")) && has(get(bin), "(v99.0)"));
+            uc.upd_got.clear(), put(bin, "old one"), put(dir + "/rel/latest/download/build.txt", "v99.1\n" + std::string(64, 'a') + "  isekur-99.1-other.tar.gz\n");
+            assert(has(update(), ("no package for " + sys).c_str()) && get(bin) == "old one");
         }
         // what a build calls itself, and where it says so; this one is a release or your own, whichever the source is
         assert(build_label("v0.6.3-34-g705cbbb", true) == "NIGHTLY" && build_label("v0.6.3-34-g705cbbb-dirty", false) == "DEV");
@@ -394,7 +405,7 @@ int main() {
         assert(has(about(false), "/bug") && !has(about(false), "Testing") && has(about(true), "/set update_channel nightly") == build_label().empty());
         assert(has(about(false), ("\x16 " + build_label() + " \x16").c_str()) == !build_label().empty());
         uc.exec(ub, "/set update_channel nightly"), assert(!uc.nightly_offer());
-        uc.exec(ub, "/set update_channel stable"), assert(uc.nightly_offer() == (build_label().empty() && !pkg.empty()) || pkg.empty());
+        uc.exec(ub, "/set update_channel stable"), assert(uc.nightly_offer() == (build_label().empty() && !sys.empty()));
         at = ub->lines.size(), uc.exec(ub, "/bug");
         assert(ub->lines.size() == at + 2 + (build_label() == "NIGHTLY") && has(ub->lines[at].text, "issues/new?template=bug.yml") && has(ub->lines[at + 1].text, version_string().c_str()));
         unsetenv("ISEKUR_UPDATE_URL"), setenv("HOME", oldhome.c_str(), 1);
