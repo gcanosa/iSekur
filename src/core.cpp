@@ -283,13 +283,18 @@ void Core::avatar_changed(Server* s, const std::string& k) {
     for (auto& b : bufs)
         if (b->srv == s && (b->nicks.count(k) || (b->type == BT::QUERY && (k == s->lower(s->nick) || s->lower(b->name) == k)))) notify(Ev::BUFFER, b.get());
 }
+void Core::blocks_start(Server* s) {
+    if (!s->cfg.bouncer_ignores || !s->soju() || !s->caps.count("draft/metadata-2")) return;
+    if (s->cfg.netid.empty() && s->caps.count("soju.im/bouncer-networks")) return;  // the bouncer itself: nobody to block
+    s->send("METADATA * SUB soju.im/blocked");  // before the joins: once subscribed soju sends their messages too, so its list comes first
+}
 void Core::avatar_start(Server* s) {
-    if (!s->caps.count("draft/metadata-2")) return;
+    if (!s->has_avatars()) return;
     s->send("METADATA * SUB avatar", true);  // all of these low priority, in one queue: behind the joins
     avatar_send(s);
 }
 void Core::avatar_send(Server* s) {
-    if (s->state != SS::CONNECTED || !s->caps.count("draft/metadata-2")) return;
+    if (s->state != SS::CONNECTED || !s->has_avatars()) return;
     std::string url = opt(s, "avatar_url", "");
     avatar_put(s, url.rfind("https://", 0) == 0 ? url : "");
 }
@@ -304,7 +309,7 @@ void Core::avatar_put(Server* s, const std::string& url) {
 }
 void Core::avatar_switch(Server* s) {
     bool on = opt_on(s, "avatars", true), have = s->caps.count("draft/metadata-2");
-    if (s->state != SS::CONNECTED || on == have || !s->caps_ls.count("draft/metadata-2")) return;
+    if (s->state != SS::CONNECTED || on == have || !s->caps_ls.count("draft/metadata-2") || s->soju()) return;
     if (!on) avatar_put(s, "");  // off: nobody sees ours either
     s->send(std::string("CAP REQ :") + (on ? "" : "-") + "draft/metadata-2", true);
     if (!on) avatars_drop(s);
@@ -558,7 +563,7 @@ static const std::vector<KeyInfo> KEYS = {
     {"name", "Connection", 'n'}, {"host", "Connection", 'n'}, {"port", "Connection", 'n'}, {"tls", "Connection", 'n'}, {"tls_verify", "Connection", 'n'}, {"autoconnect", "Connection", 'n'}, {"vhost", "Connection", 'n'},
     {"ip_version", "Connection", 'n'}, {"noproxy", "Connection", 'n'}, {"ws_protocol", "Connection", 'n'}, {"encoding", "Connection", 'n'}, {"cap", "Connection", 'n'},
     {"password", "Login", 'n'}, {"auto_identify", "Login", 'n'}, {"sasl_user", "Login", 'n'}, {"sasl_pass", "Login", 'n'}, {"sasl_mech", "Login", 'n'}, {"cert", "Login", 'n'}, {"key", "Login", 'n'}, {"nickserv_pass", "Login", 'n'}, {"sasl_fail_disconnect", "Login", 'b'},
-    {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'},
+    {"umodes", "On connect", 'n'}, {"perform", "On connect", 'n'}, {"join_wait", "On connect", 'n'}, {"bouncer_networks", "On connect", 'n'}, {"bouncer_passive", "On connect", 'n'}, {"bouncer_ignores", "On connect", 'n'},
     {"nick", "Identity", 'b'}, {"altnick", "Identity", 'b'}, {"keep_nick", "Identity", 'b'}, {"user", "Identity", 'b'}, {"realname", "Identity", 'b'},
     {"theme", "Look", 'g'}, {"theme_dir", "Look", 'g'}, {"colors", "Look", 'g'}, {"own_nick_color", "Look", 'g'}, {"timestamp", "Look", 'g'}, {"timestamp_align", "Look", 'g'}, {"timestamp_hover", "Look", 'g'},
     {"nick_width", "Look", 'g'}, {"typing_effect", "Look", 'b'}, {"avatars", "Look", 'b'}, {"avatar_url", "Look", 'b'}, {"scrollback", "Look", 'g'}, {"tab_bar_position", "Look", 'g'}, {"tab_bar_width", "Look", 'g'}, {"tab_numbers", "Look", 'g'}, {"nicklist_side", "Look", 'g'}, {"nicklist_width", "Look", 'g'},
@@ -686,7 +691,7 @@ static const std::map<std::string, std::vector<std::string>> CHOICES = {
     {"cursor", {"blink", "block", "off"}}, {"timestamp_align", {"left", "right"}}, {"timestamp_hover", {"off", "web", "term", "both"}},
     {"web_font", WEB_FONTS}, {"tab_bar_position", {"top", "left", "right"}}, {"nicklist_side", {"right", "left"}}, {"colors", {"auto", "truecolor", "256"}},
     {"join_filter", {"off", "smart", "all"}}, {"activity", {"all", "messages", "highlights"}}, {"ip_version", {"auto", "4", "6"}},
-    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}, {"update_channel", {"stable", "nightly"}}};
+    {"ws_protocol", {"auto", "text", "binary"}}, {"bouncer_networks", {"on", "off"}}, {"bouncer_passive", {"on", "off"}}, {"bouncer_ignores", {"on", "off"}}, {"no_implicit_names", {"on", "off"}}, {"update_channel", {"stable", "nightly"}}};
 
 // what key in [sec] takes when that is a few words: v is its value (or default), lowercased. Empty: a number or free text
 static std::vector<std::string> choices_of(const std::string& sec, const std::string& k, const std::string& v) {
@@ -1040,7 +1045,7 @@ std::vector<Core::SetRow> Core::setting_rows() const {
             {"name", d.name}, {"host", d.host}, {"port", std::to_string(d.port)}, {"tls", d.tls ? "true" : "false"},
             {"tls_verify", d.tls_verify ? "true" : "false"}, {"autoconnect", d.autoconnect ? "true" : "false"}, {"cap", d.cap ? "true" : "false"}, {"noproxy", d.noproxy ? "true" : "false"}, {"ip_version", d.ipv ? std::to_string(d.ipv) : "auto"},
             {"ws_protocol", d.ws_proto == 1 ? "text" : d.ws_proto == 2 ? "binary" : "auto"},
-            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}, {"bouncer_networks", d.bouncer_networks ? "on" : "off"}, {"no_implicit_names", d.no_names ? "on" : "off"}};
+            {"auto_identify", d.auto_identify ? "true" : "false"}, {"encoding", d.encoding.empty() ? "utf-8" : d.encoding}, {"nick", d.nick}, {"altnick", d.altnick}, {"user", d.user}, {"realname", d.realname}, {"join_wait", d.join_wait ? "on" : "off"}, {"bouncer_networks", d.bouncer_networks ? "on" : "off"}, {"bouncer_passive", d.passive ? "on" : "off"}, {"bouncer_ignores", d.bouncer_ignores ? "on" : "off"}, {"no_implicit_names", d.no_names ? "on" : "off"}};
         for (auto& k : KEYS) {
             if (k.scope == 'g') continue;
             auto u = uses.find(k.key);
@@ -1227,6 +1232,8 @@ ServerCfg Core::server_cfg(const std::string& name) const {
     if (sc.vhost.size() > 2 && sc.vhost.front() == '[' && sc.vhost.back() == ']') sc.vhost = sc.vhost.substr(1, sc.vhost.size() - 2);  // [2001:db8::1] as in /server
     sc.cap = is_on(get("cap", "true"));
     sc.no_names = is_on(get("no_implicit_names", "off"));
+    sc.passive = is_on(get("bouncer_passive", "off"));
+    sc.bouncer_ignores = is_on(get("bouncer_ignores", "off"));
     sc.noproxy = is_on(get("noproxy", "false"));
     sc.ipv = get("ip_version") == "4" ? 4 : get("ip_version") == "6" ? 6 : 0;
     std::string wsp = get("ws_protocol");
@@ -2827,11 +2834,25 @@ void Core::exec(Buffer* b, const std::string& input) {
                 shown += (shown.empty() ? "" : " ") + m + (ty != "pcntid" ? " [" + ty + "]" : "") +
                          (until ? " (" + fmt_dur((long)(until - now)) + " left)" : "");
             }
-            print(b, LK::INFO, masks.empty() ? "Ignore list on " + where + " is empty" : "Ignoring on " + where + ": " + shown);
+            std::string there;  // soju's own list (bouncer_ignores)
+            if (!all) for (auto& n : s->blocked) there += (there.empty() ? "" : " ") + n;
+            if (!masks.empty() || there.empty()) print(b, LK::INFO, masks.empty() ? "Ignore list on " + where + " is empty" : "Ignoring on " + where + ": " + shown);
+            if (!there.empty()) print(b, LK::INFO, "Ignoring on " + where + ", kept by the bouncer: " + there);
             if (!all && !ini_get(cfg, "general", "ignore").empty()) print(b, LK::INFO, "On every network too: /ignore -lw");
             return;
         }
-        std::string mask = rest[0];
+        std::string mask = rest[0], who = mask;
+        if (who.size() > 4 && who.compare(who.size() - 4, 4, "!*@*") == 0) who.resize(who.size() - 4);
+        // bouncer_ignores: a nick and nothing else goes on soju's list, not the config's, and off it too: the other clients
+        // there follow. Masks, types and times stay here, soju has none
+        bool plain = s && !all && s->blocks && s->state == SS::CONNECTED && rest.size() == 1 && who.find_first_of("*?!@:,") == std::string::npos && !s->is_chan(who);
+        bool there = plain && s->blocked.count(s->lower(who));
+        auto block = [&](const char* v) { s->send("METADATA " + who + " SET soju.im/blocked " + v); };  // its METADATA back says it's done
+        if (!rm && plain && types.empty() && !span) {
+            if (there) print(b, LK::INFO, who + " is ignored on " + where + " already, by the bouncer");
+            else block("1");
+            return;
+        }
         if (rest.size() > 1) {  // nick N: their address, as the nicklists know it
             const std::string& n = rest[1];
             if (n.size() != 1 || !isdigit((unsigned char)n[0])) { print(b, LK::ERROR, usage); return; }
@@ -2844,7 +2865,8 @@ void Core::exec(Buffer* b, const std::string& input) {
         } else if (mask.find('!') == std::string::npos && mask.find('@') == std::string::npos) mask += "!*@*";
         auto it = std::find_if(masks.begin(), masks.end(), [&](const std::string& e) { return irc_lower(ign_mask(e)) == irc_lower(mask); });
         if (rm) {
-            if (it == masks.end()) { print(b, LK::ERROR, mask + " is not ignored on " + where); return; }
+            if (there) block("0");
+            if (it == masks.end()) { if (!there) print(b, LK::ERROR, mask + " is not ignored on " + where); return; }  // in the config as well: off both
             masks.erase(it);
         } else {  // again: the new types and time (or for good) replace the old
             std::string e = mask + (types.empty() || types == "pcntid" ? "" : "," + types) + (span ? "=" + std::to_string((long long)(now + span)) : "");
@@ -3497,7 +3519,7 @@ void Core::exec(Buffer* b, const std::string& input) {
     }
     if (cmd == "avatar") {
         if (!opt_on(s, "avatars", true)) { print(b, LK::ERROR, "Avatars are off here: /set avatars on"); return; }
-        if (!s->caps.count("draft/metadata-2")) { print(b, LK::ERROR, s->cfg.name + " has no avatars"); return; }
+        if (!s->has_avatars()) { print(b, LK::ERROR, s->cfg.name + " has no avatars"); return; }
         std::string a = argv.empty() ? s->nick : argv[0], low = irc_lower(a);
         if (low == "off") {
             bool had = s->avatars.count(s->lower(s->nick)) || !s->av_sent.empty();

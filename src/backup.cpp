@@ -205,7 +205,10 @@ std::vector<std::pair<std::string, std::string>> Core::arg_names(const Buffer* b
     else if (cmd == "perform" && is({"preset"})) out = {{"undernet", "X"}, {"quakenet", "Q"}, {"eggdrop", "a bot"}, {"idlerpg", "the IdleRPG bot"}};
     else if (cmd == "hilight" && is({"del"})) for (auto& h : mine("hilight_words")) out.push_back({h, ""});
     else if (cmd == "notify" && is({"del"})) for (auto& h : mine("notify")) out.push_back({h, ""});
-    else if (cmd == "unignore" && !n) for (auto& h : mine("ignore")) out.push_back({ign_mask(h), ""});
+    else if (cmd == "unignore" && !n) {
+        for (auto& h : mine("ignore")) out.push_back({ign_mask(h), ""});
+        if (s) for (auto& h : s->blocked) out.push_back({h, "kept by the bouncer"});
+    }
     else if (cmd == "keys" && is({"set", "add", "default"})) {
         for (auto& st : settings()) if (st.key.rfind("keys.", 0) == 0) out.push_back({st.key.substr(5), st.val});
     } else if (cmd == "plugin" && is({"install"})) {

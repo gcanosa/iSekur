@@ -16,7 +16,8 @@ static const char* WANT_CAPS[] = {
     "invite-notify", "setname", "cap-notify", "account-tag", "sasl", "draft/chathistory",
     "draft/event-playback", "labeled-response", "draft/multiline", "extended-monitor", "draft/read-marker", "draft/message-redaction",
     "draft/channel-rename", "draft/account-registration", "standard-replies", "draft/pre-away",
-    "draft/metadata-2",  // pictures: only with avatars on
+    "draft/metadata-2",  // pictures: only with avatars on; on soju, its blocked nicks: only with bouncer_ignores on
+    "causal.agency/passive",  // pounce, our own BNC: only with the network's bouncer_passive on
     "no-implicit-names", "draft/no-implicit-names",  // only with the network's no_implicit_names on: the nick list needs NAMES
     // not asked for: sts (never requested, only read)
     // ZNC: other clients' messages (self-message), backlog on request (playback, see 001),
@@ -187,7 +188,7 @@ int Core::drain() {
 
 std::string Core::ignore_types(const Server* s, const std::string& prefix) const {
     if (prefix.find('!') == std::string::npos) return "";  // servers are never ignored
-    std::string who = irc_lower(prefix), out, types;
+    std::string who = irc_lower(prefix), out = s->blocked.count(s->lower(prefix.substr(0, prefix.find('!')))) ? "pcntid" : "", types;
     time_t now = time(nullptr), until;
     for (const char* sec : {"server", "general"})  // general: /ignore -w, every network
         for (auto& e : split(ini_get(cfg, *sec == 's' ? "server." + s->cfg.name : "general", "ignore"), ' ')) {
@@ -198,6 +199,24 @@ std::string Core::ignore_types(const Server* s, const std::string& prefix) const
             }
         }
     return out;
+}
+
+bool Core::ignore_drops(const Server* s, const Msg& m, bool* strip) const {
+    if ((m.cmd != "PRIVMSG" && m.cmd != "NOTICE" && m.cmd != "INVITE" && m.cmd != "TAGMSG") || s->lower(m.nick) == s->lower(s->nick)) return false;
+    std::string it = ignore_types(s, m.prefix);
+    if (it.empty()) return false;
+    std::string tgt = m.p(0);  // @#chan: still the channel
+    while (tgt.size() > 1 && s->prefix_chars.find(tgt[0]) != std::string::npos && s->is_chan(tgt.substr(1))) tgt.erase(0, 1);
+    const std::string& text = m.p(1);
+    bool ctcp = m.cmd != "INVITE" && m.cmd != "TAGMSG" && text.size() > 1 && text[0] == '\x01' && text.rfind("\x01" "ACTION", 0) != 0;
+    char t = m.cmd == "INVITE"          ? 'i'
+             : ctcp                     ? (text.rfind("\x01" "DCC ", 0) == 0 ? 'd' : 't')
+             : m.cmd == "NOTICE"        ? 'n'
+             : s->is_chan(tgt)          ? 'c'
+                                        : 'p';
+    if (it.find(t) != std::string::npos) return true;  // a CTCP too: ignored users get no replies either
+    if (strip) *strip = it.find('k') != std::string::npos && !ctcp && m.params.size() > 1;
+    return false;
 }
 
 bool Server::tag_ok(const std::string& tag) const {
@@ -346,7 +365,7 @@ void Core::connect(Server* s) {
     s->typed_at = 0;  // what was typed on the last connection (a /disconnect) gets none of this one's replies (221)
     s->hist_batches.clear(), s->cap_vals.clear(), s->isupport.clear(), s->casemap = 0;
     s->labels.clear(), s->batch_labels.clear(), s->multi.clear(), s->splits.clear(), s->who_auto.clear(), s->names_asked.clear(), s->names_got.clear();
-    s->avatars.clear(), s->av_sent.clear(), s->av_ask.clear(), s->av_sync.clear();
+    s->avatars.clear(), s->av_sent.clear(), s->av_ask.clear(), s->av_sync.clear(), s->blocked.clear(), s->blocks = false;
     s->online.clear(), s->ison_at = 0, s->ison_wait = 0, s->typing_sent.clear(), s->motd_done = false, s->markread_off = false;
     s->inbuf.clear(), s->umodes.clear(), s->sendq.clear(), s->bulkq.clear(), s->kb_wait.clear();
     s->tokens = s->flood_burst, s->tokens_at = now_ms();
@@ -1071,9 +1090,15 @@ void Core::handle(Server* s, const Msg& m) {
                 }
             }
             std::string req;
+            auto wanted = [&](const std::string& w) {  // some only when a setting says so
+                return w == "sasl"                                      ? sasl_wanted(s)
+                       : w == "draft/metadata-2"                       ? (s->soju() ? s->cfg.bouncer_ignores : opt_on(s, "avatars", true))
+                       : w == "causal.agency/passive"                  ? s->cfg.passive
+                       : w.find("no-implicit-names") != std::string::npos ? s->cfg.no_names
+                                                                       : true;
+            };
             for (const char* w : WANT_CAPS)
-                if (s->caps_ls.count(w) && !s->caps.count(w) &&
-                    (strcmp(w, "sasl") || sasl_wanted(s)) && (strcmp(w, "draft/metadata-2") || opt_on(s, "avatars", true)) && (s->cfg.no_names || !strstr(w, "no-implicit-names")))
+                if (s->caps_ls.count(w) && !s->caps.count(w) && wanted(w))
                     req += (req.empty() ? "" : " ") + std::string(w);
             // soju: a network of the bouncer binds to it; a login without one asks for the list
             bool list = s->discovers();
@@ -1097,7 +1122,7 @@ void Core::handle(Server* s, const Msg& m) {
                     continue;
                 }
                 s->caps.insert(c);
-                if (c == "draft/metadata-2" && s->state == SS::CONNECTED) avatar_start(s), avatar_switch(s);  // or off again
+                if (c == "draft/metadata-2" && s->state == SS::CONNECTED) blocks_start(s), avatar_start(s), avatar_switch(s);  // or off again
                 if (c == "sasl") sasl = true;
                 // draft/pre-away: connecting with nobody at the keyboard (a detached daemon): away from the start, not
                 // present for the second until autoaway or a plugin notices; cleared when someone attaches
@@ -1117,7 +1142,7 @@ void Core::handle(Server* s, const Msg& m) {
         } else if (sub == "DEL") {
             for (auto& c : split(m.p(2), ' ')) {
                 s->caps.erase(c), s->caps_ls.erase(c);
-                if (c == "draft/metadata-2") avatars_drop(s);
+                if (c == "draft/metadata-2") avatars_drop(s), s->blocked.clear(), s->blocks = false;
             }
         }
         return;
@@ -1165,7 +1190,7 @@ void Core::handle(Server* s, const Msg& m) {
         if (s->caps_ls.empty()) s->cap_done = true;  // CAP ignored (psyBNC): a CAP END now would go upstream
         else cap_end(s);
         print(s->status, LK::INFO, m.p(1));
-        avatar_start(s);
+        blocks_start(s), avatar_start(s);
         // ponytail: IDENTIFY goes out right before the JOINs, so a +r channel can still beat
         // NickServ; SASL has no such race. Wait for the 900/NOTICE if that bites.
         if (s->cfg.auto_identify && !s->cfg.nickserv_pass.empty() && !s->sasl_ok) s->send("PRIVMSG NickServ :IDENTIFY " + s->cfg.nickserv_pass), s->ident_at = time(nullptr);
@@ -1645,6 +1670,17 @@ void Core::handle(Server* s, const Msg& m) {
         if (is_me(m.nick)) print(reply_buf(), LK::INFO, "Your real name is now: " + m.p(0));
         return;
     }
+    // soju's own keys (pinned, muted, blocked), told to every client on the network. blocked is its ignore list: METADATA nick
+    // soju.im/blocked * 1, all of them when we subscribe (then the 770) and each change from then on, ours or another client's
+    if (const std::string& key = m.p(cmd == "761" ? 2 : 1); (cmd == "METADATA" || cmd == "761" || cmd == "770") && key.rfind("soju.im/", 0) == 0) {
+        if (key != "soju.im/blocked" || !s->caps.count("draft/metadata-2")) return;
+        if (cmd == "770") s->blocks = true;
+        if (cmd != "METADATA") return;
+        std::string who = m.p(0), k = s->lower(who);
+        bool on = m.p(3) == "1", news = on ? s->blocked.insert(k).second : s->blocked.erase(k) > 0;
+        if (news && s->blocks) did(reply_buf(), (on ? "Ignoring " : "No longer ignoring ") + who + " on " + s->cfg.name + " (kept by the bouncer, for all your clients there)");
+        return;
+    }
     // METADATA nick avatar * :url, or the same after a 761 and our nick (a GET, a SET; Ergo's news). No url, 766: they have none
     if ((cmd == "METADATA" && m.p(1) == "avatar") || ((cmd == "761" || cmd == "766") && m.p(2) == "avatar")) {
         size_t i = cmd != "METADATA";
@@ -1796,21 +1832,8 @@ void Core::handle(Server* s, const Msg& m) {
             return;
         }
     }
-    if ((cmd == "PRIVMSG" || cmd == "NOTICE" || cmd == "INVITE" || cmd == "TAGMSG") && !is_me(m.nick))
-        if (std::string it = ignore_types(s, m.prefix); !it.empty()) {
-            std::string tgt = m.p(0);  // @#chan: still the channel
-            while (tgt.size() > 1 && s->prefix_chars.find(tgt[0]) != std::string::npos && s->is_chan(tgt.substr(1))) tgt.erase(0, 1);
-            const std::string& text = m.p(1);
-            bool ctcp = cmd != "INVITE" && cmd != "TAGMSG" && text.size() > 1 && text[0] == '\x01' && text.rfind("\x01" "ACTION", 0) != 0;
-            char t = cmd == "INVITE"            ? 'i'
-                     : ctcp                     ? (text.rfind("\x01" "DCC ", 0) == 0 ? 'd' : 't')
-                     : cmd == "NOTICE"          ? 'n'
-                     : s->is_chan(tgt)          ? 'c'
-                                                : 'p';
-            if (it.find(t) != std::string::npos) return;  // a CTCP too: ignored users get no replies either
-            // ponytail: m is the read loop's own Msg, so the colors come off in place
-            if (it.find('k') != std::string::npos && !ctcp && m.params.size() > 1) const_cast<Msg&>(m).params[1] = mirc_strip(text);
-        }
+    if (bool strip = false; ignore_drops(s, m, &strip)) return;
+    else if (strip) const_cast<Msg&>(m).params[1] = mirc_strip(m.p(1));  // ponytail: m is the read loop's own Msg, so the colors come off in place
     auto tagv = [&](const char* name) {  // a client tag, final or draft: "reply" -> +reply or +draft/reply
         auto t = m.tags.find(std::string("+") + name);
         if (t == m.tags.end()) t = m.tags.find(std::string("+draft/") + name);

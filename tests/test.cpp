@@ -3337,6 +3337,73 @@ int main() {
         core.close(nb);
         ts->cfg.no_names = false, ts->caps_ls = keep_ls, ts->caps = keep_caps, ts->isupport = keep_is, sent();
     }
+    {  // bouncer_passive, bouncer_ignores (Koragg): asked for only when the network has them on; soju's blocked nicks are its /ignore list
+        auto keep_ls = ts->caps_ls, keep_caps = ts->caps;
+        Buffer* sb = ts->status;
+        auto keep_ign = core.cfg["server.t"]["ignore"];
+        ts->state = SS::CONNECTED, ts->cap_done = true, ts->flood_ms = 0, core.cfg["server.t"]["ignore"] = "", sent();
+        feed(":srv CAP me NEW :causal.agency/passive");
+        assert(sent().empty() && !ts->cfg.passive && !ts->cfg.bouncer_ignores);
+        core.cfg["server.bp"] = {{"bouncer_passive", "on"}, {"bouncer_ignores", "on"}};
+        assert(core.server_cfg("bp").passive && core.server_cfg("bp").bouncer_ignores);
+        core.cfg.erase("server.bp");
+        ts->cfg.passive = true;
+        feed(":srv CAP me NEW :causal.agency/passive");
+        assert(sent() == "CAP REQ :causal.agency/passive\r\n");
+        ts->cfg.passive = false;
+        // soju: its metadata has no avatars, so avatars = on asks for nothing there
+        ts->caps.erase("draft/metadata-2"), ts->caps_ls = {"soju.im/bouncer-networks"};
+        const char* offer = ":srv CAP me NEW :draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1";
+        feed(offer);
+        assert(sent().empty());
+        ts->cfg.bouncer_ignores = true;
+        feed(offer);
+        assert(sent() == "CAP REQ :draft/metadata-2\r\n");
+        feed(":srv CAP me ACK :draft/metadata-2");
+        assert(sent() == "METADATA * SUB soju.im/blocked\r\n");
+        size_t said = sb->lines.size(), con = core.bufs.front()->lines.size();
+        feed(":srv METADATA Troll soju.im/blocked * 1");  // the list, then the 770
+        feed(":srv METADATA pal soju.im/blocked * 0");
+        feed(":srv METADATA pal soju.im/muted * 1");
+        assert(!ts->blocks && core.ignored(ts, "troll!u@h") && !core.ignored(ts, "pal!u@h"));
+        core.exec(sb, "/ignore early");  // soju hasn't taken the subscription: the config's, as ever
+        assert(sent().empty() && core.cfg["server.t"]["ignore"] == "early!*@*");
+        core.exec(sb, "/unignore early");
+        con = core.bufs.front()->lines.size();
+        feed(":srv 770 * soju.im/blocked");
+        assert(ts->blocks && sb->lines.size() == said && core.bufs.front()->lines.size() == con);
+        // a plain nick: soju's list, not the config's
+        core.exec(sb, "/ignore spammer");
+        assert(sent() == "METADATA spammer SET soju.im/blocked 1\r\n" && core.cfg["server.t"]["ignore"].empty() && !core.ignored(ts, "spammer!u@h"));
+        feed(":srv 761 * spammer soju.im/blocked * 1");
+        feed(":srv METADATA spammer soju.im/blocked * 1");
+        assert(core.ignored(ts, "Spammer!u@h") && core.bufs.front()->lines.back().text.find("Ignoring spammer on t (kept by the bouncer") == 0);
+        size_t was = sb->lines.size(), nb = core.bufs.size();
+        feed(":spammer!u@h PRIVMSG " + ts->nick + " :buy");
+        assert(sb->lines.size() == was && core.bufs.size() == nb);
+        core.exec(sb, "/ignore spammer!*@*");  // there already
+        assert(sent().empty() && sb->lines.back().text == "spammer is ignored on t already, by the bouncer");
+        core.exec(sb, "/ignore");
+        assert(sb->lines.back().text == "Ignoring on t, kept by the bouncer: spammer troll");
+        // masks, types, times, channels and -w stay here
+        for (const char* l : {"/ignore *!*@bad.host", "/ignore -p quiet", "/ignore -u2h later", "/ignore b*t", "/ignore #chan"}) core.exec(sb, l);
+        assert(sent().empty() && split(core.cfg["server.t"]["ignore"], ' ').size() == 5);
+        core.cfg["server.t"]["ignore"] = "spammer!*@*,x";  // an exception here wins over the bouncer
+        assert(!core.ignored(ts, "spammer!u@h") && core.ignored(ts, "troll!u@h"));
+        core.cfg["server.t"]["ignore"] = "spammer!*@*";  // in the config too: off both
+        core.exec(sb, "/unignore spammer");
+        assert(sent() == "METADATA spammer SET soju.im/blocked 0\r\n" && core.cfg["server.t"]["ignore"].empty());
+        feed(":srv METADATA spammer soju.im/blocked * 0");  // or another client did it
+        assert(!core.ignored(ts, "spammer!u@h") && core.bufs.front()->lines.back().text.find("No longer ignoring spammer on t") == 0);
+        core.exec(sb, "/unignore spammer");
+        assert(sent().empty() && sb->lines.back().text.find("is not ignored on t") != std::string::npos);
+        core.exec(sb, "/avatar");
+        assert(sent().empty() && sb->lines.back().text == "t has no avatars");
+        feed(":srv CAP me DEL :draft/metadata-2");
+        assert(!ts->blocks && ts->blocked.empty());
+        core.cfg["server.t"]["ignore"] = keep_ign, core.unsaved["server.t"].erase("ignore");
+        ts->cfg.bouncer_ignores = false, ts->caps_ls = keep_ls, ts->caps = keep_caps, sent();
+    }
     {  // late SASL (Koragg): connected without it, CAP NEW sasl -> REQ -> ACK logs in by itself; /auth does it by hand
         ts->state = SS::CONNECTED, ts->cap_done = true, ts->sasl_ok = false, ts->caps.erase("sasl"), ts->caps_ls.erase("sasl");
         ts->cfg.auto_identify = true, ts->cfg.sasl_user = "me", ts->cfg.sasl_pass = "pw", ts->cfg.sasl_mech = "PLAIN", ts->flood_ms = 0, sent();
@@ -4347,7 +4414,7 @@ int main() {
         }
         int fd = dial();
         std::string w = io(fd, "CAP LS 302\r\nPASS u/t:pw\r\nNICK x\r\nUSER u 0 * :r\r\nCAP REQ :server-time\r\nCAP END\r\n", "earlier");
-        assert(w.find(":isekur CAP * LS :account-notify account-tag away-notify batch chghost draft/chathistory echo-message extended-join "
+        assert(w.find(":isekur CAP * LS :account-notify account-tag away-notify batch causal.agency/passive chghost draft/chathistory echo-message extended-join "
                       "invite-notify labeled-response message-tags multi-prefix server-time setname userhost-in-names") != std::string::npos && w.find("CAP x ACK :server-time") != std::string::npos);
         assert(w.find(":isekur 001 me :") != std::string::npos && w.find(":me JOIN #c\r\n") != std::string::npos);
         assert(w.find(" 332 me #c :the topic") != std::string::npos && w.find(" 353 me = #c :@bob") != std::string::npos);
@@ -4359,6 +4426,19 @@ int main() {
         assert(got.find("account=") == std::string::npos);
         assert(got.find("@time=2026-01-02T03:04:05.000Z :carol!c@h PRIVMSG #c :live") != std::string::npos);
         assert(got.find(":carol!c@h JOIN #c\r\n") != std::string::npos);
+        {  // [bnc] ignore: whoever iSekur ignores, its clients don't hear either; -j's joins they do (their nick list)
+            core.cfg["server.t"]["ignore"] = "troll!*@* shy!*@*,j";
+            auto noise = [&] {
+                for (const char* l : {":troll!t@h PRIVMSG #c :spam", ":troll!t@h NOTICE me :spam", ":troll!t@h INVITE me #spam", ":shy!s@h JOIN #c", ":carol!c@h PRIVMSG #c :after"}) bnc.from_server(ts, l);
+                return io(fd, "", "after");
+            };
+            std::string g = noise();
+            assert(g.find("spam") == std::string::npos && g.find(":shy!s@h JOIN #c\r\n") != std::string::npos && g.find(":after") != std::string::npos);
+            core.cfg["bnc"]["ignore"] = "off";
+            g = noise();
+            assert(g.find("PRIVMSG #c :spam") != std::string::npos && g.find("INVITE me #spam") != std::string::npos);
+            core.cfg["bnc"].erase("ignore"), core.cfg["server.t"].erase("ignore");
+        }
         // iSekur's own WHOX after a join is kept back, a client's /who of another channel isn't
         ts->who_auto.insert("#c");
         bnc.from_server(ts, ":srv 354 me 777 #c u h carol H 0 :Carol");
@@ -4473,6 +4553,17 @@ int main() {
             assert(io(y, "@label=L3 WHOIS bob\r\n", "ACK").find("@label=L3 :isekur ACK") != std::string::npos);  // can't tell: ACK now
             io(y, "QUIT\r\n", "ERROR");
             close(y);
+        }
+        {  // causal.agency/passive: on, but not you being there
+            time_t li = core.last_input;
+            core.last_input = 5;
+            assert(io(fd, "CAP REQ :causal.agency/passive\r\nMODE #c\r\n", " ACK ").find("ACK :causal.agency/passive") != std::string::npos);
+            io(fd, "", "~");
+            assert(!bnc.attached() && core.last_input == 5 && bnc.status().size() == 2 && bnc.status()[1].find("(passive)") != std::string::npos);
+            io(fd, "CAP REQ :-causal.agency/passive\r\n", " ACK ");
+            io(fd, "MODE #c\r\n", "~");
+            assert(bnc.attached() && core.last_input != 5);
+            core.last_input = li;
         }
         // what the terminal says reaches the client as ours
         core.say(chb, "from the terminal");

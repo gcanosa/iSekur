@@ -18,7 +18,7 @@ struct Bnc {
     bool start(std::string& err);  // listen now (no-op if already running)
     void stop();                   // drops every client
     bool running() const { return !lfds.empty(); }
-    bool attached() const;         // a logged-in client is connected
+    bool attached() const;         // a logged-in client is connected, one that counts as you being there (not a passive one)
     std::string url;               // "ircs://127.0.0.1:6698", "" when stopped
     std::vector<std::string> status();  // /bnc status: where it listens, who is on
     void add_fds(std::vector<pollfd>& v);

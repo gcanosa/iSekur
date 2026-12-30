@@ -509,12 +509,15 @@ static const std::vector<CmdInfo> CMDS = {
      "joins, parts, quits and nick changes, k strips their colors instead. -x makes the mask an exception "
      "that is never ignored (a friend on an ignored host). -u ends the ignore by itself after that time "
      "(60 is seconds, as in mIRC; 30m, 2h, 1d12h, 1w); -r removes. Ignoring a mask again replaces its "
-     "types and time. /save keeps the list.",
+     "types and time. /save keeps the list. On soju, /set server.name.bouncer_ignores on (then reconnect) keeps a plain "
+     "/ignore nick on the bouncer instead, for all your clients there; masks, types and times stay here. "
+     "The BNC's clients don't get what you ignore either (/set bnc.ignore off: they do).",
      {"/ignore", "/ignore spammer", "/ignore -u2h spammer", "/ignore -pn bot", "/ignore -j chatty",
       "/ignore -k rainbow", "/ignore troll 2", "/ignore -w *!*@*.evil.host", "/ignore -x friend!*@*.evil.host",
       "/ignore -r spammer"}},
     {"unignore", "Settings", "[-w] mask", "Stop ignoring a mask",
-     "On this network (-w: the list for every network). Use the mask as /ignore lists it.",
+     "On this network (-w: the list for every network). Use the mask as /ignore lists it. A nick the bouncer keeps "
+     "(bouncer_ignores, see /help ignore) is taken off there, for all your clients.",
      {"/unignore spammer!*@*", "/unignore -w *!*@*.evil.host"}},
 
     // ---- Session
@@ -612,7 +615,10 @@ static const std::vector<CmdInfo> CMDS = {
      "(networks), picks (use name) or adds one (server irc.sekurnet.org 6697 -tls -name sekurnet -save keeps it). IRCv3 clients get what they ask for: chathistory (from iSekur's tabs, so they get no "
      "backlog and load their own), message-tags, echo-message, labeled-response, server-time, away, account and host "
      "changes, extended-join, multi-prefix; another iSekur is a full client of this one (/server host 6698 -tls -noverify, "
-     "then its password). A bnc.motd file in the config's folder is their MOTD, read at each login. A client with a certificate whose SHA-256 is in /set bnc.certfp logs in with SASL EXTERNAL, no password (TLS only). /bnc alone shows where it listens and who is on; /bnc restart picks up changed "
+     "then its password). A bnc.motd file in the config's folder is their MOTD, read at each login. A client with a certificate whose SHA-256 is in /set bnc.certfp logs in with SASL EXTERNAL, no password (TLS only). "
+     "People you /ignore are ignored for the clients too (/set bnc.ignore off: they aren't). A client that asks for causal.agency/passive "
+     "(a logger, a notifier) doesn't count as you being there, so you still go away without it; /set server.name.bouncer_passive on makes "
+     "iSekur itself such a client, of pounce or another iSekur. Suggested by Koragg. /bnc alone shows where it listens and who is on; /bnc restart picks up changed "
      "[bnc] settings; /set bnc.autostart on starts it now and with iSekur (off stops it), and isekur --bnc runs only the BNC in the background.",
      {"/bnc", "/bnc password", "/bnc start", "/bnc restart", "/connect -tls 127.0.0.1 6698 me/sekurnet:secret  (in irssi, to reach it)"}},
     {"detach", "Session", "", "Leave iSekur running in the background",

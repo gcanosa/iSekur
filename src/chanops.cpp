@@ -352,7 +352,7 @@ std::vector<std::pair<std::string, std::string>> Core::nick_menu(Buffer* b, cons
     add("CTCP Version", "/ctcp " + nick + " VERSION");
     add("CTCP Ping", "/ctcp " + nick + " PING");
     add("CTCP Time", "/ctcp " + nick + " TIME");
-    bool ign = false;
+    bool ign = s->blocked.count(s->lower(nick)) > 0;
     time_t until, now = time(nullptr);
     for (auto& e : split(ini_get(cfg, "server." + s->cfg.name, "ignore"), ' '))
         if (ign_mask(e, &until) == nick + "!*@*" && (!until || until > now)) ign = true;

@@ -22,9 +22,10 @@
 
 static const size_t MAX_CLIENTS = 16, MAX_OUT = 8 << 20;
 static const char* SRV = "isekur";  // the name we answer as
+static const char* PASSIVE = "causal.agency/passive";  // pounce's: this client isn't you being there (a logger, a notifier): away as if it weren't on
 // what clients may ask for. Offered before the login says which network, so whatever the network lacks just
 // never comes (extended-join: JOINs with an unknown account and realname)
-static const std::set<std::string> OFFER = {"server-time", "message-tags", "echo-message", "batch", "draft/chathistory",
+static const std::set<std::string> OFFER = {PASSIVE, "server-time", "message-tags", "echo-message", "batch", "draft/chathistory",
                                             "labeled-response", "away-notify", "account-notify", "account-tag", "chghost",
                                             "setname", "extended-join", "multi-prefix", "userhost-in-names", "invite-notify"};
 static const int HIST_MAX = 500;  // CHATHISTORY's limit
@@ -147,7 +148,7 @@ bool Bnc::start_(std::string& err) {
 
 bool Bnc::attached() const {
     for (auto& cl : clients)
-        if (cl->reg && !cl->conn.closing) return true;
+        if (cl->reg && !cl->conn.closing && !cl->caps.count(PASSIVE)) return true;
     return false;
 }
 
@@ -156,7 +157,7 @@ std::vector<std::string> Bnc::status() {
     std::vector<std::string> out{"BNC on " + url + ", log in as " + user() + "/<network>:<password>"};
     time_t now = time(nullptr);
     for (auto& cl : clients)
-        if (cl->reg) out.push_back("  " + cl->ip + "  " + (cl->net.empty() ? "(no network)" : cl->net) + " as " + cl->nick + ", for " + fmt_dur((long)(now - cl->since)));
+        if (cl->reg) out.push_back("  " + cl->ip + "  " + (cl->net.empty() ? "(no network)" : cl->net) + " as " + cl->nick + ", for " + fmt_dur((long)(now - cl->since)) + (cl->caps.count(PASSIVE) ? " (passive)" : ""));
     if (out.size() == 1) out.push_back("  no clients attached");
     return out;
 }
@@ -390,7 +391,7 @@ void Bnc::line(Client& cl, const std::string& raw) {
         return;
     }
     time_t now = time(nullptr);
-    c.last_input = now;  // someone's here: no auto-away
+    if (!cl.caps.count(PASSIVE)) c.last_input = now;  // someone's here: no auto-away
     origin = &cl;
     std::string tgt = m.p(0), text = m.p(1);
     // a message you wrote (not a CTCP reply the client sends by itself)
@@ -698,6 +699,8 @@ void Bnc::from_server(Server* s, const std::string& line) {
                                                "REDACT", "BOUNCER", "002", "003", "004", "005"};
     if (drop.count(cmd)) return;
     if (!to && (cmd == "METADATA" || cmd == "761" || cmd == "766" || cmd == "770" || cmd == "774")) return;  // avatars: ours, not offered to clients
+    // whoever you /ignore, the clients don't hear either ([bnc] ignore). Not -j's joins and parts: their nick lists need them
+    if (is_on(ini_get(c.cfg, "bnc", "ignore", "on")) && c.ignore_drops(s, m)) return;
     // lines only clients that asked for them get
     static const std::map<std::string, std::string> need = {{"AWAY", "away-notify"}, {"ACCOUNT", "account-notify"},
                                                             {"CHGHOST", "chghost"}, {"SETNAME", "setname"}};

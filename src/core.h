@@ -315,6 +315,8 @@ struct ServerCfg {
     std::string sasl_user, sasl_pass, sasl_mech, cert, key, nickserv_pass;
     bool no_names = false;         // no_implicit_names: joins don't bring the member list, /names does
     bool bouncer_networks = true;  // soju: a login without a network name adds the bouncer's networks
+    bool passive = false;          // bouncer_passive: this connection isn't you being there, for the bouncer's auto-away (causal.agency/passive)
+    bool bouncer_ignores = false;  // soju: a plain /ignore nick is kept there (soju.im/blocked), for every client of yours on it
     std::string bouncer, netid;    // such a network: the [server.x] it came from (its login and address) and its id there
     std::vector<std::string> autojoin;  // "#chan" or "#chan key"
     std::string umodes;                 // sent as MODE <nick> umodes after 001 ("+ix")
@@ -427,6 +429,11 @@ struct Server {
     std::string av_sent;                   // ours as last sent, maybe still in the queue; "" = none
     std::set<std::string> av_ask;          // lower(nick)s a /avatar asks about: their 761 / 766 is shown
     std::map<std::string, time_t> av_sync; // lower(chan) -> when to ask for its avatars again (774); 0: asked
+    bool soju() const { return caps_ls.count("soju.im/bouncer-networks") > 0; }
+    // ponytail: soju takes only its own metadata keys (max-keys=0); ask it for avatars too once it has them
+    bool has_avatars() const { return caps.count("draft/metadata-2") > 0 && !soju(); }
+    std::set<std::string> blocked;         // bouncer_ignores: lower(nick)s soju has blocked; told again on every connect, never in the config
+    bool blocks = false;                   // soju took our subscription to them: /ignore nick goes there
     std::string account;    // logged in to services as (900), "" = not, or the network doesn't say
     std::string keep;       // keep_nick: the nick that was in use when we connected, wanted back; "" = we have ours
     time_t keep_try = 0, keep_at = 0;  // our NICK for it, unanswered; when to try again
@@ -914,7 +921,9 @@ struct Core {
     Buffer* whisper_buf(Server* s, const std::string& id, const std::string& peer);  // the channel tab showing that private message
     void say_multi(Buffer* b, const std::vector<std::string>& lines);  // draft/multiline: a paste as one message
     int drain();            // flush send queues; ms until the next one is due
-    std::string ignore_types(const Server* s, const std::string& prefix) const;  // [server.X] and -w's [general] ignore: the types that match
+    std::string ignore_types(const Server* s, const std::string& prefix) const;  // [server.X] and -w's [general] ignore, soju's blocked nicks: the types that match
+    bool ignore_drops(const Server* s, const Msg& m, bool* strip = nullptr) const;  // this message is one /ignore drops; strip: it only loses its colors
+    void blocks_start(Server* s);   // bouncer_ignores: subscribe to soju's blocked nicks
     void avatar_start(Server* s);   // connected and the capability is on: subscribe, and send ours
     void avatar_send(Server* s);    // avatar_url to the server: set, or taken away
     void avatar_put(Server* s, const std::string& url);  // "": none

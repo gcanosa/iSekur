@@ -266,6 +266,10 @@ tls_verify = true            ; false only for self-signed test servers
 ; join_wait = on             ; with +x in umodes and a perform: join once the hidden host is set (10s at most)
 ; bouncer_networks = on      ; soju: a SASL login without /network adds all your networks there as servers
 ;                            ; (each keeps bouncer = and bouncer_netid =); "user/network" connects to that one only
+; bouncer_passive = off      ; on: this connection doesn't count as you being there, so the bouncer still marks you away when your
+;                            ; other clients are gone (causal.agency/passive: pounce, another iSekur's BNC). From the next connect
+; bouncer_ignores = off      ; soju, on: /ignore nick is kept by the bouncer (soju.im/blocked), for all your clients there; masks,
+;                            ; types and times stay here. From the next connect
 ; no_implicit_names = off    ; on: joins skip the member list (IRCv3 no-implicit-names, if the server has it), faster with many
 ;                            ; channels: each loads its nick list when you first open its tab. From the next connect
 hilight_words =              ; this network only, besides your nick: whole words, any case, * globs: isekur ger*
@@ -329,6 +333,7 @@ key           =              ; e.g. /path/privkey.pem
 certfp        =              ; SHA-256 of a client certificate (comma-separated): it logs in with SASL EXTERNAL,
                              ; no password. Needs tls = on. Get it: openssl x509 -noout -fingerprint -sha256 -in client.pem
 backlog       = 50           ; lines of each tab a client gets when it connects (0: none)
+ignore        = on           ; people you /ignore are ignored for the clients too; off: they get their messages
 
 # Key bindings: <action> = <key> [key...]
 # Keys: M-x (Alt), C-x (Ctrl), D-x (Cmd, where the terminal reports it), F1-F12, PgUp, PgDn, Left/Right/Up/Down (M-Right...).
