@@ -61,11 +61,11 @@ macOS (Homebrew):
     brew install gcanosa/isekur/isekur
 
 Prebuilt packages of the latest release:
-[macOS arm64](https://github.com/gcanosa/iSekur/releases/latest/download/isekur-macos-arm64.tar.gz),
-[Linux x86_64](https://github.com/gcanosa/iSekur/releases/latest/download/isekur-linux-x86_64.tar.gz),
-[Linux arm64](https://github.com/gcanosa/iSekur/releases/latest/download/isekur-linux-arm64.tar.gz) (libssl3),
-[Windows x86_64](https://github.com/gcanosa/iSekur/releases/latest/download/isekur-windows-x86_64.zip) (Cygwin build, without detach; WSL runs the Linux one),
-[source](https://github.com/gcanosa/iSekur/releases/latest/download/isekur-src.tar.gz).
+[macOS arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-macos-arm64.tar.gz),
+[Linux x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-linux-x86_64.tar.gz),
+[Linux arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-linux-arm64.tar.gz) (libssl3),
+[Windows x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-windows-x86_64.zip) (Cygwin build, without detach; WSL runs the Linux one),
+[source](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-src.tar.gz).
 Unpack one and run `sudo ./install.sh`, which installs it in `/usr/local`.
 
 To test what the next release will have, take the [nightly build](https://github.com/gcanosa/iSekur/releases/tag/nightly),

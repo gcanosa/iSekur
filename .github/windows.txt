@@ -27,7 +27,7 @@ Cygwin's unix sockets can't pass a terminal, so:
   - no detach and attach (Alt+D, /detach, --daemon, --attach)
 
 For all of iSekur on Windows, use WSL ("wsl --install" in an administrator terminal),
-and inside it the Linux package from the same release page (isekur-linux-x86_64.tar.gz).
+and inside it the Linux package from the same release page (its name ends in linux-x86_64.tar.gz).
 
 Windows may say it protected your PC the first time (the program isn't signed): "More
 info", then "Run anyway".
