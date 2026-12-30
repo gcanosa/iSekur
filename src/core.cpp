@@ -1599,7 +1599,7 @@ void Core::plugins_reshow() {
 }
 
 void Core::fold(Buffer* st) {
-    if (st->type != BT::STATUS || !st->srv) return;
+    if (st->type != BT::STATUS) return;
     st->collapsed = !st->collapsed, dirty = true;
     notify(Ev::BUFFER, st);
 }
@@ -3073,9 +3073,9 @@ void Core::exec(Buffer* b, const std::string& input) {
         connect(s);
         return;
     }
-    if (cmd == "fold") {  // the server's channels out of the tab bar and back (right click a server tab)
-        if (!s) { print(b, LK::ERROR, "Not a server's tab"); return; }
-        fold(s->status);
+    if (cmd == "fold") {  // the server's channels, or the console's tabs, out of the tab bar and back (right click a server tab or the console)
+        if (!s && !console_tabs()) { print(b, LK::ERROR, "The console has no tabs to hide"); return; }
+        fold(head(b));
         return;
     }
     if (cmd == "win" || cmd == "window") {

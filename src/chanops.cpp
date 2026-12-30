@@ -398,6 +398,7 @@ std::vector<std::pair<std::string, std::string>> Core::tab_menu(Buffer* b) const
     Server* s = b->srv;
     if (b->type == BT::STATUS && !s) {  // the console (cmd) tab: it never closes
         m = {{"Clear", "/clear"}, {"", ""}, {"Servers...", "/servers"}, {"Settings...", "/set"}, {"Keys...", "/keys"}};
+        if (console_tabs()) m.insert(m.begin() + 1, {b->collapsed ? "Show its tabs" : "Hide its tabs", "/fold"});
         if (lock_on()) m.push_back({"", ""}), m.push_back({"Lock", "/lock"});
         return m;
     }

@@ -2242,6 +2242,17 @@ int main() {
         auto hm = core.tab_menu(core.bufs.front().get());
         assert(hm.size() >= 5 && hm[0].second == "/clear" && hm[4].second == "/keys" && (hm.size() > 5) == core.lock_on());
         for (auto& it : hm) assert(it.first != "Close");
+        // tabs under it (a plugin's, *guide) fold as a network's channels do: from the console or from one of them
+        Buffer* cmd = core.bufs.front().get();
+        core.exec(cmd, "/fold");
+        assert(!cmd->collapsed && cmd->lines.back().text == "The console has no tabs to hide");
+        Buffer* pt = core.open(nullptr, BT::QUERY, "*mine");
+        assert(core.head(pt) == cmd && core.head(chb) == ts->status && core.tab_menu(cmd)[1] == std::make_pair(std::string("Hide its tabs"), std::string("/fold")));
+        core.exec(cmd, "/fold");
+        assert(cmd->collapsed && !ts->status->collapsed && core.tab_menu(cmd)[1].first == "Show its tabs");
+        core.exec(pt, "/fold");
+        assert(!cmd->collapsed);
+        core.close(pt);
     }
     // a server tab's menu: reconnect / disconnect while up, fold, close (asks first)
     {

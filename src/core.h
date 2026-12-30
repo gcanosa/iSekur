@@ -273,7 +273,7 @@ struct Buffer {
     bool smart = false;                      // /quiet smart: hide those of people who haven't spoken in SMART_SECS (Line::idle); quiet wins
     std::map<std::string, time_t> spoke;     // smart: irc_lower(nick) -> when they last said something here
     bool quiet_typing = false;               // quiet only because /typing turned it on: /typing off undoes it
-    bool collapsed = false;                  // a server tab hiding its channels in the tab bar (right click)
+    bool collapsed = false;                  // a server tab hiding its channels in the tab bar (right click), or the console its tabs
     bool placed = false;                     // /move (or a drag) put it here: isekur.sort_tabs leaves it where it is
     FILE* log = nullptr;                     // opened lazily when logging is on
     std::string log_day;                     // YYYY-MM-DD the open log belongs to
@@ -990,7 +990,9 @@ struct Core {
     void list_table(Server* s);  // chanops.cpp: the collected /list as a table in *channels
     void list_sort(Buffer* b, const std::string& by);
     void list_filter(Buffer* b, const std::string& text);  // "" shows them all again  // "name", "users" or "" (flip the current one)
-    void fold(Buffer* status);  // a server tab: hide or show its channels in the tab bar and the webchat list
+    void fold(Buffer* status);  // a server tab: hide or show its channels in the tab bar and the webchat list; the console: its tabs
+    Buffer* head(const Buffer* b) const { return b->srv ? b->srv->status : bufs.front().get(); }  // the tab b is listed under: its server's, or the console
+    bool console_tabs() const { return bufs.size() > 1 && !bufs[1]->srv; }                       // a plugin's, *guide...: open() puts them right after it
 
     void handle(Server* s, const Msg& m);  // irc.cpp
     std::vector<std::unique_ptr<Dcc>> dccs;  // dcc.cpp

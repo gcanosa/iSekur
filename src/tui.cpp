@@ -1329,7 +1329,7 @@ void Tui::draw() {
 
     // tab bar
     Style tbs = T.get("tabbar");
-    // a collapsed server tab hides its channels and queries (the active one stays), shows "+N"
+    // a collapsed server tab hides its channels and queries, the console its tabs (the active one stays), shows "+N"
     // and takes their activity color; Ctrl+N/P, Ctrl+A and /win still go to them
     std::vector<Row> labels;
     std::vector<int> vis;  // c.bufs index of each label
@@ -1338,7 +1338,7 @@ void Tui::draw() {
     int ai = c.index_of(b), av = 0;  // av: the active tab among the labels
     for (size_t i = 0; i < c.bufs.size(); i++) {
         Buffer* t = c.bufs[i].get();
-        if (t != b && t->type != BT::STATUS && t->srv && t->srv->status->collapsed) continue;
+        if (t != b && t->type != BT::STATUS && c.head(t)->collapsed) continue;
         int act = t->activity, hid = 0;
         if (t->type == BT::STATUS && t->collapsed)
             for (auto& o : c.bufs)

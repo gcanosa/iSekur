@@ -373,9 +373,10 @@ static const std::vector<CmdInfo> CMDS = {
      "Closes the second pane from /split; the focused tab stays on screen. Closing the tab that's "
      "in the other pane does it too.",
      {"/unsplit"}, "merge"},
-    {"fold", "Windows", "", "Hide or show a server's channels in the tab bar",
+    {"fold", "Windows", "", "Hide or show a server's channels, or the console's tabs, in the tab bar",
      "The server's tab shows +N for them, colored like their news; Ctrl+N/P, Ctrl+A and /win still go "
-     "to them. The same as a click on the arrow in the network's row in the webchat, and in a server tab's right click menu.",
+     "to them. In the console, or a tab under it (a plugin's, *guide), it does the same with those tabs. Also a click on the arrow in the "
+     "network's or the console's row in the webchat, and in the right click menu of a server tab or the console.",
      {"/fold"}},
     {"clear", "Windows", "", "Clear the current tab's scrollback",
      "Only clears what is on screen; logs are untouched.",

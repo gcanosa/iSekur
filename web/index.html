@@ -132,7 +132,7 @@ html.nocolor:not(:has(#dtheme[open])) { filter: grayscale(1); }  /* on the root:
 #side .tab .n { flex: none; width: 2rem; text-align: right; font-size: .75rem; font-weight: 400; color: var(--t-side-dim); }
 #side .tab .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #side .tab .nm i { margin-right: .05em; color: var(--t-side-dim); }  /* the #, the console's [ ] */
-#side .tab:is(.child, .home) .nm { padding-left: 1rem; }  /* a network's row is its server tab: its channels and queries are indented under it */
+#side .tab.child .nm { padding-left: 1rem; }  /* a network's row is its server tab: its channels and queries are indented under it. So are the console's tabs: its name starts where a network has its dot */
 #side .tab.home { color: var(--tab_home-fg, var(--info)); } #side .tab.server { color: var(--tab_server-fg, inherit); }
 #side .tab.snotices { color: var(--tab_snotices-fg, inherit); } #side .tab.snotices.a1 { font-weight: 600; }
 #side .tab.srv { margin-top: 1.125rem; } #side .tab.srv .nm { font-weight: 600; }
@@ -1617,7 +1617,7 @@ function markNicks(tx, b, l) {
 function label(b) { return b.type === "status" ? b.srv : b.name; }
 
 // a folded network (click its arrow here, or right click its tab in the terminal) lists only its
-// server tab with "+N" in the color of their activity; Alt+arrows and Alt+A still go through them
+// server tab with "+N" in the color of their activity; Alt+arrows and Alt+A still go through them. The console folds its tabs the same way
 // drag to reorder (/move): a channel or query among its network's tabs, a network (its name or server tab, with all
 // its tabs) among the networks. The list sorts live under the pointer; letting go keeps it, Esc puts it back.
 let dragId = null, dragEls = [];
@@ -1714,7 +1714,7 @@ function renderSide() {
     }
     const srvRow = b.type === "status" && !b.home;  // the network's name row is its server tab
     if (b.srv !== lastSrv) {
-      lastSrv = b.srv, st = srvRow ? b : null;
+      lastSrv = b.srv, st = b.type === "status" ? b : null;
       if (!srvRow && !b.home) {  // filtered out its server tab: just the name
         const h = document.createElement("div"); h.className = "srv"; h.dataset.net = b.net; h.textContent = b.srv;
         side.append(h);
@@ -1738,14 +1738,19 @@ function renderSide() {
     // a name cut with … shows whole on hover; the server row's own title already names it
     if (b.type !== "status") nm.onmouseenter = () => nm.title = nm.scrollWidth > nm.clientWidth ? nm.textContent : "";
     if (b.type === "status") t.title =b.home ? "Commands and iSekur's own messages" : b.srv + " (" + b.state + "): connection, MOTD, notices and replies · drag to reorder the networks";
+    if (srvRow || (b.type === "status" && order.some(x => x !== id && (bufs.get(x) || {}).home))) {  // the console: only with tabs under it
+      const f = document.createElement("span"); f.className = b.fold ? "fold shut" : "fold";
+      f.title = (b.fold ? "Show its " : "Hide its ") + (srvRow ? "channels" : "tabs");
+      f.onclick = e => { e.stopPropagation(); send({t: "fold", buf: id}); };
+      t.append(f);
+    }
+    t.append(n);
     if (srvRow) {  // ● connected, ◐ on its way, ○ disconnected
       const d = document.createElement("span"); d.className = "dot";
       d.textContent = b.state === "connected" ? "●" : b.state === "disconnected" ? "○" : "◐";
-      const f = document.createElement("span"); f.className = b.fold ? "fold shut" : "fold";
-      f.title = b.fold ? "Show its channels" : "Hide its channels";
-      f.onclick = e => { e.stopPropagation(); send({t: "fold", buf: id}); };
-      t.append(f, n, d, nm);
-    } else t.append(n, nm);
+      t.append(d);
+    }
+    t.append(nm);
     if (ub && !/^(off|false|no)$/i.test(theme.ub || "")) {
       const u = document.createElement("span"); u.className = "ub"; u.textContent = ub > 999 ? "999+" : ub; u.title = ub + " unread message" + (ub === 1 ? "" : "s");
       t.append(u);
