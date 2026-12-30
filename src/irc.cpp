@@ -718,6 +718,7 @@ static std::string host_of(const Msg& m) {
 // one reply into the block's fields (label -> value). What has no field of its own keeps the server's words, under Info
 static void whois_add(std::map<std::string, std::string>& w, const Msg& m, bool nonick) {
     const std::string& cmd = m.cmd;
+    const bool was = w.count("Last seen");  // a whowas: its 312 has the time in place of the server's description
     auto more = [&](const char* k, const std::string& v, const char* sep) { std::string& o = w[k]; o += (o.empty() || v.empty() ? "" : sep) + v; };
     auto tag = [&](const std::string& t) { if (w["Status"].find("✓ " + t) == std::string::npos) more("Status", "✓ " + t, "  "); };
     std::string txt;  // the words, without the nick
@@ -734,7 +735,11 @@ static void whois_add(std::map<std::string, std::string>& w, const Msg& m, bool 
         if (idle >= 60) t += std::to_string(idle / 60 % 60) + "m ";
         w["Idle"] = t + std::to_string(idle % 60) + "s";
         if (m.params.size() > 4) w["Signed on"] = fmt_time(atol(m.p(3).c_str()), "%Y-%m-%d %H:%M");
-    } else if (cmd == "312") w["Server"] = m.p(2) + (m.params.size() > 3 && !m.p(3).empty() ? "  " + m.p(3) : "");
+    } else if (was && cmd == "312") {
+        w["Server"] = m.p(2);
+        if (m.params.size() > 3 && !m.p(3).empty()) w["Last seen"] = m.p(3);
+    } else if (was && cmd == "330" && m.params.size() > 3) w["Account"] = m.p(2);
+    else if (cmd == "312") w["Server"] = m.p(2) + (m.params.size() > 3 && !m.p(3).empty() ? "  " + m.p(3) : "");
     else if (cmd == "319") {
         for (auto& c : split(m.p(2), ' ')) if (!c.empty()) more("Channels", c, "  ");
     } else if (cmd == "301") w["Away"] = m.p(2).empty() || m.p(2) == "*" ? "yes" : m.p(2);  // draft/pre-away: * = not present, no reason
@@ -758,13 +763,13 @@ static void whois_add(std::map<std::string, std::string>& w, const Msg& m, bool 
     else if (!txt.empty()) more("Info", txt, "\n");
 }
 
-// The block: "╭─ nick ───", a "│ Label      value" row each (WHOIS_LABEL columns for the label, a row's own label blank when
+// The block: "╭─ nick ───" ("╭─ nick ─ whowas ───"), a "│ Label      value" row each (WHOIS_LABEL columns for the label, a row's own label blank when
 // it goes on), "╰───". Plain text, so a log or a copy reads well; the screens color it by its shape (badge_kind 'w': whois_rows
 // in tui.cpp, whoisEl in web/index.html)
 std::string whois_text(const std::map<std::string, std::string>& w) {
     auto get = [&](const char* k) { auto it = w.find(k); return it == w.end() ? std::string() : it->second; };
-    std::string o = "╭─ " + get("nick") + " ─────────";
-    for (const char* k : {"Name", "Status", "Away", "Address", "Real host", "Server", "Channels", "Modes", "Idle", "Signed on", "TLS", "Info"}) {
+    std::string o = "╭─ " + get("nick") + (w.count("Last seen") ? " ─ whowas" : "") + " ─────────";
+    for (const char* k : {"Name", "Status", "Away", "Address", "Real host", "Account", "Server", "Last seen", "Channels", "Modes", "Idle", "Signed on", "TLS", "Info"}) {
         std::string label = k, v = get(k);
         if (v.empty()) continue;
         for (auto& r : split(v, '\n')) label.resize(WHOIS_LABEL, ' '), o += "\n│ " + label + r, label.clear();
@@ -772,19 +777,21 @@ std::string whois_text(const std::map<std::string, std::string>& w) {
     return o + "\n╰─────────";
 }
 
+const char* whois_key(const std::string& block) { return block.find("\n│ Last seen ") != std::string::npos ? "whowas" : "whois"; }
+
 // The themes that copy a client word a whois as it does. "\n" in the format starts a row, a row with an empty $word is left out,
 // one with $status or $info comes once for each of them. %K %G ... are irssi's and BitchX's colors, %n back to the text's,
 // %| (irssi's too) where a long row goes on. whoisOwn in web/index.html is the same
 std::vector<std::string> whois_own(const std::string& format, const std::string& block) {
     static const std::map<std::string, const char*> WORD = {{"Name", "name"}, {"Away", "away"}, {"Address", "address"}, {"Real host", "real"}, {"Server", "server"},
-        {"Channels", "channels"}, {"Modes", "modes"}, {"Idle", "idle"}, {"Signed on", "signon"}, {"TLS", "tls"}};
+        {"Channels", "channels"}, {"Modes", "modes"}, {"Idle", "idle"}, {"Signed on", "signon"}, {"TLS", "tls"}, {"Account", "account"}, {"Last seen", "seen"}};
     std::map<std::string, std::string> v = {{"nick", ""}, {"about", ""}, {"status", ""}, {"info", ""}};
     for (auto& [k, w] : WORD) v[w] = "";
     std::vector<std::string> status, info;
     std::string label;
     for (auto& r : split(block, '\n')) {
         r = mirc_strip(r);
-        if (r.rfind("╭─ ", 0) == 0) { v["nick"] = r.substr(strlen("╭─ "), r.rfind(" ─") - strlen("╭─ ")); continue; }
+        if (r.rfind("╭─ ", 0) == 0) { v["nick"] = r.substr(strlen("╭─ "), r.find(' ', strlen("╭─ ")) - strlen("╭─ ")); continue; }
         if (r.rfind("│ ", 0) != 0) continue;
         r = r.substr(strlen("│ "));
         std::string l = r.substr(0, WHOIS_LABEL), x = r.size() > WHOIS_LABEL ? r.substr(WHOIS_LABEL) : "";
@@ -2074,11 +2081,18 @@ void Core::handle(Server* s, const Msg& m) {
         s->who = {{"nick", m.p(1)}, {"Address", m.p(2) + "@" + m.p(3)}, {"Name", m.params.back()}};
         return;
     }
+    // whowas: the same block, one for each time they were here (a 314 each, the newest first), until its 369
+    if (cmd == "314" && m.params.size() > 4) {
+        if (!s->whois.empty()) whois_show(s, reply_buf());
+        s->whois = s->lower(m.p(1));
+        s->who = {{"nick", m.p(1)}, {"Address", m.p(2) + "@" + m.p(3)}, {"Name", m.params.back()}, {"Last seen", "earlier (the server doesn't say when)"}};
+        return;
+    }
     // Unreal's 275 has no nick parameter: "me :Nick is connected via SSL (secure link)"
     bool nonick = cmd == "275" && m.params.size() == 2 && m.p(1).find(' ') != std::string::npos &&
                   s->lower(m.p(1).substr(0, m.p(1).find(' '))) == s->whois;
     if (!s->whois.empty() && ((m.params.size() > 2 && s->lower(m.p(1)) == s->whois) || nonick)) {
-        if (cmd == "318") { whois_show(s, reply_buf()); return; }
+        if (cmd == "318" || cmd == "369") { whois_show(s, reply_buf()); return; }
         // every reply about this nick belongs in the block, whichever numeric the ircd picked (275 SSL, 308, 310, 616...); errors don't
         if (cmd.size() == 3 && isdigit((unsigned char)cmd[0]) && cmd[0] != '4' && cmd[0] != '5') {
             whois_add(s->who, m, nonick);

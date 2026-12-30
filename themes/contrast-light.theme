@@ -52,6 +52,7 @@ palette = #c00000 #a04000 #7a5a00 #006400 #006a6a #0033cc #7a00a0 #b0006a
 
 [formats]
 # whois = $nick is $address ($name)\n$nick on $channels    /whois in your own rows, as mirc.theme does; unset: a card
+# whowas = $nick was $address ($name)\n$nick was last seen $seen    the same for /whowas ($account, $server too); unset: a card
 
 [layout]
 nicklist       = on

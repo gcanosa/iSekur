@@ -1192,7 +1192,7 @@ std::string Web::theme_json() {
     for (auto& [k, v] : lay) o += (first ? "" : ",") + json_str(k) + ":" + json_str(v), first = false;
     o += "},\"fm\":{";  // [formats] the page lays out itself: its status line and prompt, a whois
     first = true;
-    for (const char* k : {"status", "prompt", "whois"})
+    for (const char* k : {"status", "prompt", "whois", "whowas"})
         if (auto f = T.formats.find(k); f != T.formats.end()) o += (first ? "" : ",") + json_str(k) + ":" + json_str(f->second), first = false;
     o += "},\"nicks\":[";
     auto nk = [&](RGB n) { return tw ? tint_fg(n, dbg, tn) : n; };

@@ -195,7 +195,8 @@ struct Snote {
 Snote snote_parse(const Line& l);
 constexpr size_t WHOIS_LABEL = 11;  // a whois row's label column (whois_text)
 std::string whois_text(const std::map<std::string, std::string>& w);
-// a theme's [formats] whois: that block in the theme's own rows, colored with mIRC codes. "\v" in one: where the rows it wraps onto start
+const char* whois_key(const std::string& block);  // "whowas" for a whowas' block (it says when), else "whois": the [formats] key that words it
+// a theme's [formats] whois or whowas: that block in the theme's own rows, colored with mIRC codes. "\v" in one: where the rows it wraps onto start
 std::vector<std::string> whois_own(const std::string& format, const std::string& block);
 // e2e_effect: a line (de)crypts in E2E_FX_MS. Incoming: noise settles into the text, left to right with a little scatter;
 // your own: a band of noise sweeps over it. Text char i of n at now: the glyph to draw instead, or 0 to draw it as is.
@@ -474,7 +475,7 @@ struct Server {
     std::deque<KickBan> kb_wait;            // one per USERHOST sent, answered in order
     std::vector<TempBan> tempbans;          // lifted by Core::chan_timers
     BanList bl;                             // the list /bans fetched last
-    std::string whois;  // irc_lower(nick) between its 311 and 318
+    std::string whois;  // irc_lower(nick) between its 311 and 318 (a whowas: 314 and 369)
     std::map<std::string, std::string> who;  // what that whois said so far, by label ("nick": the nick itself)
     struct ListEntry { std::string chan; int users; std::string topic; };
     std::vector<ListEntry> list;  // /list: the 322s, kept after the 323 so /list sort redraws them

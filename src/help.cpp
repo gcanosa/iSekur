@@ -662,6 +662,10 @@ static const std::vector<CmdInfo> CMDS = {
      "weechat, bitchx, mirc...) word it as that client does. Double click a channel in it to join. "
      "Unknown commands are sent to the server as typed, so everything your server supports works.",
      {"/whois alice"}},
+    {"whowas", "Server", "nick [count]", "Who had this nick",
+     "For someone who left or changed nick: a block as /whois's, marked whowas, for each time they were here, the newest first, with when they were "
+     "last seen. A count shows only that many. How far back it goes is up to the server.",
+     {"/whowas alice", "/whowas alice 1"}},
     {"names", "Server", "[#channel]", "Who is in the channel",
      "A count, then the nicks in columns, ops and voiced first, in the theme's nick list colors. Without a channel: the one in this tab. "
      "/set server.sekurnet.no_implicit_names on (then reconnect) joins channels without their member list, on servers with IRCv3 "

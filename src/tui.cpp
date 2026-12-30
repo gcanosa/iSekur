@@ -601,10 +601,12 @@ static std::vector<Row> whois_rows(const Core& c, const Line& l, const Buffer* b
         if (top || t.rfind("╰", 0) == 0) {
             if (top) {
                 std::string nick = t.substr(strlen("╭─ "));
-                nick = nick.substr(0, nick.rfind(" ─"));  // the last space is the one before the line
+                nick = nick.substr(0, nick.find(' '));
                 Style ns = col(c.nick_color(b->srv, nick, T));
                 ns.attr |= A_BOLD;
                 cells(r, "╭─ ", dim, false), cells(r, nick, ns, false), cells(r, " ", dim, false);
+                if (!strcmp(whois_key(l.text), "whowas"))  // not who has the nick now: said in the warning color
+                    cells(r, "─ ", dim, false), cells(r, "whowas", col(T.el.count("status_warn") ? T.get("status_warn").fg : 0xe6a23c), false), cells(r, " ", dim, false);
                 clip(r, std::max(4, W - 2), dim);
             } else cells(r, "╰", dim, false);
             while (width(r) < W) r.push_back({U'─', dim, 1});
@@ -768,7 +770,7 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     if (auto em = T.lay("event_marker", ""); !em.empty() && l.kind != LK::MSG && l.kind != LK::NOTICE && l.kind != LK::ACTION && l.badge_kind != 's')  // mirc: "*"; /me keeps its *
         marker = l.kind == LK::INFO && !b->srv ? "" : em, themed_marker = true;  // home tab's banner and welcome: bare
     if (strchr("nh", l.badge_kind) && l.badge_kind) marker.clear();  // /names' grid goes under its count
-    auto own = T.formats.find("whois");
+    auto own = T.formats.find(whois_key(l.text));
     bool hlp = l.badge_kind == 'h', whois = l.badge_kind == 'w', whois_fmt = whois && own != T.formats.end();
     if (whois_fmt && nw <= 0) marker.clear();  // no nick column: the format writes the marker its client has, or none
     // the 🔒 (drawn, not in the text: a typed one can't pass for it) in a column of its own, opposite the time: at the

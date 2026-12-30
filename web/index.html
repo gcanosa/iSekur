@@ -1283,6 +1283,8 @@ function namesGrid(tx, x) {
 const WHOIS_LABEL = 11, WHOIS_ICO = {Secure: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', Logged: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   Bot: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9V5M9 14h.01M15 14h.01"/>', oper: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>'};
 WHOIS_ICO.Registered = WHOIS_ICO.Logged;
+WHOIS_ICO.Whowas = '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>';
+const isWhowas = x => x.includes("\n│ Last seen ");  // whois_key in src/irc.cpp
 // /help's block (Core::help): bold is a command, italic what it takes, underlined a heading; a tab starts the second column
 function helpEl(tx, x) {
   const box = tx.appendChild(el("div", "help"));
@@ -1295,7 +1297,7 @@ function helpEl(tx, x) {
   }
 }
 function whoisEl(b, x) {
-  const rows = x.split("\n"), nick = rows[0].replace(/^╭─ /, "").replace(/ ─+$/, ""), f = new Map(); let k = "";
+  const rows = x.split("\n"), nick = rows[0].replace(/^╭─ /, "").replace(/ .*$/, ""), f = new Map(); let k = "";
   for (const r of rows.slice(1, -1)) {
     k = r.slice(2, 2 + WHOIS_LABEL).trim() || k;
     f.set(k, [...(f.get(k) || []), r.slice(2 + WHOIS_LABEL)]);
@@ -1311,11 +1313,12 @@ function whoisEl(b, x) {
   const av = avEl(b, nick);
   top.append(av, id);  // the "\n" and " " between the pieces aren't drawn: they are for a copy
   const tags = (f.get("Status") || []).join("  ").split(/\s*✓ /).filter(Boolean);
+  if (isWhowas(x)) tags.unshift("Whowas");  // not who has the nick now
   if (tags.length) {
     const t = el("div", "tags");
     for (const s of tags) {
-      const kind = /^(Secure|Logged|Registered|Bot)\b/.exec(s)?.[1] || "oper", e = el("span");
-      e.style.setProperty("--tc", kind === "oper" ? "var(--status_warn-fg, #e6a23c)" : "var(--t-ok)");
+      const kind = /^(Secure|Logged|Registered|Bot|Whowas)\b/.exec(s)?.[1] || "oper", e = el("span");
+      e.style.setProperty("--tc", kind === "oper" || kind === "Whowas" ? "var(--status_warn-fg, #e6a23c)" : "var(--t-ok)");
       e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WHOIS_ICO[kind]}</svg>`;  // ours, no text in it
       e.append(s); t.append(" ", e);
     }
@@ -1339,13 +1342,13 @@ function whoisEl(b, x) {
   c.append(top, dl); return c;
 }
 // a theme's [formats] whois (irssi, bitchx, mirc...): the block in that client's rows; whois_own in src/irc.cpp is the same and explains it
-const WHOIS_WORD = {Name: "name", Away: "away", Address: "address", "Real host": "real", Server: "server", Channels: "channels", Modes: "modes", Idle: "idle", "Signed on": "signon", TLS: "tls"};
+const WHOIS_WORD = {Name: "name", Away: "away", Address: "address", "Real host": "real", Server: "server", Channels: "channels", Modes: "modes", Idle: "idle", "Signed on": "signon", TLS: "tls", Account: "account", "Last seen": "seen"};
 const WHOIS_COL = {k: "01", r: "05", g: "03", y: "07", b: "02", m: "06", p: "06", c: "10", w: "15", K: "14", R: "04", G: "09", Y: "08", B: "12", M: "13", P: "13", C: "11", W: "00"};
 function whoisOwn(fmt, x) {
   const v = {nick: "", about: "", status: "", info: ""}, many = {status: [], info: []}, out = []; let k = "";
   for (const w of Object.values(WHOIS_WORD)) v[w] = "";
   for (const r of noMirc(x).split("\n")) {
-    if (r.startsWith("╭─ ")) { v.nick = r.slice(3).replace(/ ─+$/, ""); continue; }
+    if (r.startsWith("╭─ ")) { v.nick = r.slice(3).replace(/ .*$/, ""); continue; }
     if (!r.startsWith("│ ")) continue;
     const t = r.slice(2 + WHOIS_LABEL); k = r.slice(2, 2 + WHOIS_LABEL).trim() || k;
     if (k === "Info") many.info.push(t);
@@ -1436,7 +1439,7 @@ function lineEl(b, l) {
   d.de_ = l.de, d.dy_ = l.dy;
   const nk = document.createElement("span"); nk.className = "nk";
   const tx = document.createElement("span"); tx.className = "tx";
-  const own = (theme.fm || {}).whois;  // a theme that words a whois as the client it copies
+  const own = (theme.fm || {})[l.bk === "w" && isWhowas(l.x) ? "whowas" : "whois"];  // a theme that words a whois as the client it copies
   if (l.sn) {
     nk.textContent = l.sn.l;
     for (const [r, s] of l.sn.p) {

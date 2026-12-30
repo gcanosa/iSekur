@@ -3000,6 +3000,22 @@ int main() {
     feed(":srv 318 me Raw :End of /WHOIS list.");
     assert(chb->lines.size() == wb + 1 && chb->lines[wb].text.find("\n╰─") != std::string::npos);
 
+    wb = chb->lines.size();  // whowas: a block for each time they were here, with the account and when
+    feed(":srv 314 me Bob ~u h.example * :Bob Real");
+    feed(":srv 338 me Bob 10.0.0.1 :actually using host");
+    feed(":srv 330 me Bob bobby :was logged in as");
+    feed(":srv 312 me Bob irc.example.org :Wed Dec 30 13:34:40 2026");
+    feed(":srv 314 me Bob ~old h2.example * :Bob Old");  // an older one, from a server that says no more
+    feed(":srv 369 me Bob :End of WHOWAS");
+    assert(chb->lines.size() == wb + 2 && chb->lines[wb].badge_kind == 'w' && ts->who.empty());
+    assert(chb->lines[wb].text.rfind("╭─ Bob ─ whowas ─", 0) == 0);
+    assert(chb->lines[wb].text.find("\n│ Name       Bob Real\n│ Address    ~u@h.example\n│ Real host  10.0.0.1\n│ Account    bobby\n│ Server     irc.example.org\n"
+                                    "│ Last seen  Wed Dec 30 13:34:40 2026\n╰─") != std::string::npos);
+    assert(chb->lines[wb + 1].text.find("~old@h2.example\n│ Last seen  earlier") != std::string::npos);
+    assert(whois_key(chb->lines[wb].text) == std::string("whowas") && whois_key(chb->lines[wb - 1].text) == std::string("whois"));
+    assert((whois_own("$nick was $address\\n$nick was $account\\n$nick using $server{ $seen}", chb->lines[wb].text) ==
+            std::vector<std::string>{"Bob was ~u@h.example", "Bob was bobby", "Bob using irc.example.org Wed Dec 30 13:34:40 2026"}));
+
     // echo-message: a CTCP to our own nick arrives twice (echo + delivery): one reply, one line
     ts->caps.insert("echo-message"), ts->ctcp_at = 0, sent();
     feed(":me!u@h PRIVMSG me :\x01VERSION\x01");
