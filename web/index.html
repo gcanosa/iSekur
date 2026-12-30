@@ -300,11 +300,13 @@ html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are 
 /* a mark is a row like the others: "new" ends in the nick column, its line is in the text's. A day's words can be wider than the nick column,
    so they come after the rail (::before, up to its right edge), then the line: the rail stays in its place whatever they say */
 .newmark, .daymark { display: grid; grid-template-columns: minmax(max-content, calc(var(--time) + var(--nick) - .75rem)) .75rem minmax(0, 1fr); justify-items: end; align-items: center; padding: 0 1rem; font-size: .8125rem; line-height: 2.25rem; white-space: nowrap; }
-.newmark { color: var(--t-marker); } .newmark b { font-weight: 600; }  /* not on .newmark: a bold ch is wider, --time would be too */ .daymark { color: var(--day-fg, var(--t-dim)); }
+.newmark { color: var(--t-marker); } .newmark b { font-weight: 600; }  /* not on .newmark: a bold ch is wider, --time would be too */ .daymark { color: var(--t-dim); } .daystart { color: var(--day-fg, var(--join-fg, var(--t-dim))); }
 :is(.newmark, .daymark)::after { content: ""; grid-column: 3; justify-self: stretch; align-self: stretch; border-left: 1px solid var(--t-rail); background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }
 .daymark { --rail: calc(var(--time) + var(--nick) + 1px); grid-template-columns: var(--rail) max-content minmax(0, 1fr); column-gap: .75rem; } .tsright .daymark { --rail: calc(var(--nick) + 1px); }
 .daymark::before { content: ""; justify-self: stretch; align-self: stretch; border-right: 1px solid var(--t-rail); }
 .daymark::after { border: 0; background-image: linear-gradient(color-mix(in srgb, currentColor 50%, transparent) 0 0); }  /* half its color, as in the inline layout */
+/* a day's end is on the left, the next one's start on the right: its line comes first */
+.daystart { grid-template-columns: var(--rail) minmax(0, 1fr) max-content; } .daystart::before, .daystart::after { order: -1; } .daystart::after { grid-column: 2; }
 /* timestamp_align = right: the time in its own column at the right edge */
 .tsright .l { grid-template: "nk tx ts" / var(--nick) minmax(0, 1fr) auto; } .tsright .l .ts { text-align: right; }
 .tsright .newmark { grid-template-columns: minmax(max-content, calc(var(--nick) - .75rem)) .75rem minmax(0, 1fr); }
@@ -330,6 +332,7 @@ html.propfont .l:is(.hdr, .chrow) .tx { --cw: .85ch; }  /* a name's letters are 
 .inline.tsright .l .ts { float: right; margin-left: .75rem; } .inline.tsright .l .ts::after { content: none; }
 .inline :is(.newmark, .daymark) { display: flex; gap: .75rem; }
 .inline :is(.newmark, .daymark)::before, .inline :is(.newmark, .daymark)::after { content: ""; flex: 1; height: 1px; align-self: center; border: 0; background: currentColor; opacity: .5; }
+.inline .daymark::before { display: none; }
 /* previews a plugin put under a line (isekur.embed, the preview plugin): a link card, a picture, a player. Quiet, in the
    theme's own colors; native players follow its light or dark color-scheme */
 .twm :is(.em :is(img, video), .avp, .av img) { filter: url(#twm); }  /* isekur.tint (twilight) with media on: the pictures and videos get the same multiply as the colors */
@@ -812,6 +815,7 @@ html.vt323, html.vt323 * { font-size-adjust: 0.55; }
   :root .l.l.motd > .tx { display: block; line-height: 1.4; font-size: min(.8125rem, calc((100vw - max(.875rem, env(safe-area-inset-left)) - max(.875rem, env(safe-area-inset-right))) / (var(--cols, 80) * .62))); }
   :is(.newmark, .daymark) { display: flex; gap: .75rem; padding: 0 .875rem; }
   :is(.newmark, .daymark)::before, :is(.newmark, .daymark)::after { content: ""; flex: 1; height: 1px; align-self: center; border: 0; background: currentColor; opacity: .5; }
+  .daymark::before { display: none; }
   #input { margin: 0; padding: .25rem max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)) !important; }
   #input::before { inset: .25rem max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)) !important; border-radius: 12px; }
   #line { height: var(--ctl); padding-left: .875rem; } #prompt { display: none; }  /* no room for it: the empty line's hint says where it goes */
@@ -1535,7 +1539,7 @@ function dayMark(box, l) {
   while (p && !p.dy_) p = p.previousElementSibling;
   const next = l ? l : p && Date.now() / 1000 >= p.de_ ? today(p.de_) : null;
   if (!next || !next.dy || p && next.de <= p.de_) return p;
-  const start = () => box.append(Object.assign(el("div", "daymark", "start of " + next.dy), {de_: next.de, dy_: next.dy}));
+  const start = () => box.append(Object.assign(el("div", "daymark daystart", "start of " + next.dy), {de_: next.de, dy_: next.dy}));
   if (!p) { if (Date.now() / 1000 >= next.de) start(); return p; }  // the first line is of an earlier day
   if (p.classList.contains("daymark")) p.textContent = "start of " + next.dy, p.de_ = next.de, p.dy_ = next.dy;  // nobody spoke that day
   else box.append(el("div", "daymark", "end of " + p.dy_)), start();
