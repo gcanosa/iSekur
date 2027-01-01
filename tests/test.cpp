@@ -5626,6 +5626,13 @@ int main() {
         assert(vs() == "MARKREAD dave timestamp=2023-11-14T22:13:20.999Z\r\n");
         core.mark_read(v, time(nullptr));
         assert(vs().empty());
+        // /markall: the tabs with something unread, not only the one on screen; once, and no label though it was typed
+        core.add(vb, Line{1700000050, LK::MSG, "carol", "hey"}), vb->read_sent = vb->read_ts = 0;
+        assert(vb->unread);
+        core.exec(dq, "/markall");
+        assert(!vb->unread && vs() == "MARKREAD #v3 timestamp=2023-11-14T22:14:10.999Z\r\n");
+        core.exec(dq, "/markall");
+        assert(vs().empty());
         // not logged in: the server refuses read markers; no error per line, none sent until 900
         size_t nl = dq->lines.size() + v->status->lines.size();
         vf(":srv FAIL MARKREAD ACCOUNT_REQUIRED dave :You must be logged in");

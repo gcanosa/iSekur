@@ -924,6 +924,7 @@ struct Core {
     void notify_seen(Server* s, const std::string& nick, bool on, const std::string& host = "");
     void typed(Buffer* b, const std::string& input);  // the input line changed: +typing=active / done (send_typing)
     void mark_read(Server* s, time_t now);  // draft/read-marker: MARKREAD for the tabs on screen
+    void mark_read(Buffer* b, time_t now);  // for this one
     Line* by_msgid(Buffer* b, const std::string& id);
     Buffer* whisper_buf(Server* s, const std::string& id, const std::string& peer);  // the channel tab showing that private message
     void say_multi(Buffer* b, const std::vector<std::string>& lines);  // draft/multiline: a paste as one message
@@ -946,7 +947,7 @@ struct Core {
     Buffer* on_screen(Server* s) const;  // the tab on screen if it's this network's and takes lines (not the /list table), else its server tab
     void close(Buffer* b, const std::string& part_msg = "");  // a channel: PART (part_msg, else part_message) and the tab goes
     void select(Buffer* b);
-    void mark_all_read();  // Ctrl+R / Cmd+R: no tab has activity or unread lines
+    void mark_all_read();  // /markall, Ctrl+R / Cmd+R: no tab has activity or unread lines, here or (draft/read-marker) on your other clients
     int index_of(Buffer* b) const;
     void add(Buffer* b, Line l);
     bool on_disk(const Server* s) const { return opt_on(s, "log", false) || opt_on(s, "keep_history", true); }  // its lines may be written; false: plugins don't write them either

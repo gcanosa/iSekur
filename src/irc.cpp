@@ -658,16 +658,21 @@ void Core::sts_save() {
 
 // draft/read-marker: the tabs on screen are read up to their newest message, on every client of the account
 void Core::mark_read(Server* s, time_t now) {
-    if (!s->caps.count("draft/read-marker") || s->markread_off || !attached) return;
-    for (Buffer* b : {active, split_buf}) {
-        if (!b || b->srv != s || b->type == BT::STATUS || b->name[0] == '*') continue;
-        time_t newest = 0;
-        for (auto it = b->lines.rbegin(); it != b->lines.rend(); ++it)
-            if (it->kind == LK::MSG || it->kind == LK::ACTION || it->kind == LK::NOTICE) { newest = it->ts; break; }
-        if (newest <= b->read_sent || newest > now + 60) continue;
-        b->read_sent = b->read_ts = newest;
-        s->send("MARKREAD " + b->name + " timestamp=" + iso_utc(newest, ".999Z"), true);
-    }
+    if (!attached) return;
+    for (Buffer* b : {active, split_buf})
+        if (b && b->srv == s) mark_read(b, now);
+}
+
+void Core::mark_read(Buffer* b, time_t now) {
+    Server* s = b->srv;
+    if (!s || s->state != SS::CONNECTED || !s->caps.count("draft/read-marker") || s->markread_off || b->type == BT::STATUS || b->name[0] == '*') return;
+    time_t newest = 0;
+    for (auto it = b->lines.rbegin(); it != b->lines.rend(); ++it)
+        if (it->kind == LK::MSG || it->kind == LK::ACTION || it->kind == LK::NOTICE) { newest = it->ts; break; }
+    if (newest <= b->read_sent || newest > now + 60) return;
+    b->read_sent = b->read_ts = newest;
+    int was = s->label_buf;  // /markall: these aren't what was typed, so no label each
+    s->label_buf = 0, s->send("MARKREAD " + b->name + " timestamp=" + iso_utc(newest, ".999Z"), true), s->label_buf = was;
 }
 
 Line* Core::by_msgid(Buffer* b, const std::string& id) {

@@ -1542,7 +1542,7 @@ void Core::split_cmd(Buffer* b, const std::string& args) {
 
 void Core::mark_all_read() {
     for (auto& b : bufs)
-        if (b->activity || b->unread) b->activity = b->unread = 0, notify(Ev::BUFFER, b.get());
+        if (b->activity || b->unread) b->activity = b->unread = 0, mark_read(b.get(), time(nullptr)), notify(Ev::BUFFER, b.get());
     dirty = true;
 }
 

@@ -65,7 +65,7 @@ banner_anim = on
 
 show_guide = on              ; open the first steps guide (/guide) at startup
 
-# Copy highlights and private messages to window 1 ("what did I miss").
+# Copy highlights and private messages to the console ("what did I miss").
 hilight_window = on
 
 # Which lines mark a tab in the status bar and the tab list: all (joins, parts,

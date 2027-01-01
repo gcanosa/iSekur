@@ -235,7 +235,7 @@ static const std::vector<CmdInfo> CMDS = {
      {"/quiet", "/quiet smart", "/quiet off"}},
     {"mute", "Chat", "[on|off]", "Mute hilights and alerts from this tab",
      "Toggles for the current tab and saves it in the network's mute setting right away. Your nick and hilight_words stop highlighting, "
-     "ringing and being copied to window 1; messages still show and light up the tab. Muted tabs show 🔇. "
+     "ringing and being copied to the console; messages still show and light up the tab. Muted tabs show 🔇. "
      "Also in the channel tab's right-click menu.",
      {"/mute", "/mute off"}},
     {"reply", "Chat", "nick text", "Reply to someone's last message here",
@@ -258,7 +258,7 @@ static const std::vector<CmdInfo> CMDS = {
      {"/redact", "/redact wrong channel"}},
     {"notify", "Chat", "[add|del] nick [nick...]", "Be told when a nick comes online or goes",
      "Watches nicks on this tab's network: \"bob is online\" in the server tab (a hilight, so it rings and "
-     "goes to window 1) and \"bob went offline\". It uses MONITOR, or ISON once a minute on servers "
+     "goes to the console) and \"bob went offline\". It uses MONITOR, or ISON once a minute on servers "
      "without it. Alone it lists them, online first. add / del write the network's notify setting at once.",
      {"/notify", "/notify add alice bob", "/notify del bob"}},
     {"statusbar", "Chat", "[on|off] | item... [on|off]", "Show uptime, CPU, memory, load, battery or lag in the status bar",
@@ -380,7 +380,8 @@ static const std::vector<CmdInfo> CMDS = {
      "network's or the console's row in the webchat, and in the right click menu of a server tab or the console.",
      {"/fold"}},
     {"markall", "Windows", "", "Mark every tab read",
-     "On every network at once: no tab is lit up or has unread lines anymore. Nothing is deleted. Ctrl+R does the same.",
+     "On every network at once: no tab is lit up or has unread lines anymore. Nothing is deleted. Ctrl+R does the same. "
+     "Where the server or bouncer keeps read markers (IRCv3), your other clients on that account see them read too.",
      {"/markall"}},
     {"clear", "Windows", "", "Clear the current tab's scrollback",
      "Only clears what is on screen; logs are untouched.",
