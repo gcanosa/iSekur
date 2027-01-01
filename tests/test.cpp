@@ -6838,7 +6838,7 @@ print("loaded")
             auto& hm = tab()->lines;
             std::string net = ps->cfg.name;
             assert(hm.size() == 2 && hm[0].nick == "bob" && mirc_strip(hm[0].text) == "[" + net + "/#chan] me: there?" && hm[0].kind == LK::MSG);
-            assert(hm[1].nick == "carol" && mirc_strip(hm[1].text) == "[" + net + " private] waves" && hm[1].kind == LK::ACTION);
+            assert(hm[1].nick == "carol" && mirc_strip(hm[1].text) == "[" + net + "/carol] waves" && hm[1].kind == LK::ACTION);
             assert(ph->lines.size() == home && !tab()->activity && !tab()->unread && pc.active == pchan);  // not in the console too
             // a reply to you, which "message" doesn't know is a highlight
             pc.add(pchan, Line{time(nullptr), LK::MSG, "me", "what I said", true}), pchan->lines.back().msgid = "hm1";
@@ -6905,6 +6905,14 @@ print("loaded")
             pc.exec(ph, "/plugin set highmon keep -1");
             in(":bob!u@h PRIVMSG #chan :me: ram"), pc.close(tab()), pc.exec(ph, "/plugin reload highmon"), pc.plugin_emit("tick", nullptr, "");
             assert(rows() == 0 && tab()->lines.empty());
+            // a private notice without a query goes to the tab of your last command, a channel here: still from carol, in both
+            pc.exec(ph, "/plugin set highmon private on");
+            if (Buffer* cq = pc.find(ps, "carol")) pc.close(cq);
+            ps->typed_in = pchan->id, ps->typed_at = time(nullptr);
+            in(":carol!u@h NOTICE me :me: a notice");
+            assert(pchan->lines.back().text == "me: a notice" && !pc.find(ps, "carol"));
+            assert(tab()->lines.size() == 1 && mirc_strip(tab()->lines[0].text) == "[" + net + "/carol] me: a notice" && cmd_has("[" + net + "/carol] me: a notice"));
+            ps->typed_in = 0;
             pc.close(tab()), pc.exec(ph, "/plugin remove highmon"), pc.select(pchan);
             assert(access(data.c_str(), F_OK) != 0);
             in(":bob!u@h PRIVMSG #chan :me: gone");

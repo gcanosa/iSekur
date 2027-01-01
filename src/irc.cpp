@@ -2070,7 +2070,7 @@ void Core::handle(Server* s, const Msg& m) {
         bool was = quiet_add;
         quiet_add = was || replay, add(b, l), quiet_add = was;
         if (hl) ring(s);
-        if (hl) hilight_out(b, ctx ? whisper : b->name, ctx || !s->is_chan(tgt));
+        if (hl) hilight_out(b, s->is_chan(tgt) ? b->name : who, !s->is_chan(tgt));  // private: who it is, as a notice may be in any tab
         return;
     }
     // after our own QUIT the server's "Closing Link: host (Quit: bye)" is the goodbye, not a failure

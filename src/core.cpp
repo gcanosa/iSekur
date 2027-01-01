@@ -1596,7 +1596,7 @@ void Core::add(Buffer* b, Line l) {
 void Core::hilight_out(Buffer* b, const std::string& target, bool priv) {
     Line l = b->lines.back();
     const Server* s = b->srv;
-    std::string where = "\x02[" + s->cfg.name + "/" + b->name + "]\x02 ";
+    std::string where = "\x02[" + s->cfg.name + "/" + (priv && l.whisper.empty() ? target : b->name) + "]\x02 ";  // a whisper: the channel it is in
     // unlike "message", a reply to you counts and what a plugin hid isn't here
     if (plugin_emit("highlight", s, target, {{"nick", l.nick}, {"text", l.said.empty() ? l.text : l.said}, {"notice", l.kind == LK::NOTICE},
                                              {"action", l.kind == LK::ACTION}, {"private", priv},
