@@ -52,6 +52,7 @@ web_font_size = 16         ; webchat text size in px (Alt+[ and Alt+] there chan
 web_compact   = off        ; on: the webchat's lines and lists closer together, the time and nick on every line
 web_nick_grouping = on     ; the webchat shows the nick once over someone's messages in a row; off: the time and nick on every line
 web_tree_lines = off       ; on: faint ├ └ lines join the webchat's channels to their network
+web_tab_icons = on         ; an icon for each tab of the webchat's list: networks, channels, private chats, iSekur's own tabs; off: the #, [console] and a dot for a network
 web_tree_autohide = off    ; on: the webchat's tab list hides and slides out when the mouse reaches the left edge
 web_tree_width = 248       ; the webchat's tab list width in px (120-600)
 snotice_format = on        ; the *snotices tab (server notices to IRC operators) in the theme's colors, with bold and italics; off: plain text. Its right click menu switches it

@@ -5086,6 +5086,13 @@ int main() {
             assert(more("").find(",\"tn\":1,") != std::string::npos);
             core.cfg["general"].erase("tab_numbers"), core.unsaved["general"].erase("tab_numbers"), core.set_was.clear();
         }
+        {  // /set web_tab_icons: the same
+            core.exec(core.bufs[0].get(), "/set web_tab_icons off");
+            assert(more("").find(",\"ico\":0,") != std::string::npos);
+            core.exec(core.bufs[0].get(), "/set web_tab_icons on");
+            assert(more("").find(",\"ico\":1,") != std::string::npos);
+            core.cfg["general"].erase("web_tab_icons"), core.unsaved["general"].erase("web_tab_icons"), core.set_was.clear();
+        }
         for (int i = 0; i < 700; i++) core.add(chb, Line{time(nullptr), LK::INFO, "", "fill " + std::to_string(i)});
         long long base = chb->added - (long long)chb->lines.size(), have = base + (long long)chb->lines.size() - 500;
         std::string old = more(client_frame("{\"t\":\"more\",\"buf\":" + std::to_string(chb->id) + ",\"before\":" + std::to_string(have) + "}"));

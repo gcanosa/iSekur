@@ -1359,7 +1359,7 @@ static const std::vector<GuidePage> GUIDE = {
         "  " G_CMD("/set web_tree_width 280") "      the tab list's width (120 to 600)",
         "  " G_CMD("/set web_tree_lines on") "       lines joining a network to its channels",
         "  " G_CMD("/set web_tree_autohide on") "    the list slides out at the left edge",
-        "  " G_CMD("/set web_unread_badge off") "    no unread counts",
+        "  " G_CMD("/set web_unread_badge off") "    no unread counts; " G_CMD("web_tab_icons off") " no icons",
     }},
     {"Privacy and safety", {
         G_HEAD("Lock"),
