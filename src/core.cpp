@@ -3312,6 +3312,7 @@ void Core::exec(Buffer* b, const std::string& input) {
         for (size_t i = from; i < n; i++) add(b, hits[i]);
         return;
     }
+    if (cmd == "markall") { mark_all_read(); did(b, "Every tab is marked read"); return; }
     if (cmd == "clear") { b->lines.clear(); b->scroll = 0; dirty = true; notify(Ev::CLEAR, b); return; }
     if (cmd == "reload") { reload(b); return; }
     if (cmd == "theme") {

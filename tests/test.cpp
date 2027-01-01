@@ -1850,8 +1850,9 @@ int main() {
         feed(":srv 474 me #b :Cannot join channel (+b)");
         assert(ts->status->lines.back().text.find("(+b)") != std::string::npos && other->lines.empty());
         other->activity = 2, other->unread = 3, ts->status->activity = 1;
-        core.mark_all_read();  // Ctrl+R / Cmd+R, the terminal's and the webchat's
+        core.exec(chb, "/markall");  // and Ctrl+R / Cmd+R, the terminal's and the webchat's
         assert(!other->activity && !other->unread && !ts->status->activity);
+        assert(!core.bufs.front()->activity && !core.bufs.front()->unread);  // what it says there is no news
         for (const char* svc : {"NickServ", "MemoServ", "GroupServ"}) {  // a service answering in its private tab: unread, like a message
             Buffer* sq = core.open(ts, BT::QUERY, svc);
             core.select(chb);

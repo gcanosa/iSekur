@@ -227,7 +227,9 @@ Previous / next server tab, or a tab of no network (cmd).
 Next tab with activity.
 .TP
 .B Ctrl+R, Cmd+R
-Mark every tab read.
+Mark every tab read, as
+.B /markall
+does.
 .TP
 .B Alt+S
 Lock the terminal and the webchat now (Option+S on a Mac), like
@@ -309,7 +311,7 @@ in the same folder. To move to another computer, install iSekur there, start it 
 .IR ~/.config/isekur/backups/ ;
 .B /restart
 after a restore applies everything.
-.BR /ignore " [-pcntidjkx] [-w] [-r] [-u time] [nick|mask [0-9]], " /unignore " mask, " /hilight " [add|del] word, " /grep " [-all] text, " /clear ", " /quit " (this tab's server), " /exit " [-y] (close iSekur; with a lock password set, it asks for it).
+.BR /ignore " [-pcntidjkx] [-w] [-r] [-u time] [nick|mask [0-9]], " /unignore " mask, " /hilight " [add|del] word, " /grep " [-all] text, " /markall ", " /clear ", " /quit " (this tab's server), " /exit " [-y] (close iSekur; with a lock password set, it asks for it).
 .B /update
 installs the newest iSekur, when it is a package in
 .I ~/.local
