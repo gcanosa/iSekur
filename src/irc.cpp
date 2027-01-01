@@ -1334,7 +1334,11 @@ void Core::handle(Server* s, const Msg& m) {
     if (cmd == "332" || cmd == "TOPIC") {
         bool num = cmd == "332";
         Buffer* b = find(s, m.p(num ? 1 : 0));
-        if (num && (!b || !b->joined)) print(reply_buf(), LK::TOPIC, "Topic of " + m.p(1) + ": " + m.p(2));  // asked about a channel you're not on
+        if (num && (!b || !b->joined)) {  // asked about a channel you're not on: the theme's wording if it names the channel
+            auto f = theme.formats.find("topic");
+            bool own = f != theme.formats.end() && f->second.find("$chan") != std::string::npos;
+            print(reply_buf(), LK::TOPIC, theme.format(own ? "topic" : "", "Topic of $chan: $text", {{"chan", m.p(1)}, {"text", m.p(2)}}));
+        }
         if (!b) return;
         b->topic = m.p(num ? 2 : 1);
         if (!num || b->joined)
@@ -1356,9 +1360,9 @@ void Core::handle(Server* s, const Msg& m) {
         if (size_t bang = who.find('!'); bang != std::string::npos) host = who.substr(bang + 1), who.erase(bang);
         time_t t = (time_t)atoll(m.p(3).c_str());
         if (who.empty()) return;
-        std::string def = std::string("Topic set by $nick") + (host.empty() ? "" : " ($host)") + (t > 0 ? " on $date" : "");
+        std::string def = std::string("Topic set by $nick") + (t > 0 ? " on $date" : "");  // $host is for a theme's own wording
         print(b && b->joined ? b : reply_buf(), LK::INFO, theme.format("topic_set", def.c_str(),
-              {{"nick", who}, {"host", host}, {"chan", m.p(1)}, {"date", fmt_time(t, "%Y-%m-%d %H:%M:%S")}, {"ctime", fmt_time(t, "%a %b %e %H:%M:%S %Y")}}));
+              {{"nick", who}, {"host", host}, {"chan", m.p(1)}, {"date", fmt_time(t, "%Y-%m-%d %H:%M")}, {"ctime", fmt_time(t, "%a %b %e %H:%M:%S %Y")}}));
         return;
     }
     // 324 prints on join too (like TheLounge), next to the creation time

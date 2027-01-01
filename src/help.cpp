@@ -220,7 +220,7 @@ static const std::vector<CmdInfo> CMDS = {
      "Notices never trigger automatic replies, which is why bots use them.",
      {"/notice alice the build is green"}},
     {"topic", "Chat", "[#channel] [text|-delete]", "Show, set or clear the channel topic",
-     "Without text, shows the topic. With text, sets it (channels with +t need ops); -delete clears it. "
+     "Without text, shows the topic, who set it and when. With text, sets it (channels with +t need ops); -delete clears it. "
      "A #channel first works on that one from any tab. A double click "
      "on the topic bar opens it in a box to edit, in the terminal and the webchat, when you may change it.",
      {"/topic", "/topic Welcome! Rules: be nice | https://example.org", "/topic -delete", "/topic #isekur"}},

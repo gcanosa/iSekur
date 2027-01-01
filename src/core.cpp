@@ -3722,8 +3722,8 @@ void Core::exec(Buffer* b, const std::string& input) {
         if (!argv.empty() && s->is_chan(argv[0])) chan = argv[0], args = args.size() > chan.size() ? args.substr(chan.size() + 1) : "";
         else if (b->type != BT::CHANNEL) { print(b, LK::ERROR, "Not a channel"); return; }
         if (args == "-delete") s->send("TOPIC " + chan + " :");  // like irssi and WeeChat: "TOPIC #c :" clears it
-        else if (args.empty() && chan == b->name) print(b, LK::TOPIC, b->topic.empty() ? "No topic is set" : theme.format("topic", "Topic: $text", {{"chan", b->name}, {"text", b->topic}}));
-        else if (args.empty()) s->send("TOPIC " + chan);
+        else if (args.empty() && s->twitch()) print(b, LK::TOPIC, "No topic is set");  // it has no TOPIC command (421)
+        else if (args.empty()) s->send("TOPIC " + chan);  // the server's 332 and 333 (or 331) answer: the topic, who set it and when, as on joining
         else {
             int max = s->isupport.count("TOPICLEN") ? atoi(s->isupport["TOPICLEN"].c_str()) : 0;
             if (max > 0 && args.size() > (size_t)max) print(b, LK::ERROR, "That topic is " + std::to_string(args.size()) + " bytes: " + s->cfg.name + " keeps " + std::to_string(max));

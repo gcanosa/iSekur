@@ -219,6 +219,13 @@ inline size_t typed_chars(const Line& l, size_t len, long long now) {
     long long per = len ? std::min<long long>(33, 2000 / (long long)len) : 33;
     return now <= l.typed_at ? 0 : (size_t)((now - l.typed_at) / std::max<long long>(per, 1));
 }
+// how long the "Topic: " or "Topic of #chan: " before a channel's topic is, 0 on other lines: the screens draw it bold and the topic in the
+// chat's color, apart from the lines around it (the webchat's TOPIC_RE). A theme's own wording (bitchx: "Topic (#chan): ") is all in the event's
+inline size_t topic_label(const Line& l) {
+    if (l.kind != LK::TOPIC || (l.text.rfind("Topic: ", 0) && l.text.rfind("Topic of ", 0))) return 0;
+    size_t at = l.text.find(": ");  // a channel's name has no spaces
+    return at == std::string::npos ? 0 : at + 2;
+}
 // which kind of event a line is, for eventshidemgr's folded rows: 0 joined, 1 left (part or quit), 2 renamed, 3 host or real name changed, 4 mode set,
 // 5 kicked, 6 topic changed; -1: not one (yours, a message, a topic shown on joining, Twitch's moderation notices). The webchat's foldKind says the same
 inline int fold_kind(const Line& l) {
@@ -230,7 +237,7 @@ inline int fold_kind(const Line& l) {
         case LK::NICK: return 2;
         case LK::HOST: return 3;
         case LK::MODE: return l.text.rfind("mode/", 0) == 0 ? 4 : -1;
-        case LK::TOPIC: return l.text.rfind("Topic: ", 0) != 0 && (l.text.find(" changed the topic to: ") != std::string::npos || l.text.find(" removed the topic") != std::string::npos) ? 6 : -1;
+        case LK::TOPIC: return !topic_label(l) && (l.text.find(" changed the topic to: ") != std::string::npos || l.text.find(" removed the topic") != std::string::npos) ? 6 : -1;
         default: return -1;
     }
 }

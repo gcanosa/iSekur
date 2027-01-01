@@ -758,7 +758,9 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
     case LK::QUIT: marker = "<--", ms = sty(T, "quit", "part"), body = T.el.count("part_text") ? T.get("part_text") : ms; break;
     case LK::ERROR: marker = "!!", ms = body = T.get("error"); break;
     case LK::NICK: case LK::MODE: case LK::TOPIC: case LK::HOST: marker = "--", ms = body = sty(T, "event", "info"); break;  // mirc: green, like joins
-    default: marker = "--", ms = body = T.get("info"); break;
+    default:
+        marker = "--", ms = body = T.get("info");
+        if (txt.rfind("Topic set by ", 0) == 0) body.fg = T.get("timestamp").fg, body.attr |= T.get("timestamp").attr & A_DIM;  // under the topic, dimmer than it
     }
     Snote sn;
     if (l.badge_kind == 's') {  // its kind in the nick column
@@ -823,7 +825,11 @@ static std::vector<Row> wrap(const Core& c, const Line& l, const Buffer* b, int 
             if (sn_fmt && role == 'r') st.attr |= A_ITALIC;
             cells(body_cells, s, st, false);
         }
-    else cells(body_cells, txt, body);
+    else if (size_t n = topic_label(l)) {
+        Style lab = body;
+        lab.attr |= A_BOLD;
+        cells(body_cells, txt.substr(0, n), lab), cells(body_cells, txt.substr(n), T.get("default"));
+    } else cells(body_cells, txt, body);
     linkify(body_cells, T);
     if (l.badge_kind == 'n') {  // /names: dim brackets, the rank mark and the nick as the nick list colors them
         for (size_t k = fx0, at = 0; k < body_cells.size(); k++) {

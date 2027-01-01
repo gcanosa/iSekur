@@ -243,6 +243,7 @@ a.chan, .who { cursor: context-menu; } .who:hover { text-decoration: underline; 
 :is(.k-info, .k-nick, .k-mode, .k-topic, .k-host) :is(.nk, .tx) { color: var(--t-ev-info); }
 :not(.log) > .k-info .tx, .l:is(.k-join, .k-part, .k-quit, .k-nick, .k-mode, .k-topic, .k-host) .tx { font-size: .875rem; line-height: calc(var(--lh) * 1rem); }
 :is(.k-join, .k-part, .k-quit, .k-info, .k-nick, .k-mode, .k-topic, .k-host) .tx a { color: inherit; }
+.k-topic .tl { font-weight: 600; } .k-topic .tt { color: var(--fg); } .k-topic .tt a { color: var(--link, var(--accent2)); } .l.tby .tx { color: var(--t-dim); }  /* the topic stands out, who set it doesn't */
 .k-error :is(.nk, .tx) { color: var(--error-fg, var(--err)); }
 .k-notice .nk { color: var(--notice-fg, var(--notice)); }
 /* *snotices: a notice's kind in the nick column, in the colors of snote_style (snotice.cpp); /set snotice_format off: .plain, all in the text's */
@@ -1433,6 +1434,12 @@ function avLines() {  // the lines on screen follow a picture that came, changed
     if (end) box.scrollTop = box.scrollHeight;
   }
 }
+// a channel's topic: its label bold, the topic in the chat's color (topic_label in core.h)
+const TOPIC_RE = /^Topic(?: of \S+)?: /;
+function topicEl(tx, x) {
+  const n = TOPIC_RE.exec(x)[0].length, a = el("span", "tl"), z = el("span", "tt");
+  mirc(a, x.slice(0, n)); mirc(z, x.slice(n)); tx.append(a, z);
+}
 function lineEl(b, l) {
   const d = document.createElement("div");
   // noise: a join, part, quit, nick or host change of someone else, or a channel mode change (a kick and a topic change aren't); idle: they hadn't spoken lately (/quiet smart hides those)
@@ -1465,7 +1472,8 @@ function lineEl(b, l) {
     mirc(tx, l.x); tx.src_ = l.x;
   } else if (l.k === "action") { nk.textContent = "*"; mirc(tx, tx.src_ = l.n + " " + l.x); }
   else if (l.k === "notice") { nk.textContent = "-" + l.n + "-"; mirc(tx, tx.src_ = l.x); }
-  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "h" ? helpEl(tx, l.x) : l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : mirc(tx, l.x); }
+  else { nk.textContent = classicTheme() ? MARK_TERM[l.k] || "--" : MARK[l.k] || "·"; l.bk === "h" ? helpEl(tx, l.x) : l.bk === "n" ? namesGrid(tx, l.x) : l.bk === "w" ? own !== undefined ? whoisRows(tx, own, l.x, ts.textContent) : tx.append(whoisEl(b, l.x)) : l.bk === "l" || l.bk === "t" ? listRow(tx, l) : l.k === "topic" && TOPIC_RE.test(l.x) ? topicEl(tx, l.x) : mirc(tx, l.x); }
+  if (l.k === "info" && l.x.startsWith("Topic set by ")) d.classList.add("tby");
   if (!l.sn && l.k !== "msg" && l.k !== "notice" && l.k !== "action" && (theme.lay || {}).event_marker) {  // [colors] event_marker(_mid), as tui.cpp
     const m = [...(l.k === "info" && b.home ? "" : theme.lay.event_marker)];
     nk.textContent = "";

@@ -721,7 +721,7 @@ int main() {
         auto put = [&](const std::string& f, const char* body) { FILE* o = fopen((net + "/" + f).c_str(), "w"); fputs(body, o), fclose(o); };
         put("#c.2026-11-01.log", "--- Log opened 2026-11-01 09:00:00\n2026-11-01 09:00:01 -!- alice (u@h) has joined #c\n"
                                  "2026-11-01 09:00:02 <alice> Green light\n2026-11-01 09:00:03 -!- mode/#c [+o bob] by alice\n"
-                                 "2026-11-01 09:00:04 -!- Topic (#c): set by alice at noon\n");
+                                 "2026-11-01 09:00:04 -!- Topic (#c): set by alice at noon\n2026-11-01 09:00:05 -!- Topic of #d: hi\n");
         put("#c.2026-11-03.log", "2026-11-03 10:00:00 <bob> no green here? \"green light\"\n2026-11-03 10:00:01 -!- bob (u@h) has quit (bye)\n");
         put("#c.log", "2026-11-06 08:00:00 <carol> today\n");
         put("notes.txt", "not a log\n");
@@ -730,7 +730,7 @@ int main() {
         auto files = lc.log_files();  // a network no longer configured: still under log_dir
         assert(files.size() == 3 && files[0].net == "gone" && files[0].name == "#c" && files[0].current && files[1].day == "2026-11-03" && files[2].day == "2026-11-01");
         auto v = log_read(files[2].path);
-        assert(v.size() == 4 && v[0].kind == LK::JOIN && v[0].nick == "alice" && v[2].kind == LK::MODE && v[2].nick == "alice");
+        assert(v.size() == 5 && v[4].kind == LK::TOPIC && v[4].nick.empty() && v[0].kind == LK::JOIN && v[0].nick == "alice" && v[2].kind == LK::MODE && v[2].nick == "alice");
         assert(v[3].kind == LK::TOPIC && v[3].nick.empty());  // bitchx's wording: "Topic" is nobody's nick
         assert(log_read(files[1].path)[1].kind == LK::QUIT);
         auto q = log_query("Green nick:Alice \"a phrase\"");
@@ -3129,9 +3129,12 @@ int main() {
             assert(last(":zed!z@h JOIN " + c) == "zed [z@h] has joined " + c);
             assert(last(":srv 332 me " + c + " :pay $nick") == "Topic (" + c + "): pay $nick");
             assert(last(":srv 333 me " + c + " jc!j@h 1000000000").rfind("Topic (" + c + "): set by jc at ", 0) == 0);
+            n = chb->lines.size(), in_status(":srv 332 me #away :hello", "Topic (#away): hello");  // a channel we're not on: the theme's words too
+            core.theme.formats["topic"] = "Topic: $text";  // but the line has to say which channel
+            in_status(":srv 332 me #away :hello", "Topic of #away: hello");
             assert(last(":srv 329 me " + c + " 1000000000").rfind("Channel " + c + " was created at ", 0) == 0);
             core.theme.formats.clear();
-            assert(last(":srv 333 me " + c + " jc!j@h 1000000000").rfind("Topic set by jc (j@h) on 2001-09-", 0) == 0);
+            assert(last(":srv 333 me " + c + " jc!j@h 1000000000").rfind("Topic set by jc on 2001-09-", 0) == 0);
             assert(last(":srv 333 me " + c + " jc 0") == "Topic set by jc");
             feed(":zed!z@h PART " + c);
             core.theme.formats = was, n = chb->lines.size();
@@ -3249,7 +3252,7 @@ int main() {
         feed(":me!u@h JOIN #tw");
         feed(":srv 333 me #tw alice!al@example.org 1600000000");
         Buffer* tw = core.find(ts, "#tw");
-        assert(tw->lines.back().text.rfind("Topic set by alice (al@example.org) on 2020-09-", 0) == 0);
+        assert(tw->lines.back().text.rfind("Topic set by alice on 2020-09-", 0) == 0 && tw->lines.back().text.size() == strlen("Topic set by alice on 2020-09-13 12:26"));
         feed(":srv 333 me #tw bob 0");
         assert(tw->lines.back().text == "Topic set by bob");
         core.close(tw);
@@ -5636,6 +5639,9 @@ int main() {
         assert(vs().find("TOPIC #elsewhere :new words\r\n") != std::string::npos);
         core.exec(vb, "/topic #elsewhere");
         assert(vs().find("TOPIC #elsewhere\r\n") != std::string::npos);
+        // bare: the server is asked, so its answer says who set it and when too
+        core.exec(vb, "/topic");
+        assert(vs().find("TOPIC " + vb->name + "\r\n") != std::string::npos);
         // clearing: /topic -delete sends "TOPIC #c :"; the server's empty TOPIC and 331 say it's gone
         core.exec(vb, "/topic -delete");
         assert(vs().find("TOPIC " + vb->name + " :\r\n") != std::string::npos);
@@ -5995,6 +6001,8 @@ isekur.command("fo", "", function() print(isekur.fold(), isekur.api >= 14) iseku
                 assert(fold_kind(L(LK::MODE, "op", "mode/#c [+o bob] by op")) == 4 && fold_kind(L(LK::MODE, "", "Chat was cleared by a moderator")) == -1);  // Twitch's notices aren't mode changes
                 assert(fold_kind(L(LK::TOPIC, "op", "op changed the topic to: x")) == 6 && fold_kind(L(LK::TOPIC, "op", "op removed the topic")) == 6);
                 assert(fold_kind(L(LK::TOPIC, "srv", "Topic: op changed the topic to: x")) == -1 && fold_kind(L(LK::TOPIC, "", "No topic is set")) == -1);  // the topic shown on joining isn't a change
+                assert(topic_label(L(LK::TOPIC, "srv", "Topic: a: b")) == 7 && topic_label(L(LK::TOPIC, "srv", "Topic of #a:b: c: d")) == 15);
+                assert(!topic_label(L(LK::TOPIC, "Topic", "Topic changed the topic to: x")) && !topic_label(L(LK::TOPIC, "", "Topic (#c): x")) && !topic_label(L(LK::INFO, "", "Topic: x")));
                 assert(fold_kind(L(LK::JOIN, "me", "You have joined #c", true)) == -1 && fold_kind(L(LK::MODE, "me", "mode/#c [+o x] by me", true)) == -1 && fold_kind(L(LK::MSG, "a", "hi")) == -1);
                 assert(noise(L(LK::MODE, "op", "mode/#c [+o bob] by op")) && noise(L(LK::HOST, "a", "a changed host to u@h")) && noise(L(LK::JOIN, "a", "a has joined #c")));
                 assert(!noise(L(LK::PART, "a", "a was kicked by op")) && !noise(L(LK::TOPIC, "op", "op changed the topic to: x")) && !noise(L(LK::MODE, "me", "mode/#c [+o x] by me", true)));
