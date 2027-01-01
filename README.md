@@ -1,4 +1,4 @@
-# iSekur 0.6.3
+# iSekur 0.6.4
 
 [![Latest release](https://img.shields.io/github/v/release/gcanosa/iSekur?color=c792ea)](https://github.com/gcanosa/iSekur/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-ff5fd7)](LICENSE)
@@ -61,18 +61,21 @@ macOS (Homebrew):
     brew install gcanosa/isekur/isekur
 
 Prebuilt packages of the latest release:
-[macOS arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-macos-arm64.tar.gz),
-[Linux x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-linux-x86_64.tar.gz),
-[Linux arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-linux-arm64.tar.gz) (libssl3),
-[Windows x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-windows-x86_64.zip) (Cygwin build, without detach; WSL runs the Linux one),
-[source](https://github.com/gcanosa/iSekur/releases/download/v0.6.3/isekur-src.tar.gz).
-Unpack one and run `sudo ./install.sh`, which installs it in `/usr/local`.
+[macOS arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-macos-arm64.tar.gz),
+[macOS x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-macos-x86_64.tar.gz) (Intel; both for macOS 11 or newer),
+[Linux x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-linux-x86_64.tar.gz),
+[Linux arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-linux-arm64.tar.gz) (libssl3),
+[Alpine x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-alpine-x86_64.tar.gz),
+[Alpine arm64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-alpine-arm64.tar.gz) (nothing to install),
+[Windows x86_64](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-windows-x86_64.zip) (Cygwin build, without detach; WSL runs the Linux one),
+[source](https://github.com/gcanosa/iSekur/releases/download/v0.6.4/isekur-0.6.4-src.tar.gz).
+Unpack one and run `./install.sh ~/.local` (no sudo): iSekur says when there is a newer release and `/update` installs it.
+`sudo ./install.sh` installs it for everyone, in `/usr/local`.
 
 To test what the next release will have, take the [nightly build](https://github.com/gcanosa/iSekur/releases/tag/nightly),
-made from the newest code every night the tests pass. Unpack it, run `./install.sh ~/.local` (no sudo) and
-`/set update_channel nightly`: iSekur says when there is a newer one and `/update` installs it. It also comes for Intel Macs
-and for Alpine; the Mac packages are for macOS 11 or newer. Packages newer than 0.6.3 all install this way, and `/update`
-works for the releases too. It calls itself NIGHTLY at the start and in `/about`, and `/bug` says how to report what you find.
+made from the newest code every night the tests pass. Install it the same way and `/set update_channel nightly`:
+`/update` then installs the newest nightly. It calls itself NIGHTLY at the start and in `/about`, and `/bug` says how to
+report what you find.
 
 From source (C++17, GNU make, OpenSSL 1.1+/LibreSSL; termbox2 and Lua are vendored):
 
